@@ -1,0 +1,104 @@
+import {
+  DEFAULT_LLM_MODEL,
+  optionalEnv,
+  resolveLlmProviderApiKey,
+  resolveLlmProviderBaseUrl,
+} from "@flumen/shared";
+
+export const env = {
+  nodeEnv: optionalEnv("NODE_ENV", "development"),
+  redisUrl: optionalEnv("REDIS_URL", "redis://localhost:6379"),
+  databaseUrl: optionalEnv(
+    "DATABASE_URL",
+    "postgresql://flumen:flumen@localhost:5432/flumen_games",
+  ),
+  e2bApiKey: process.env.E2B_API_KEY ?? "",
+  e2bTemplateId: optionalEnv("E2B_TEMPLATE_ID", "flumen-game-sandbox"),
+  r2AccountId: process.env.R2_ACCOUNT_ID ?? "",
+  r2AccessKeyId: process.env.R2_ACCESS_KEY_ID ?? "",
+  r2SecretAccessKey: process.env.R2_SECRET_ACCESS_KEY ?? "",
+  r2Bucket: optionalEnv("R2_BUCKET", "flumen-games-releases"),
+  releaseStorage: optionalEnv("RELEASE_STORAGE", "local"),
+  r2PublicBase: optionalEnv(
+    "R2_PUBLIC_BASE_URL",
+    "http://localhost:3000/static/releases",
+  ),
+  apiPublicUrl: optionalEnv("API_PUBLIC_URL", "http://localhost:3000"),
+  apiInternalUrl: optionalEnv(
+    "API_INTERNAL_URL",
+    optionalEnv("API_PUBLIC_URL", "http://localhost:3000"),
+  ),
+  llmGatewayJwtSecret: optionalEnv(
+    "LLM_GATEWAY_JWT_SECRET",
+    "dev-secret-change-me",
+  ),
+  workerConcurrency: Number(optionalEnv("WORKER_CONCURRENCY", "2")),
+  sandboxIdleMinutes: Number(optionalEnv("SANDBOX_IDLE_MINUTES", "30")),
+  /** E2B VM lifetime (default 45m; hobby plan max ~1h). */
+  e2bSandboxTimeoutMs: Number(
+    optionalEnv("E2B_SANDBOX_TIMEOUT_MS", String(45 * 60 * 1000)),
+  ),
+  opencodePort: Number(optionalEnv("OPENCODE_PORT", "4096")),
+  /** Max seconds for one blocking OpenCode /message turn (curl --max-time). */
+  opencodeMessageMaxSec: Number(
+    optionalEnv("OPENCODE_MESSAGE_MAX_SEC", String(42 * 60)),
+  ),
+  templatesRoot: optionalEnv(
+    "TEMPLATES_ROOT",
+    new URL("../../../../templates", import.meta.url).pathname,
+  ),
+  localReleasesRoot: optionalEnv(
+    "LOCAL_RELEASES_ROOT",
+    new URL("../../../data/releases", import.meta.url).pathname,
+  ),
+  skipOpenCode: optionalEnv("FLUMEN_SKIP_OPENCODE", "0") === "1",
+  llmDefaultModel: optionalEnv("LLM_DEFAULT_MODEL", DEFAULT_LLM_MODEL),
+  llmProviderApiKey: resolveLlmProviderApiKey(),
+  llmProviderBaseUrl: resolveLlmProviderBaseUrl(),
+  llmProviderConfigured: Boolean(resolveLlmProviderApiKey()),
+  /** E2B `opencode` template layout; legacy Dockerfile used /workspace. */
+  sandboxWorkspaceDir: optionalEnv(
+    "SANDBOX_WORKSPACE_DIR",
+    "/home/user/workspace",
+  ),
+  sandboxTemplateDir: optionalEnv("SANDBOX_TEMPLATE_DIR", "/home/user/template"),
+  langsmithApiKey: process.env.LANGSMITH_API_KEY?.trim() ?? "",
+  langsmithProject: optionalEnv("LANGSMITH_PROJECT", "flumen-games"),
+  langsmithTracing:
+    optionalEnv("TRACE_TO_LANGSMITH", "") === "1" ||
+    optionalEnv("TRACE_TO_LANGSMITH", "").toLowerCase() === "true" ||
+    Boolean(process.env.LANGSMITH_API_KEY?.trim()),
+};
+
+export function assertWorkerProductionConfigured() {
+  if (env.nodeEnv !== "production") return;
+  const missing: string[] = [];
+  if (!env.e2bApiKey) missing.push("E2B_API_KEY");
+  if (
+    !env.llmGatewayJwtSecret ||
+    env.llmGatewayJwtSecret === "dev-secret-change-me"
+  ) {
+    missing.push("LLM_GATEWAY_JWT_SECRET (non-default)");
+  }
+  if (!env.llmProviderApiKey) {
+    missing.push("OPENROUTER_API_KEY or LLM_PROVIDER_API_KEY");
+  }
+  if (!["r2", "local"].includes(env.releaseStorage)) {
+    missing.push("RELEASE_STORAGE (r2 or local)");
+  }
+  const r2Values = [
+    env.r2AccountId,
+    env.r2AccessKeyId,
+    env.r2SecretAccessKey,
+  ];
+  const configuredR2Values = r2Values.filter(Boolean).length;
+  if (configuredR2Values > 0 && configuredR2Values < r2Values.length) {
+    missing.push("complete R2 credentials");
+  }
+  if (env.releaseStorage === "r2" && configuredR2Values !== r2Values.length) {
+    missing.push("R2 credentials for RELEASE_STORAGE=r2");
+  }
+  if (missing.length > 0) {
+    throw new Error(`Missing or unsafe worker production configuration: ${missing.join(", ")}`);
+  }
+}

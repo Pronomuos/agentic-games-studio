@@ -1,0 +1,20 @@
+# Postgres + Redis only (dev on VM: pnpm dev on host, ports on localhost).
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: flumen
+      POSTGRES_PASSWORD: flumen
+      POSTGRES_DB: flumen_games
+    ports:
+      - "5433:5432"
+    volumes:
+      - flumen_pg_dev:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+volumes:
+  flumen_pg_dev:

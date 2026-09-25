@@ -1,0 +1,13 @@
+project_id = "your-gcp-project-id"
+region     = "europe-west1"
+zone       = "europe-west1-b"
+
+instance_name = "flumen-games-prod"
+machine_type  = "e2-standard-4"
+boot_disk_gb  = 50
+
+ssh_user = "yauser"
+ssh_public_key = "ssh-ed25519 AAAA... yauser@flumen-games"
+
+# Restrict SSH: "1.2.3.4/32"
+ssh_cidr_allow = "0.0.0.0/0"

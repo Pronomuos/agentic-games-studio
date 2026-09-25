@@ -1,0 +1,136 @@
+import type { FastifyInstance } from "fastify";
+import {
+  hashInviteToken,
+  normalizeGameTitle,
+  releaseArtifactUrl,
+  type PublishGameBody,
+} from "@flumen/shared";
+import {
+  getGameById,
+  getValidGameInvite,
+  getReleaseById,
+  getUserById,
+  listPublishedGames,
+  publishGame,
+  undoDraft,
+} from "@flumen/db";
+import { env } from "../env.js";
+import type { Db } from "@flumen/db";
+import { authenticateTelegram } from "../auth.js";
+
+export function registerGameRoutes(app: FastifyInstance, db: Db) {
+  app.get("/health", async () => ({ ok: true, service: "flumen-api" }));
+
+  app.get("/games/catalog", async () => {
+    const rows = await listPublishedGames(db);
+    return rows.map((g) => ({
+      id: g.id,
+      title: g.title,
+      category: g.category,
+      thumbnailUrl: g.thumbnailUrl,
+      engine: g.engine,
+    }));
+  });
+
+  app.get<{
+    Params: { gameId: string };
+    Querystring: { inviteToken?: string };
+  }>(
+    "/games/:gameId",
+    async (request, reply) => {
+      const currentUser = await authenticateTelegram(request, db);
+
+      const game = await getGameById(db, request.params.gameId);
+      if (!game) {
+        return reply.code(404).send({ error: "not found" });
+      }
+
+      let liveUrl: string | null = null;
+      if (game.liveReleaseId) {
+        liveUrl = releaseArtifactUrl(env.r2PublicBase, game.liveReleaseId);
+      }
+      // Always derive play URLs from r2PublicBase (HTTPS tunnel in Telegram dev).
+      const draftUrl = game.draftReleaseId
+        ? releaseArtifactUrl(env.r2PublicBase, game.draftReleaseId)
+        : game.draftPreviewUrl;
+
+      const owner = await getUserById(db, game.ownerId);
+      const isOwner = Boolean(currentUser && owner?.id === currentUser.id);
+      const invite = request.query.inviteToken
+        ? await getValidGameInvite(
+            db,
+            game.id,
+            hashInviteToken(request.query.inviteToken),
+          )
+        : null;
+      const canViewDraft = isOwner || Boolean(invite);
+
+      return {
+        id: game.id,
+        title: game.title,
+        engine: game.engine,
+        published: game.published,
+        category: game.category,
+        thumbnailUrl: game.thumbnailUrl,
+        draftPlayUrl: canViewDraft ? draftUrl : null,
+        livePlayUrl: liveUrl,
+        isOwner,
+      };
+    },
+  );
+
+  app.post<{ Params: { gameId: string }; Body: PublishGameBody }>(
+    "/games/:gameId/publish",
+    async (request, reply) => {
+      const currentUser = await authenticateTelegram(request, db);
+      if (!currentUser) return reply.code(401).send({ error: "unauthorized" });
+      const title = normalizeGameTitle(request.body?.title ?? "");
+      if (!title) {
+        return reply.code(400).send({ error: "title required" });
+      }
+      const existing = await getGameById(db, request.params.gameId);
+      if (!existing) return reply.code(404).send({ error: "not found" });
+      if (existing.ownerId !== currentUser.id) {
+        return reply.code(403).send({ error: "forbidden" });
+      }
+      try {
+        const game = await publishGame(db, request.params.gameId, title);
+        return { game };
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        if (message.includes("No draft")) {
+          return reply.code(400).send({ error: message });
+        }
+        throw err;
+      }
+    },
+  );
+
+  app.post<{ Params: { gameId: string } }>(
+    "/games/:gameId/undo",
+    async (request, reply) => {
+      const currentUser = await authenticateTelegram(request, db);
+      if (!currentUser) return reply.code(401).send({ error: "unauthorized" });
+      const existing = await getGameById(db, request.params.gameId);
+      if (!existing) return reply.code(404).send({ error: "not found" });
+      if (existing.ownerId !== currentUser.id) {
+        return reply.code(403).send({ error: "forbidden" });
+      }
+      const result = await undoDraft(db, request.params.gameId);
+      if (!result.ok) {
+        return reply.code(400).send(result);
+      }
+      return { game: result.game };
+    },
+  );
+
+  app.get<{ Params: { releaseId: string } }>(
+    "/releases/:releaseId/url",
+    async (request) => {
+      const release = await getReleaseById(db, request.params.releaseId);
+      return {
+        url: release?.artifactUrl ?? null,
+      };
+    },
+  );
+}

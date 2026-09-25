@@ -1,0 +1,89 @@
+#!/usr/bin/env node
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+const envPath = resolve(process.argv[2] ?? ".env");
+if (!existsSync(envPath)) {
+  console.error(`Missing environment file: ${envPath}`);
+  process.exit(1);
+}
+
+const values = {};
+for (const rawLine of readFileSync(envPath, "utf8").split(/\r?\n/)) {
+  const line = rawLine.trim();
+  if (!line || line.startsWith("#")) continue;
+  const separator = line.indexOf("=");
+  if (separator < 1) continue;
+  const key = line.slice(0, separator).trim();
+  let value = line.slice(separator + 1).trim();
+  if (
+    (value.startsWith('"') && value.endsWith('"')) ||
+    (value.startsWith("'") && value.endsWith("'"))
+  ) {
+    value = value.slice(1, -1);
+  }
+  values[key] = value;
+}
+
+const required = [
+  "POSTGRES_PASSWORD",
+  "TELEGRAM_BOT_TOKEN",
+  "TELEGRAM_BOT_USERNAME",
+  "TELEGRAM_WEBHOOK_SECRET",
+  "API_PUBLIC_URL",
+  "MINIAPP_PUBLIC_URL",
+  "MULTIPLAYER_PUBLIC_URL",
+  "GAMES_API_DOMAIN",
+  "GAMES_APP_DOMAIN",
+  "E2B_API_KEY",
+  "LLM_GATEWAY_JWT_SECRET",
+  "RELEASE_STORAGE",
+  "R2_PUBLIC_BASE_URL",
+];
+if (values.RELEASE_STORAGE === "r2") {
+  required.push(
+    "R2_ACCOUNT_ID",
+    "R2_ACCESS_KEY_ID",
+    "R2_SECRET_ACCESS_KEY",
+    "R2_BUCKET",
+  );
+}
+
+const invalid = required.filter((key) => {
+  const value = values[key];
+  return !value || value === "CHANGE_ME" || value.includes("example.com");
+});
+if (invalid.length > 0) {
+  console.error(`Missing or placeholder production values: ${invalid.join(", ")}`);
+  process.exit(1);
+}
+
+const llmKey =
+  values.LLM_PROVIDER_API_KEY?.trim() || values.OPENROUTER_API_KEY?.trim();
+if (!llmKey || llmKey === "CHANGE_ME") {
+  console.error(
+    "Missing or placeholder production values: LLM_PROVIDER_API_KEY or OPENROUTER_API_KEY",
+  );
+  process.exit(1);
+}
+
+if (values.NODE_ENV !== "production") {
+  console.error("NODE_ENV must be production");
+  process.exit(1);
+}
+if (!["r2", "local"].includes(values.RELEASE_STORAGE)) {
+  console.error("RELEASE_STORAGE must be r2 or local");
+  process.exit(1);
+}
+for (const key of ["API_PUBLIC_URL", "MINIAPP_PUBLIC_URL"]) {
+  if (!values[key].startsWith("https://")) {
+    console.error(`${key} must use https://`);
+    process.exit(1);
+  }
+}
+if (!values.MULTIPLAYER_PUBLIC_URL.startsWith("wss://")) {
+  console.error("MULTIPLAYER_PUBLIC_URL must use wss://");
+  process.exit(1);
+}
+
+console.log("Production environment preflight passed.");

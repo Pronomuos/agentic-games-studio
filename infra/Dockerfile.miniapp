@@ -1,0 +1,16 @@
+FROM node:20-bookworm-slim
+RUN corepack enable
+WORKDIR /app
+ARG VITE_API_URL=https://games-api.flumen.tech
+ARG VITE_BOT_USERNAME=FlumenGamesBot
+ARG VITE_MULTIPLAYER_URL=wss://games.flumen.tech/ws
+ENV VITE_API_URL=$VITE_API_URL
+ENV VITE_BOT_USERNAME=$VITE_BOT_USERNAME
+ENV VITE_MULTIPLAYER_URL=$VITE_MULTIPLAYER_URL
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml* turbo.json tsconfig.base.json ./
+COPY packages/shared ./packages/shared
+COPY apps/miniapp ./apps/miniapp
+RUN pnpm install --frozen-lockfile || pnpm install
+RUN pnpm --filter @flumen/shared build && pnpm --filter @flumen/miniapp build
+WORKDIR /app/apps/miniapp
+CMD ["pnpm", "exec", "vite", "preview", "--host", "0.0.0.0", "--port", "5174"]

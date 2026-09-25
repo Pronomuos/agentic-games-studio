@@ -1,0 +1,12 @@
+.idea
+node_modules
+dist
+.turbo
+.env
+.env.local
+*.log
+.DS_Store
+coverage
+data/releases
+data/sources
+infra/bin/

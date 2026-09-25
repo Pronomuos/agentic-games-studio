@@ -1,0 +1,37 @@
+# Prod compose: reverse_proxy to Docker services (service names on compose network).
+
+{
+	email {$ACME_EMAIL:admin@flumen.tech}
+}
+
+{$GAMES_API_DOMAIN:games-api.flumen.tech} {
+	@private path /internal/telegram/*
+	respond @private 404
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+	reverse_proxy api:3000
+}
+
+{$GAMES_APP_DOMAIN:games.flumen.tech} {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+	@multiplayer path /ws /ws/*
+	handle @multiplayer {
+		uri strip_prefix /ws
+		reverse_proxy multiplayer:2567
+	}
+	# Same-origin game embed (Telegram WebView / WebGL in iframe).
+	handle /static/releases/* {
+		reverse_proxy api:3000
+	}
+	handle {
+		reverse_proxy miniapp:5174
+	}
+}

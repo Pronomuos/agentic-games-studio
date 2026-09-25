@@ -1,0 +1,11 @@
+FROM node:20-bookworm-slim AS base
+RUN corepack enable
+WORKDIR /app
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml* turbo.json tsconfig.base.json ./
+COPY packages ./packages
+COPY templates ./templates
+COPY apps/worker ./apps/worker
+RUN pnpm install --frozen-lockfile || pnpm install
+RUN pnpm --filter @flumen/shared build && pnpm --filter @flumen/db build && pnpm --filter @flumen/worker build
+WORKDIR /app/apps/worker
+CMD ["node", "dist/index.js"]

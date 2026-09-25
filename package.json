@@ -1,0 +1,52 @@
+{
+  "name": "flumen-games",
+  "private": true,
+  "scripts": {
+    "setup:local": "docker compose -f infra/docker-compose.yml up -d postgres redis && node scripts/wait-postgres.mjs && node scripts/migrate.mjs",
+    "dev": "turbo dev --filter=@flumen/api --filter=@flumen/worker --filter=@flumen/miniapp --filter=@flumen/multiplayer",
+    "dev:all": "turbo dev",
+    "build": "turbo build",
+    "build:runtime": "turbo build --filter=@flumen/api --filter=@flumen/worker --filter=@flumen/miniapp --filter=@flumen/multiplayer",
+    "lint": "turbo lint",
+    "typecheck": "turbo typecheck",
+    "test": "tsx --test tests/*.test.ts",
+    "test:agent-pipeline": "tsx --test tests/agent-pipeline.test.ts",
+    "db:generate": "pnpm --filter @flumen/db generate",
+    "db:migrate": "pnpm --filter @flumen/db migrate",
+    "e2b:template": "tsx infra/e2b/build.ts",
+    "e2b:template:docker": "npx @e2b/cli@latest template create flumen-game-sandbox -p . -d infra/e2b/Dockerfile -c \"sleep infinity\" --ready-cmd \"test -f /workspace/AGENTS.md\"",
+    "e2b:kill-all": "npx @e2b/cli@latest sandbox kill --all",
+    "tunnel": "node scripts/tunnel-dev.mjs",
+    "tunnel:miniapp": "TUNNEL_PORT=5174 TUNNEL_ENV_KEY=MINIAPP_PUBLIC_URL node scripts/tunnel-dev.mjs",
+    "telegram:webhook": "node scripts/telegram-webhook.mjs",
+    "telegram:webhook:vm": "bash scripts/telegram-webhook-on-vm.sh",
+    "dev:remote": "node scripts/dev-remote.mjs",
+    "dev:db": "docker compose -p flumen-db -f infra/docker-compose.dev-db.yml up -d",
+    "caddy:dev": "docker compose -p flumen-caddy -f infra/docker-compose.caddy-dev.yml up -d --remove-orphans",
+    "deploy:server": "bash scripts/deploy-server.sh",
+    "preflight:server": "node scripts/preflight-production.mjs",
+    "configure:server": "node scripts/configure-production-env.mjs",
+    "smoke:server": "node --env-file=.env scripts/smoke-production.mjs",
+    "backup:server": "bash scripts/backup-server.sh",
+    "restore:server": "bash scripts/restore-server.sh",
+    "deploy:dev-vm": "bash scripts/deploy-dev-vm.sh",
+    "deploy": "bash infra/gcp/scripts/deploy-games-from-mac.sh",
+    "setup:vm": "bash infra/gcp/scripts/setup-server-from-mac.sh",
+    "terraform:games": "bash infra/gcp/scripts/terraform.sh",
+    "bootstrap:gcp:elvorresh": "bash infra/gcp/scripts/bootstrap-elvorresh-account.sh",
+    "destroy:vm": "bash infra/gcp/scripts/destroy-games-stack.sh",
+    "destroy:yandex": "bash infra/yandex/scripts/destroy-games-stack.sh",
+    "terraform:yandex": "bash infra/yandex/scripts/terraform.sh"
+  },
+  "devDependencies": {
+    "e2b": "^2.20.0",
+    "postgres": "^3.4.5",
+    "tsx": "^4.19.2",
+    "turbo": "^2.3.3",
+    "typescript": "^5.7.2"
+  },
+  "packageManager": "pnpm@9.15.0",
+  "engines": {
+    "node": ">=20"
+  }
+}

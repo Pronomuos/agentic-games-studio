@@ -1,0 +1,9 @@
+# Usage:
+#   ansible-playbook -i inventory/games.yml playbooks/games-bootstrap.yml \
+#     -e ansible_host=<games_external_ip>
+all:
+  hosts:
+    games-dev:
+      ansible_user: yauser
+      ansible_host: "{{ games_external_ip }}"
+      ansible_python_interpreter: /usr/bin/python3

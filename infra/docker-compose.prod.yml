@@ -1,0 +1,167 @@
+# Production stack. Secrets are supplied through ../.env on the VM.
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: flumen
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: flumen_games
+    volumes:
+      - flumen_pg:/var/lib/postgresql/data
+    expose:
+      - "5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U flumen -d flumen_games"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [backend]
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - flumen_redis:/data
+    expose:
+      - "6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backend]
+
+  api:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.api
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://flumen:${POSTGRES_PASSWORD}@postgres:5432/flumen_games
+      REDIS_URL: redis://redis:6379
+    volumes:
+      - flumen_releases:/app/data/releases
+    expose:
+      - "3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks: [frontend, backend]
+
+  worker:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.worker
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://flumen:${POSTGRES_PASSWORD}@postgres:5432/flumen_games
+      REDIS_URL: redis://redis:6379
+      API_INTERNAL_URL: http://api:3000
+      LOCAL_RELEASES_ROOT: /app/data/releases
+    volumes:
+      - flumen_releases:/app/data/releases
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    networks: [backend]
+
+  multiplayer:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.multiplayer
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+    expose:
+      - "2567"
+    healthcheck:
+      test: ["CMD", "node", "-e", "const s=require('net').connect(2567,'127.0.0.1',()=>{s.end();process.exit(0)});s.on('error',()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks: [frontend]
+
+  miniapp:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.miniapp
+      args:
+        VITE_API_URL: ${API_PUBLIC_URL:-https://games-api.flumen.tech}
+        VITE_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-FlumenGamesBot}
+        VITE_MULTIPLAYER_URL: ${MULTIPLAYER_PUBLIC_URL:-wss://games.flumen.tech/ws}
+    restart: unless-stopped
+    expose:
+      - "5174"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5174').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks: [frontend]
+
+  migrate:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.migrate
+    env_file:
+      - ../.env
+    environment:
+      DATABASE_URL: postgresql://flumen:${POSTGRES_PASSWORD}@postgres:5432/flumen_games
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [backend]
+    profiles: [tools]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      ACME_EMAIL: ${ACME_EMAIL:-admin@flumen.tech}
+      GAMES_API_DOMAIN: ${GAMES_API_DOMAIN:-games-api.flumen.tech}
+      GAMES_APP_DOMAIN: ${GAMES_APP_DOMAIN:-games.flumen.tech}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+      miniapp:
+        condition: service_healthy
+      multiplayer:
+        condition: service_healthy
+    networks: [frontend]
+
+volumes:
+  flumen_pg:
+  flumen_redis:
+  flumen_releases:
+  caddy_data:
+  caddy_config:
+
+networks:
+  frontend:
+  backend:

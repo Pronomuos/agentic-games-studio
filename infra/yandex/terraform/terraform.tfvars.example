@@ -1,0 +1,19 @@
+# Отдельный каталог Yandex (не b1g5s60sgcaa3b8i4o46 prom):
+#   yc resource-manager folder create --name flumen-games --cloud-id <cloud_id>
+folder_id = "b1gxxxxxxxxxxxxxxxx"
+
+zone = "ru-central1-d"
+vm_name = "flumen-games-dev"
+cores = 2
+memory_gb = 4
+
+# Ключ yauser (как в prom meta.txt или свой)
+ssh_public_key = "ssh-ed25519 AAAA... yauser"
+
+# Экономия квоты static IP; для стабильного DNS лучше true после увеличения квоты
+reserve_static_ip = true
+use_secondary_data_disk = false
+boot_disk_gb = 30
+
+# Ограничить SSH своим IP: "1.2.3.4/32"
+ssh_cidr_allow = "0.0.0.0/0"

@@ -1,0 +1,20 @@
+{
+  "name": "@flumen/template-threejs",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "three": "^0.172.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.172.0",
+    "@langchain/langsmith-opencode": "^0.1.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.3"
+  }
+}

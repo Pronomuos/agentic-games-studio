@@ -1,0 +1,14 @@
+# Dev on VM: pnpm dev on host, Caddy in Docker with network_mode: host.
+# Env: ACME_EMAIL=you@flumen.tech
+
+{
+	email {$ACME_EMAIL:admin@flumen.tech}
+}
+
+{$GAMES_API_DOMAIN:games-api.flumen.tech} {
+	reverse_proxy 127.0.0.1:3000
+}
+
+{$GAMES_APP_DOMAIN:games.flumen.tech} {
+	reverse_proxy 127.0.0.1:5174
+}

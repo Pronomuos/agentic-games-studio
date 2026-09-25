@@ -1,0 +1,224 @@
+---
+# Bootstrap flumen-games dev VM (isolated from prom group).
+#   cd ansible
+#   ansible-playbook -i inventory/games.yml playbooks/games-bootstrap.yml \
+#     -e games_external_ip=<terraform output>
+- name: Flumen Games VM bootstrap
+  hosts: games-dev
+  become: true
+  vars:
+    data_mount: /mnt/disk-data
+
+  tasks:
+    - name: Ensure iac state dir
+      ansible.builtin.file:
+        path: "{{ ansible_env.HOME }}/iac"
+        state: directory
+        mode: "0755"
+
+    - name: Install base packages
+      ansible.builtin.apt:
+        name:
+          - git
+          - curl
+          - ca-certificates
+          - lvm2
+          - parted
+          - rsync
+          - tmux
+        state: present
+        update_cache: true
+
+    - name: Stat /dev/vdb
+      ansible.builtin.stat:
+        path: /dev/vdb
+      register: vdb_dev
+
+    - name: Check vdb partition done
+      ansible.builtin.stat:
+        path: "{{ ansible_env.HOME }}/iac/vdb_setup_done"
+      register: vdb_done
+
+    - name: Partition /dev/vdb
+      when: vdb_dev.stat.exists and not vdb_done.stat.exists
+      block:
+        - name: Create GPT partition on vdb
+          community.general.parted:
+            device: /dev/vdb
+            label: gpt
+            number: 1
+            state: present
+            part_type: primary
+            flags: [lvm]
+            part_end: 100%
+
+        - name: Flag vdb setup
+          ansible.builtin.file:
+            path: "{{ ansible_env.HOME }}/iac/vdb_setup_done"
+            state: touch
+
+    - name: Check LVM done
+      ansible.builtin.stat:
+        path: "{{ ansible_env.HOME }}/iac/lvm_setup_done"
+      register: lvm_done
+
+    - name: LVM on vdb1
+      when: vdb_dev.stat.exists and not lvm_done.stat.exists
+      block:
+        - name: Create volume group
+          community.general.lvg:
+            vg: games-vg
+            pvs:
+              - /dev/vdb1
+            state: present
+
+        - name: Create logical volume
+          community.general.lvol:
+            vg: games-vg
+            lv: games-lv
+            size: 100%FREE
+            state: present
+
+        - name: Format ext4
+          filesystem:
+            fstype: ext4
+            dev: /dev/games-vg/games-lv
+
+        - name: Mount data disk
+          mount:
+            path: "{{ data_mount }}"
+            src: /dev/games-vg/games-lv
+            fstype: ext4
+            opts: defaults
+            state: mounted
+
+        - name: Flag LVM setup
+          ansible.builtin.file:
+            path: "{{ ansible_env.HOME }}/iac/lvm_setup_done"
+            state: touch
+
+    - name: Check docker done
+      ansible.builtin.stat:
+        path: "{{ ansible_env.HOME }}/iac/docker_setup_done"
+      register: docker_done
+
+    - name: Install Docker
+      when: not docker_done.stat.exists
+      block:
+        - name: Docker apt prerequisites
+          ansible.builtin.apt:
+            name:
+              - apt-transport-https
+              - software-properties-common
+            state: present
+
+        - name: Docker GPG key
+          ansible.builtin.get_url:
+            url: https://download.docker.com/linux/debian/gpg
+            dest: /etc/apt/keyrings/docker.asc
+            mode: "0644"
+
+        - name: Docker apt repo
+          ansible.builtin.blockinfile:
+            path: /etc/apt/sources.list.d/docker.list
+            create: true
+            marker: "# {mark} ANSIBLE MANAGED BLOCK "
+            block: |
+              deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian {{ ansible_distribution_release }} stable
+
+        - name: Install docker-ce and compose plugin
+          ansible.builtin.apt:
+            name:
+              - docker-ce
+              - docker-ce-cli
+              - containerd.io
+              - docker-compose-plugin
+            state: present
+            update_cache: true
+
+        - name: yauser in docker group
+          ansible.builtin.user:
+            name: yauser
+            groups: docker
+            append: true
+
+        - name: Stop docker for data-root move
+          when: vdb_dev.stat.exists
+          ansible.builtin.systemd:
+            name: "{{ item }}"
+            state: stopped
+          loop:
+            - docker
+            - docker.socket
+
+        - name: Rsync docker data to mounted disk
+          when: vdb_dev.stat.exists
+          ansible.builtin.command:
+            cmd: rsync -a /var/lib/docker/ {{ data_mount }}/
+          args:
+            creates: "{{ data_mount }}/containers"
+
+        - name: docker daemon.json data-root
+          when: vdb_dev.stat.exists
+          ansible.builtin.copy:
+            dest: /etc/docker/daemon.json
+            mode: "0644"
+            content: |
+              {
+                "data-root": "{{ data_mount }}"
+              }
+
+        - name: Start docker
+          ansible.builtin.systemd:
+            name: docker
+            state: started
+            enabled: true
+
+        - name: Flag docker setup
+          ansible.builtin.file:
+            path: "{{ ansible_env.HOME }}/iac/docker_setup_done"
+            state: touch
+
+    - name: Check node done
+      ansible.builtin.stat:
+        path: "{{ ansible_env.HOME }}/iac/node_setup_done"
+      register: node_done
+
+    - name: Install Node.js 20 and pnpm
+      when: not node_done.stat.exists
+      become: true
+      block:
+        - name: NodeSource setup
+          ansible.builtin.shell: |
+            curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+          args:
+            creates: /etc/apt/sources.list.d/nodesource.list
+
+        - name: Install nodejs
+          ansible.builtin.apt:
+            name: nodejs
+            state: present
+            update_cache: true
+
+        - name: corepack enable
+          ansible.builtin.command: corepack enable
+
+        - name: Activate pnpm
+          ansible.builtin.command: corepack prepare pnpm@9.15.0 --activate
+
+        - name: Flag node setup
+          ansible.builtin.file:
+            path: "{{ ansible_env.HOME }}/iac/node_setup_done"
+            state: touch
+
+    - name: Print versions
+      ansible.builtin.shell: |
+        docker --version
+        node --version
+        pnpm --version
+      register: versions
+      changed_when: false
+
+    - name: Show versions
+      ansible.builtin.debug:
+        var: versions.stdout_lines

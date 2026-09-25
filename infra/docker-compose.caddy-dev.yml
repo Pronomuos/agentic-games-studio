@@ -1,0 +1,18 @@
+# TLS front for host-based pnpm dev (Linux VM: network_mode host).
+services:
+  caddy:
+    image: caddy:2-alpine
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      ACME_EMAIL: ${ACME_EMAIL:-admin@flumen.tech}
+      GAMES_API_DOMAIN: ${GAMES_API_DOMAIN:-games-api.flumen.tech}
+      GAMES_APP_DOMAIN: ${GAMES_APP_DOMAIN:-games.flumen.tech}
+    volumes:
+      - ./caddy/Caddyfile.dev:/etc/caddy/Caddyfile:ro
+      - caddy_data_dev:/data
+      - caddy_config_dev:/config
+
+volumes:
+  caddy_data_dev:
+  caddy_config_dev:
