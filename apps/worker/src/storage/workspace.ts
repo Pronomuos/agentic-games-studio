@@ -2,7 +2,6 @@ import {
   GetObjectCommand,
   HeadObjectCommand,
   PutObjectCommand,
-  S3Client,
 } from "@aws-sdk/client-s3";
 import { execSync } from "node:child_process";
 import {
@@ -15,27 +14,11 @@ import {
 import { dirname, join } from "node:path";
 import type { GameEngine } from "@flumen/shared";
 import { gameWorkspaceArchiveKey } from "@flumen/shared";
-import { env } from "./env.js";
-import type { SandboxSession } from "./sandbox/e2b.js";
-import { runCommand } from "./sandbox/e2b.js";
-import { sandboxTemplateRoot, sandboxWorkspace } from "./sandbox/paths.js";
-
-function getClient(): S3Client | null {
-  if (env.releaseStorage === "local") {
-    return null;
-  }
-  if (!env.r2AccountId || !env.r2AccessKeyId || !env.r2SecretAccessKey) {
-    throw new Error("R2 storage selected but credentials are incomplete");
-  }
-  return new S3Client({
-    region: "auto",
-    endpoint: `https://${env.r2AccountId}.r2.cloudflarestorage.com`,
-    credentials: {
-      accessKeyId: env.r2AccessKeyId,
-      secretAccessKey: env.r2SecretAccessKey,
-    },
-  });
-}
+import { env } from "../env.js";
+import type { SandboxSession } from "../sandbox/e2b.js";
+import { runCommand } from "../sandbox/e2b.js";
+import { sandboxTemplateRoot, sandboxWorkspace } from "../sandbox/paths.js";
+import { getObjectStorageClient } from "./client.js";
 
 function localArchivePath(gameId: string): string {
   const root = join(dirname(env.localReleasesRoot), "sources", gameId);
@@ -43,7 +26,7 @@ function localArchivePath(gameId: string): string {
 }
 
 async function readArchiveBytes(gameId: string): Promise<Buffer | null> {
-  const client = getClient();
+  const client = getObjectStorageClient();
   const key = gameWorkspaceArchiveKey(gameId);
 
   if (!client) {
@@ -75,7 +58,7 @@ async function readArchiveBytes(gameId: string): Promise<Buffer | null> {
 }
 
 export async function hasGameWorkspaceArchive(gameId: string): Promise<boolean> {
-  const client = getClient();
+  const client = getObjectStorageClient();
   const key = gameWorkspaceArchiveKey(gameId);
 
   if (!client) {
@@ -93,7 +76,7 @@ export async function hasGameWorkspaceArchive(gameId: string): Promise<boolean> 
 }
 
 async function writeArchiveBytes(gameId: string, tarball: Buffer): Promise<void> {
-  const client = getClient();
+  const client = getObjectStorageClient();
   const key = gameWorkspaceArchiveKey(gameId);
 
   if (!client) {

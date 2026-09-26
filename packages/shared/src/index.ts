@@ -8,3 +8,4 @@ export * from "./r2.js";
 export * from "./config.js";
 export * from "./jobs.js";
 export * from "./llm-env.js";
+export * from "./opencode-usage.js";

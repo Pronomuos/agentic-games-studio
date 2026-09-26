@@ -44,6 +44,26 @@ services:
       - redis
       - api
 
+  chat-agent:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.chat-agent
+    env_file:
+      - ../.env
+    environment:
+      DATABASE_URL: postgresql://flumen:flumen@postgres:5432/flumen_games
+      REDIS_URL: redis://redis:6379
+      CHAT_AGENT_WORKSPACE: /data/chat-agent/workspace
+      CHAT_OPENCODE_DATA_DIR: /data/chat-agent/data
+      CHAT_OPENCODE_CONFIG_DIR: /data/chat-agent/config
+      CHAT_OPENCODE_STATE_DIR: /data/chat-agent/state
+      CHAT_OPENCODE_CACHE_DIR: /data/chat-agent/cache
+    volumes:
+      - flumen_chat_agent:/data/chat-agent
+    depends_on:
+      - postgres
+      - redis
+
   multiplayer:
     build:
       context: ..
@@ -60,3 +80,4 @@ services:
 
 volumes:
   flumen_pg:
+  flumen_chat_agent:

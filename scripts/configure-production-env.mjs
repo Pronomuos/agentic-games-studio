@@ -24,6 +24,8 @@ const defaults = {
   POSTGRES_PASSWORD: randomBytes(24).toString("hex"),
   TELEGRAM_WEBHOOK_SECRET: randomBytes(24).toString("hex"),
   LLM_GATEWAY_JWT_SECRET: randomBytes(32).toString("hex"),
+  CHAT_TOOL_TOKEN: randomBytes(32).toString("hex"),
+  AGENT_CALLBACK_TOKEN: randomBytes(32).toString("hex"),
   TELEGRAM_POLLING: "0",
   API_PUBLIC_URL: "https://games-api.flumen.tech",
   API_INTERNAL_URL: "http://api:3000",

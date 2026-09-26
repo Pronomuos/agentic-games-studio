@@ -28,6 +28,7 @@ export const env = {
     "API_INTERNAL_URL",
     optionalEnv("API_PUBLIC_URL", "http://localhost:3000"),
   ),
+  agentCallbackToken: optionalEnv("AGENT_CALLBACK_TOKEN", "dev-agent-callback-token"),
   llmGatewayJwtSecret: optionalEnv(
     "LLM_GATEWAY_JWT_SECRET",
     "dev-secret-change-me",
@@ -56,6 +57,7 @@ export const env = {
   llmProviderApiKey: resolveLlmProviderApiKey(),
   llmProviderBaseUrl: resolveLlmProviderBaseUrl(),
   llmProviderConfigured: Boolean(resolveLlmProviderApiKey()),
+  usdPerAgentCredit: Number(optionalEnv("USD_PER_AGENT_CREDIT", "0.01")),
   /** E2B `opencode` template layout; legacy Dockerfile used /workspace. */
   sandboxWorkspaceDir: optionalEnv(
     "SANDBOX_WORKSPACE_DIR",
@@ -82,6 +84,9 @@ export function assertWorkerProductionConfigured() {
   }
   if (!env.llmProviderApiKey) {
     missing.push("OPENROUTER_API_KEY or LLM_PROVIDER_API_KEY");
+  }
+  if (env.agentCallbackToken === "dev-agent-callback-token") {
+    missing.push("AGENT_CALLBACK_TOKEN (non-default)");
   }
   if (!["r2", "local"].includes(env.releaseStorage)) {
     missing.push("RELEASE_STORAGE (r2 or local)");

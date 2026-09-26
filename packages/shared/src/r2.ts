@@ -7,6 +7,11 @@ export function gameWorkspaceArchiveKey(gameId: string): string {
   return `sources/${gameId}/workspace.tar.gz`;
 }
 
+/** Private object key for the latest portable OpenCode Builder session export. */
+export function builderSessionExportKey(gameId: string): string {
+  return `sessions/${gameId}/builder-session.json`;
+}
+
 export function releaseArtifactUrl(
   publicBase: string,
   releaseId: string,

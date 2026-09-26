@@ -1,7 +1,4 @@
-import {
-  PutObjectCommand,
-  S3Client,
-} from "@aws-sdk/client-s3";
+import { PutObjectCommand } from "@aws-sdk/client-s3";
 import {
   cpSync,
   createReadStream,
@@ -11,24 +8,8 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { releaseArtifactPrefix, releaseArtifactUrl } from "@flumen/shared";
-import { env } from "./env.js";
-
-function getClient(): S3Client | null {
-  if (env.releaseStorage === "local") {
-    return null;
-  }
-  if (!env.r2AccountId || !env.r2AccessKeyId || !env.r2SecretAccessKey) {
-    throw new Error("R2 storage selected but credentials are incomplete");
-  }
-  return new S3Client({
-    region: "auto",
-    endpoint: `https://${env.r2AccountId}.r2.cloudflarestorage.com`,
-    credentials: {
-      accessKeyId: env.r2AccessKeyId,
-      secretAccessKey: env.r2SecretAccessKey,
-    },
-  });
-}
+import { env } from "../env.js";
+import { getObjectStorageClient } from "./client.js";
 
 function walkDir(dir: string, base = dir): string[] {
   const files: string[] = [];
@@ -49,7 +30,7 @@ export async function uploadDistToR2(
 ): Promise<string> {
   const prefix = releaseArtifactPrefix(releaseId);
   const publicUrl = releaseArtifactUrl(env.r2PublicBase, releaseId);
-  const client = getClient();
+  const client = getObjectStorageClient();
 
   if (!client) {
     const dest = join(env.localReleasesRoot, releaseId);

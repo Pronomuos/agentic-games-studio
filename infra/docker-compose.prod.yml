@@ -84,6 +84,31 @@ services:
         condition: service_healthy
     networks: [backend]
 
+  chat-agent:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.chat-agent
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://flumen:${POSTGRES_PASSWORD}@postgres:5432/flumen_games
+      REDIS_URL: redis://redis:6379
+      CHAT_AGENT_WORKSPACE: /data/chat-agent/workspace
+      CHAT_OPENCODE_DATA_DIR: /data/chat-agent/data
+      CHAT_OPENCODE_CONFIG_DIR: /data/chat-agent/config
+      CHAT_OPENCODE_STATE_DIR: /data/chat-agent/state
+      CHAT_OPENCODE_CACHE_DIR: /data/chat-agent/cache
+    volumes:
+      - flumen_chat_agent:/data/chat-agent
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks: [backend]
+
   multiplayer:
     build:
       context: ..
@@ -159,6 +184,7 @@ volumes:
   flumen_pg:
   flumen_redis:
   flumen_releases:
+  flumen_chat_agent:
   caddy_data:
   caddy_config:
 

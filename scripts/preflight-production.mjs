@@ -36,6 +36,8 @@ const required = [
   "GAMES_API_DOMAIN",
   "GAMES_APP_DOMAIN",
   "E2B_API_KEY",
+  "CHAT_TOOL_TOKEN",
+  "AGENT_CALLBACK_TOKEN",
   "LLM_GATEWAY_JWT_SECRET",
   "RELEASE_STORAGE",
   "R2_PUBLIC_BASE_URL",
@@ -51,7 +53,13 @@ if (values.RELEASE_STORAGE === "r2") {
 
 const invalid = required.filter((key) => {
   const value = values[key];
-  return !value || value === "CHANGE_ME" || value.includes("example.com");
+  return (
+    !value ||
+    value === "CHANGE_ME" ||
+    value.startsWith("CHANGE_ME_") ||
+    value.startsWith("dev-") ||
+    value.includes("example.com")
+  );
 });
 if (invalid.length > 0) {
   console.error(`Missing or placeholder production values: ${invalid.join(", ")}`);

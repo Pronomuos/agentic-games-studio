@@ -135,7 +135,7 @@ export function registerDevRoutes(app: FastifyInstance, db: Db) {
       if (!run) {
         return reply.code(404).send({ error: "not found" });
       }
-      const game = await getGameById(db, run.gameId);
+      const game = run.gameId ? await getGameById(db, run.gameId) : null;
       return {
         runId: run.id,
         gameId: run.gameId,

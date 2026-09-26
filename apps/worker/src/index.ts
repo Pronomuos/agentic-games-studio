@@ -1,17 +1,21 @@
 import "./tunnel-env-revision.js";
 import { Worker } from "bullmq";
 import type { AgentJobPayload } from "@flumen/shared";
+import { BUILDER_QUEUE_NAME } from "@flumen/queue";
 import { createDb } from "@flumen/db";
 import { assertWorkerProductionConfigured, env } from "./env.js";
-import { processAgentRun } from "./agent-run.js";
+import { processAgentRun } from "./agent/run.js";
 
 assertWorkerProductionConfigured();
 const db = createDb(env.databaseUrl);
 
 const worker = new Worker<AgentJobPayload>(
-  "agent-runs",
+  BUILDER_QUEUE_NAME,
   async (job) => {
-    await processAgentRun(db, job.data);
+    await processAgentRun(db, job.data, {
+      attemptsMade: job.attemptsMade,
+      maxAttempts: typeof job.opts.attempts === "number" ? job.opts.attempts : 1,
+    });
   },
   {
     connection: { url: env.redisUrl },

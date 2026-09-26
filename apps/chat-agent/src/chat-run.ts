@@ -1,0 +1,281 @@
+import {
+  newId,
+  normalizeOpenCodeUsage,
+  type ChatAgentJobPayload,
+} from "@flumen/shared";
+import type { Db } from "@flumen/db";
+import {
+  admitPendingInbox,
+  appendAgentEvents,
+  claimAgentRun,
+  enqueueTelegramOutbox,
+  finishAgentRun,
+  getAgentInstanceById,
+  getConversationById,
+  getProjectContext,
+  listRecentAgentEvents,
+  markInboxProcessed,
+  recordUsageAndCharge,
+  releaseAdmittedInbox,
+  updateAgentSession,
+  updateAgentRun,
+} from "@flumen/db";
+import { env } from "./env.js";
+import {
+  createSession,
+  ensureOpenCodeServer,
+  getMessages,
+  hasSession,
+  sendPrompt,
+  type OpenCodeMessageEnvelope,
+} from "./opencode.js";
+
+export async function processChatRun(
+  db: Db,
+  job: ChatAgentJobPayload,
+  retry: { attemptsMade: number; maxAttempts: number },
+) {
+  const claimed = await claimAgentRun(db, {
+    runId: job.runId,
+    agentInstanceId: job.agentInstanceId,
+    workerId: `chat:${process.pid}`,
+    leaseMs: env.leaseMs,
+  });
+  if (!claimed) throw new Error("chat agent is busy; activation will retry");
+  const agent = await getAgentInstanceById(db, job.agentInstanceId);
+  if (!agent?.conversationId) {
+    await finishAgentRun(db, {
+      runId: job.runId,
+      agentInstanceId: job.agentInstanceId,
+      status: "failed",
+      error: "chat agent has no conversation",
+    });
+    throw new Error("chat agent has no conversation");
+  }
+  const conversation = await getConversationById(db, agent.conversationId);
+  if (!conversation) {
+    await finishAgentRun(db, {
+      runId: job.runId,
+      agentInstanceId: agent.id,
+      status: "failed",
+      error: "conversation not found",
+    });
+    throw new Error("conversation not found");
+  }
+  const inbox = await admitPendingInbox(db, agent.id);
+
+  try {
+    await appendAgentEvents(db, {
+      agentInstanceId: agent.id,
+      runId: job.runId,
+      events: [
+        {
+          eventType: "activation_started",
+          openCodePartId: `product:${job.runId}:attempt:${claimed.run.attempt}:started`,
+          payload: {
+            kind: "chat",
+            reason: claimed.run.reason,
+            attempt: claimed.run.attempt,
+            inboxIds: inbox.map((item) => item.id),
+          },
+        },
+      ],
+    });
+    if (inbox.length === 0) {
+      await appendAgentEvents(db, {
+        agentInstanceId: agent.id,
+        runId: job.runId,
+        events: [
+          {
+            eventType: "activation_coalesced",
+            openCodePartId: `product:${job.runId}:coalesced`,
+            payload: { kind: "chat", reason: "inbox_already_processed" },
+          },
+        ],
+      });
+      await finishAgentRun(db, {
+        runId: job.runId,
+        agentInstanceId: agent.id,
+        status: "succeeded",
+      });
+      return;
+    }
+    await ensureOpenCodeServer();
+    let sessionId = agent.openCodeSessionId;
+    let recovered = false;
+    if (!sessionId || !(await hasSession(sessionId))) {
+      sessionId = await createSession(`Telegram chat ${conversation.telegramChatId}`);
+      recovered = Boolean(agent.openCodeSessionId);
+      await updateAgentSession(db, agent.id, { openCodeSessionId: sessionId });
+    }
+
+    const context = conversation.activeGameId
+      ? await getProjectContext(db, conversation.activeGameId)
+      : null;
+    const recoveryEvents = recovered
+      ? await listRecentAgentEvents(db, agent.id, 60)
+      : [];
+    const prompt = buildActivationPrompt(inbox, context, recovered, recoveryEvents);
+    const response = await sendPrompt(sessionId, prompt);
+    const messages = await getMessages(sessionId);
+    const creditsCharged = await mirrorSession(
+      db,
+      agent.id,
+      job.runId,
+      conversation.userId,
+      sessionId,
+      messages,
+    );
+    await updateAgentRun(db, job.runId, { creditsCharged });
+
+    const toolNames = response.parts
+      .filter((part) => part.type === "tool")
+      .map((part) => (typeof part.tool === "string" ? part.tool : ""));
+    if (!toolNames.includes("send_message")) {
+      const fallbackText = response.parts
+        .filter((part) => part.type === "text" && typeof part.text === "string")
+        .map((part) => String(part.text))
+        .join("\n")
+        .trim();
+      if (fallbackText) {
+        await enqueueTelegramOutbox(db, {
+          conversationId: conversation.id,
+          text: fallbackText,
+          openCodeMessageId:
+            typeof response.info.id === "string" ? response.info.id : null,
+          dedupeKey: `chat-fallback:${sessionId}:${String(response.info.id ?? job.runId)}`,
+        });
+      }
+    }
+
+    const finalStatus = toolNames.includes("wait") ? "waiting" : "succeeded";
+    await appendAgentEvents(db, {
+      agentInstanceId: agent.id,
+      runId: job.runId,
+      events: [
+        {
+          eventType: `activation_${finalStatus}`,
+          openCodePartId: `product:${job.runId}:${finalStatus}`,
+          payload: { kind: "chat", toolNames },
+        },
+      ],
+    });
+    await markInboxProcessed(db, inbox.map((item) => item.id));
+    await finishAgentRun(db, {
+      runId: job.runId,
+      agentInstanceId: agent.id,
+      status: finalStatus,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    await appendAgentEvents(db, {
+      agentInstanceId: agent.id,
+      runId: job.runId,
+      events: [
+        {
+          eventType: "activation_failed",
+          openCodePartId: `product:${job.runId}:attempt:${claimed.run.attempt}:failed`,
+          payload: { kind: "chat", attempt: claimed.run.attempt, error: message.slice(0, 2000) },
+        },
+      ],
+    });
+    await releaseAdmittedInbox(db, inbox.map((item) => item.id));
+    await finishAgentRun(db, {
+      runId: job.runId,
+      agentInstanceId: agent.id,
+      status: "failed",
+      error: message,
+    });
+    if (retry.attemptsMade + 1 >= retry.maxAttempts) {
+      await enqueueTelegramOutbox(db, {
+        conversationId: conversation.id,
+        text: "Не удалось обработать сообщение. Попробуйте ещё раз чуть позже.",
+        dedupeKey: `chat:${job.runId}:failed`,
+      });
+    }
+    throw error;
+  }
+}
+
+function buildActivationPrompt(
+  inbox: Array<{ messageType: string; payload: unknown; createdAt: Date }>,
+  context: unknown,
+  recovered: boolean,
+  recoveryEvents: Array<{ eventType: string; role: string | null; payload: unknown }>,
+) {
+  return [
+    recovered
+      ? "The previous runtime session was unavailable. Continue using the supplied durable context."
+      : "Process the newly admitted durable inbox messages.",
+    `Project context: ${JSON.stringify(context ?? { available: false })}`,
+    ...(recovered
+      ? [
+          `Recent durable trajectory: ${JSON.stringify(
+            recoveryEvents.map((event) => ({
+              type: event.eventType,
+              role: event.role,
+              payload: event.payload,
+            })),
+          )}`,
+        ]
+      : []),
+    `Inbox: ${JSON.stringify(
+      inbox.map((item) => ({
+        type: item.messageType,
+        payload: item.payload,
+        createdAt: item.createdAt.toISOString(),
+      })),
+    )}`,
+    "Decide whether to answer, delegate to Builder, or wait. Use the provided custom tools.",
+  ].join("\n\n");
+}
+
+async function mirrorSession(
+  db: Db,
+  agentInstanceId: string,
+  runId: string,
+  userId: string,
+  sessionId: string,
+  messages: OpenCodeMessageEnvelope[],
+) {
+  const events = messages.flatMap((message) => {
+    const messageId = typeof message.info.id === "string" ? message.info.id : null;
+    const role = typeof message.info.role === "string" ? message.info.role : null;
+    return [
+      {
+        eventType: "opencode_message",
+        role,
+        openCodeSessionId: sessionId,
+        openCodeMessageId: messageId,
+        openCodePartId: messageId ? `message:${messageId}` : null,
+        payload: message.info,
+      },
+      ...message.parts.map((part, index) => ({
+        eventType: `opencode_part:${typeof part.type === "string" ? part.type : "unknown"}`,
+        role,
+        openCodeSessionId: sessionId,
+        openCodeMessageId: messageId,
+        openCodePartId:
+          typeof part.id === "string" ? part.id : `${messageId ?? "message"}:part:${index}`,
+        payload: part,
+      })),
+    ];
+  });
+  await appendAgentEvents(db, { agentInstanceId, runId, events });
+  let charged = 0;
+  for (const message of messages) {
+    if (message.info.role !== "assistant" || typeof message.info.id !== "string") continue;
+    const usage = normalizeOpenCodeUsage(message.info, env.usdPerAgentCredit);
+    if (!usage) continue;
+    const created = await recordUsageAndCharge(db, {
+      id: newId("use"),
+      userId,
+      agentInstanceId,
+      runId,
+      ...usage,
+      billingKey: `opencode:${sessionId}:${message.info.id}`,
+    });
+    if (created) charged += usage.credits;
+  }
+  return charged;
+}

@@ -9,4 +9,5 @@ dist
 coverage
 data/releases
 data/sources
+data/chat-agent
 infra/bin/

@@ -16,6 +16,10 @@ import {
   openCodeMessageBodyVariants,
 } from "./opencode-prompt.js";
 import { sandboxWorkspace } from "./sandbox/paths.js";
+import {
+  readBuilderSessionExport,
+  uploadSessionExportToSandbox,
+} from "./storage/sessions.js";
 
 const repoAgentsMdPath = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -24,23 +28,15 @@ const repoAgentsMdPath = join(
 
 const OPENCODE_BASE = `http://127.0.0.1:${env.opencodePort}`;
 
-function openCodeConfigModelKey(fullModelId: string): string {
-  const slash = fullModelId.lastIndexOf("/");
-  return slash >= 0 ? fullModelId.slice(slash + 1) : fullModelId;
-}
-
 function workspaceOpenCodeJson(): string {
   const modelId = currentLlmModel();
-  const modelKey = openCodeConfigModelKey(modelId);
   const cfg: Record<string, unknown> = {
     $schema: "https://opencode.ai/config.json",
-    model: `openai/${modelKey}`,
+    model: `openai/${modelId}`,
     provider: {
       openai: {
         models: {
-          [modelKey]: {
-            modelID: modelId,
-          },
+          [modelId]: {},
         },
       },
     },
@@ -82,6 +78,38 @@ async function syncWorkspaceOpenCodeConfig(
     { path: "AGENTS.md", content: agentsMd },
     { path: "opencode.json", content: workspaceOpenCodeJson() },
     { path: ".opencode/langsmith.json", content: workspaceLangsmithJson() },
+    {
+      path: ".opencode/tools/report_to_chat.ts",
+      content: `import { tool } from "@opencode-ai/plugin"
+
+export default tool({
+  description: "Send a progress update or a blocking question to the user's Chat Agent.",
+  args: {
+    type: tool.schema.enum(["progress", "question"]),
+    text: tool.schema.string().min(1),
+  },
+  async execute(args, context) {
+    const response = await fetch(process.env.FLUMEN_AGENT_CALLBACK_URL + "/internal/agents/builder-event", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "authorization": "Bearer " + process.env.FLUMEN_AGENT_CALLBACK_TOKEN,
+      },
+      body: JSON.stringify({
+        gameId: process.env.FLUMEN_GAME_ID,
+        type: args.type,
+        text: args.text,
+        sessionId: context.sessionID,
+        messageId: context.messageID,
+      }),
+    })
+    const text = await response.text()
+    if (!response.ok) throw new Error(text)
+    return text
+  },
+})
+`,
+    },
   ]);
 }
 
@@ -226,7 +254,10 @@ function opencodeServeEnv(cfg: OpenCodeRunContext): string {
     `OPENAI_API_KEY=${shellQuote(apiKey)}`,
     `OPENAI_BASE_URL=${shellQuote(llmProviderBaseUrl())}`,
     `OPENAI_MODEL=${shellQuote(currentLlmModel())}`,
+    `FLUMEN_AGENT_CALLBACK_URL=${shellQuote(env.apiPublicUrl.replace(/\/$/, ""))}`,
+    `FLUMEN_AGENT_CALLBACK_TOKEN=${shellQuote(env.agentCallbackToken)}`,
   ];
+  if (cfg.gameId) parts.push(`FLUMEN_GAME_ID=${shellQuote(cfg.gameId)}`);
   if (env.langsmithTracing && env.langsmithApiKey) {
     parts.push(`TRACE_TO_LANGSMITH=${shellQuote("true")}`);
     parts.push(`LANGSMITH_API_KEY=${shellQuote(env.langsmithApiKey)}`);
@@ -356,6 +387,65 @@ export async function createOpenCodeSession(
   throw new Error(
     `OpenCode POST /session failed: ${lastError}\n${log.stdout.slice(-1500)}`,
   );
+}
+
+/** Restore the portable Builder session in a fresh sandbox, falling back to a new session. */
+export async function restoreOrCreateOpenCodeSession(
+  session: SandboxSession,
+  gameId: string,
+  title: string,
+  cfg: OpenCodeRunContext,
+): Promise<{ sessionId: string; restored: boolean }> {
+  const exported = await readBuilderSessionExport(gameId);
+  if (exported?.length) {
+    try {
+      await restartOpenCodeForRun(session, cfg);
+      const path = await uploadSessionExportToSandbox(session, exported);
+      const imported = await runCommand(
+        session,
+        `cd ${sandboxWorkspace()} && opencode import ${shellQuote(path)}`,
+        180_000,
+      );
+      const match = `${imported.stdout}\n${imported.stderr}`.match(
+        /Imported session:\s*([A-Za-z0-9_-]+)/i,
+      );
+      if (imported.exitCode === 0 && match?.[1]) {
+        await restartOpenCodeForRun(session, cfg);
+        return { sessionId: match[1], restored: true };
+      }
+      console.warn(
+        "[opencode] session import failed, creating a recovery session:",
+        `${imported.stdout}\n${imported.stderr}`.slice(-800),
+      );
+    } catch (error) {
+      console.warn("[opencode] session restore failed, creating a recovery session", error);
+    }
+  }
+  return {
+    sessionId: await createOpenCodeSession(session, title, cfg),
+    restored: false,
+  };
+}
+
+export interface OpenCodeMessageEnvelope {
+  info: Record<string, unknown> & { id?: string; role?: string };
+  parts: Array<Record<string, unknown> & { id?: string; type?: string }>;
+}
+
+export async function getOpenCodeMessages(
+  session: SandboxSession,
+  sessionId: string,
+): Promise<OpenCodeMessageEnvelope[]> {
+  const result = await runCommand(
+    session,
+    `curl -sf --max-time 60 '${OPENCODE_BASE}/session/${sessionId}/message' ${opencodeDirectoryHeader()}`,
+    90_000,
+  );
+  if (result.exitCode !== 0) {
+    throw new Error(`Could not mirror OpenCode session: ${result.stderr.slice(-500)}`);
+  }
+  const parsed = JSON.parse(result.stdout || "[]") as OpenCodeMessageEnvelope[];
+  return Array.isArray(parsed) ? parsed : [];
 }
 
 async function postOpenCodePromptBody(

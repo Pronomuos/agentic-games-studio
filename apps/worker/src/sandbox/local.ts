@@ -6,7 +6,7 @@ import { env } from "../env.js";
 import {
   hasGameWorkspaceArchive,
   restoreGameWorkspaceToHostDir,
-} from "../workspace-archive.js";
+} from "../storage/workspace.js";
 import type { SandboxSession } from "./e2b.js";
 
 function localWorkspaceReady(root: string): boolean {

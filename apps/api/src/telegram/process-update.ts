@@ -18,11 +18,10 @@ import {
   publishedMessage,
   startKeyboard,
   START_MESSAGE,
-  workingMessage,
 } from "@flumen/telegram";
 import {
   createGameInvite,
-  createAgentRun,
+  createChatInboundActivation,
   createGame,
   findOrCreateUserByTelegram,
   getGameById,
@@ -33,7 +32,7 @@ import {
 } from "@flumen/db";
 import type { Db } from "@flumen/db";
 import { env } from "../env.js";
-import { enqueueAgentRun } from "../queue.js";
+import { enqueueChatAgentRun } from "../queue.js";
 import {
   ACTIVE_GAME_KEY,
   PUBLISH_TITLE_PENDING_KEY,
@@ -47,13 +46,13 @@ import {
   STARS_PRICE,
 } from "./payment.js";
 
-const AGENT_RUN_CREDIT_COST = 5;
+const MIN_AGENT_CREDITS = 1;
 const INVITE_TTL_MS = 24 * 60 * 60 * 1000;
 
 export interface TelegramMessage {
   message_id: number;
   text?: string;
-  chat: { id: number };
+  chat: { id: number; type?: string };
   from?: {
     id: number;
     first_name: string;
@@ -145,6 +144,10 @@ export async function processTelegramUpdate(
     return;
   }
 
+  if (message.chat.type && message.chat.type !== "private") {
+    return;
+  }
+
   const chatId = message.chat.id;
   const text = message.text.trim();
   const tgUser = parseTelegramUserFromUpdate(message.from);
@@ -220,7 +223,7 @@ export async function processTelegramUpdate(
   }
 
   const freshUser = await getUserById(db, user.id);
-  if ((freshUser?.agentCredits ?? 0) < AGENT_RUN_CREDIT_COST) {
+  if ((freshUser?.agentCredits ?? 0) < MIN_AGENT_CREDITS) {
     await sendTelegram("sendMessage", {
       chat_id: chatId,
       text: outOfCreditsMessage(),
@@ -230,30 +233,33 @@ export async function processTelegramUpdate(
   }
 
   let gameId = await redis.get(ACTIVE_GAME_KEY(String(tgUser.id)));
-  let isNewGame = false;
 
   if (!gameId) {
     const engine = inferEngineFromPrompt(text);
     const game = await createGame(db, user.id, engine, DRAFT_GAME_TITLE);
     gameId = game.id;
-    isNewGame = true;
     await redis.set(ACTIVE_GAME_KEY(String(tgUser.id)), gameId);
   }
 
-  await sendTelegram("sendMessage", {
-    chat_id: chatId,
-    text: workingMessage(),
-  });
-
-  const run = await createAgentRun(db, gameId, user.id, text);
-  await enqueueAgentRun({
-    runId: run.id,
-    gameId,
+  const activation = await createChatInboundActivation(db, {
     userId: user.id,
-    prompt: text,
-    isNewGame,
-    telegramChatId: chatId,
+    telegramChatId: String(chatId),
+    telegramUpdateId: String(update.update_id),
+    telegramMessageId: String(message.message_id),
+    text,
+    activeGameId: gameId,
   });
+  if (!activation.duplicate && activation.runId && activation.agentInstanceId) {
+    try {
+      await enqueueChatAgentRun({
+        runId: activation.runId,
+        agentInstanceId: activation.agentInstanceId,
+      });
+    } catch (error) {
+      // The DB run is the source of truth; Chat Agent reconciler will enqueue it.
+      console.error("[telegram] chat activation enqueue deferred", activation.runId, error);
+    }
+  }
 }
 
 async function handleCallback(

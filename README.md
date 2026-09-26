@@ -6,12 +6,13 @@ Repository: [github.com/Pronomuos/flumen-games](https://github.com/Pronomuos/flu
 
 ## How it works
 
-1. User sends a prompt to the Telegram bot (one active game per chat).
-2. **Worker** creates a fresh E2B VM, restores the last successful **workspace archive** for that `game_id` (or seeds the Three.js template on first run).
-3. **OpenCode** edits sources in the sandbox; LLM calls go directly to your provider (Fireworks / OpenRouter) via `OPENAI_*` on `opencode serve`.
-4. After a successful build, the worker uploads **`dist`** as a release and saves a **workspace tarball** (`sources/{gameId}/workspace.tar.gz`) for the next iteration.
-5. Failed runs do not overwrite the workspace archive.
-6. **Publish** in Telegram asks for a **game title**, then promotes draft → live (catalog / share links).
+1. User sends a prompt to the Telegram bot (one private conversation and one active game per chat).
+2. The persistent **Chat Agent** stores the message in a durable inbox, answers simple questions directly, or delegates a change to the Builder queue. It runs OpenCode as a service on a persistent volume and does not create an E2B sandbox.
+3. **Builder Worker** creates a fresh E2B VM, restores the last successful workspace archive and imports the previous Builder OpenCode session.
+4. **OpenCode** edits sources in the sandbox; LLM calls go directly to your provider (Fireworks / OpenRouter). Progress and questions are returned to the Chat Agent asynchronously.
+5. After a successful build, the worker uploads **`dist`**, saves the workspace tarball and the exported OpenCode session, and updates the compact project context.
+6. Inbox, activation, event mirror, usage and Telegram outbox records make restarts and retries durable. Failed runs do not overwrite the workspace archive.
+7. **Publish** in Telegram asks for a **game title**, then promotes draft → live (catalog / share links).
 
 ## Stack
 
@@ -20,7 +21,7 @@ Repository: [github.com/Pronomuos/flumen-games](https://github.com/Pronomuos/flu
 | Monorepo | pnpm, Turborepo, TypeScript |
 | API | Fastify, Telegram webhook / polling |
 | Data | PostgreSQL, Redis, BullMQ |
-| Agent | E2B sandbox, OpenCode, Three.js (Vite) template |
+| Agent | Persistent Chat OpenCode service; E2B Builder sandbox; Three.js template |
 | Artifacts | Cloudflare R2 or local `data/releases` (`RELEASE_STORAGE`) |
 | Client | Telegram Mini App, Colyseus multiplayer (optional) |
 | Prod | Docker Compose on GCP VM, Caddy TLS |
@@ -32,7 +33,7 @@ cp .env.example .env   # fill TELEGRAM_*, E2B_*, LLM_PROVIDER_* as needed
 pnpm install
 pnpm run setup:local   # postgres + redis + migrate
 pnpm build
-pnpm dev               # api, worker, miniapp, multiplayer
+pnpm dev               # api, chat-agent, worker, miniapp, multiplayer
 ```
 
 **Dev agent run without Telegram:**
@@ -103,10 +104,12 @@ Yandex/GCP details: [infra/yandex/docs/STACK.md](infra/yandex/docs/STACK.md), [i
 
 ```
 apps/api          Telegram webhook, REST, static releases
-apps/worker       BullMQ consumer, E2B, OpenCode, R2/local uploads
+apps/chat-agent   Persistent conversational OpenCode service; src stays compact, assets/tools holds OpenCode tools
+apps/worker       Builder orchestration in agent/, persistence in storage/, E2B adapters in sandbox/
 apps/miniapp      Telegram WebApp player + catalog
 apps/multiplayer  Colyseus server
-packages/db       Drizzle schema + repos
+packages/db       Drizzle schema + repos; Chat/Builder control plane is grouped in repos/agents/
+packages/queue    Server-only BullMQ queue names, policies and producers
 packages/shared   IDs, jobs, R2 keys, LLM env helpers
 packages/telegram Messages + inline keyboards
 templates/threejs Default game template copied into sandbox

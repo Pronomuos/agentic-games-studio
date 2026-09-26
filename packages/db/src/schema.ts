@@ -1,11 +1,17 @@
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   boolean,
+  check,
+  index,
   integer,
+  jsonb,
+  numeric,
   pgEnum,
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 export const engineEnum = pgEnum("game_engine", ["threejs"]);
@@ -20,7 +26,37 @@ export const agentRunStatusEnum = pgEnum("agent_run_status", [
   "queued",
   "running",
   "building",
+  "waiting",
   "succeeded",
+  "failed",
+]);
+export const conversationStatusEnum = pgEnum("conversation_status", ["active", "closed"]);
+export const conversationMessageDirectionEnum = pgEnum(
+  "conversation_message_direction",
+  ["inbound", "outbound"],
+);
+export const deliveryStatusEnum = pgEnum("delivery_status", [
+  "pending",
+  "sent",
+  "failed",
+]);
+export const agentKindEnum = pgEnum("agent_kind", ["chat", "builder"]);
+export const agentStatusEnum = pgEnum("agent_status", [
+  "idle",
+  "running",
+  "waiting",
+  "failed",
+]);
+export const agentInboxStatusEnum = pgEnum("agent_inbox_status", [
+  "pending",
+  "admitted",
+  "processed",
+  "failed",
+]);
+export const telegramOutboxStatusEnum = pgEnum("telegram_outbox_status", [
+  "pending",
+  "sending",
+  "sent",
   "failed",
 ]);
 
@@ -59,6 +95,84 @@ export const games = pgTable("games", {
     .defaultNow(),
 });
 
+export const conversations = pgTable(
+  "conversations",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    telegramChatId: text("telegram_chat_id").notNull(),
+    activeGameId: text("active_game_id").references(() => games.id),
+    status: conversationStatusEnum("status").notNull().default("active"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [uniqueIndex("conversations_telegram_chat_unique").on(table.telegramChatId)],
+);
+
+export const conversationMessages = pgTable(
+  "conversation_messages",
+  {
+    id: text("id").primaryKey(),
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => conversations.id),
+    direction: conversationMessageDirectionEnum("direction").notNull(),
+    telegramUpdateId: text("telegram_update_id"),
+    telegramMessageId: text("telegram_message_id"),
+    openCodeMessageId: text("opencode_message_id"),
+    text: text("text").notNull(),
+    deliveryStatus: deliveryStatusEnum("delivery_status").notNull().default("pending"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("conversation_messages_telegram_update_unique").on(table.telegramUpdateId),
+    index("conversation_messages_conversation_created_idx").on(
+      table.conversationId,
+      table.createdAt,
+    ),
+  ],
+);
+
+export const agentInstances = pgTable(
+  "agent_instances",
+  {
+    id: text("id").primaryKey(),
+    kind: agentKindEnum("kind").notNull(),
+    conversationId: text("conversation_id").references(() => conversations.id),
+    gameId: text("game_id").references(() => games.id),
+    openCodeSessionId: text("opencode_session_id"),
+    sessionExportRef: text("session_export_ref"),
+    status: agentStatusEnum("status").notNull().default("idle"),
+    leaseOwner: text("lease_owner"),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    lastEventSequence: integer("last_event_sequence").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("agent_instances_chat_unique").on(table.kind, table.conversationId),
+    uniqueIndex("agent_instances_builder_unique").on(table.kind, table.gameId),
+    index("agent_instances_lease_idx").on(table.status, table.leaseUntil),
+    check(
+      "agent_instances_owner_check",
+      sql`(${table.kind} = 'chat' AND ${table.conversationId} IS NOT NULL AND ${table.gameId} IS NULL) OR (${table.kind} = 'builder' AND ${table.gameId} IS NOT NULL AND ${table.conversationId} IS NULL)`,
+    ),
+  ],
+);
+
 export const gameReleases = pgTable("game_releases", {
   id: text("id").primaryKey(),
   gameId: text("game_id")
@@ -73,14 +187,18 @@ export const gameReleases = pgTable("game_releases", {
 
 export const agentRuns = pgTable("agent_runs", {
   id: text("id").primaryKey(),
-  gameId: text("game_id")
-    .notNull()
-    .references(() => games.id),
+  gameId: text("game_id").references(() => games.id),
   userId: text("user_id")
     .notNull()
     .references(() => users.id),
+  agentInstanceId: text("agent_instance_id").references(() => agentInstances.id),
+  kind: agentKindEnum("kind").notNull().default("builder"),
+  reason: text("reason").notNull().default("user_message"),
   prompt: text("prompt").notNull(),
   status: agentRunStatusEnum("status").notNull().default("queued"),
+  attempt: integer("attempt").notNull().default(0),
+  leaseOwner: text("lease_owner"),
+  leaseUntil: timestamp("lease_until", { withTimezone: true }),
   error: text("error"),
   creditsCharged: integer("credits_charged").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true })
@@ -88,6 +206,153 @@ export const agentRuns = pgTable("agent_runs", {
     .defaultNow(),
   finishedAt: timestamp("finished_at", { withTimezone: true }),
 });
+
+export const agentInbox = pgTable(
+  "agent_inbox",
+  {
+    id: text("id").primaryKey(),
+    recipientAgentId: text("recipient_agent_id")
+      .notNull()
+      .references(() => agentInstances.id),
+    senderAgentId: text("sender_agent_id").references(() => agentInstances.id),
+    conversationMessageId: text("conversation_message_id").references(
+      () => conversationMessages.id,
+    ),
+    messageType: text("message_type").notNull(),
+    payload: jsonb("payload").notNull(),
+    correlationId: text("correlation_id"),
+    dedupeKey: text("dedupe_key").notNull(),
+    status: agentInboxStatusEnum("status").notNull().default("pending"),
+    availableAt: timestamp("available_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    admittedAt: timestamp("admitted_at", { withTimezone: true }),
+    processedAt: timestamp("processed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("agent_inbox_dedupe_unique").on(table.dedupeKey),
+    index("agent_inbox_pending_idx").on(
+      table.recipientAgentId,
+      table.status,
+      table.availableAt,
+    ),
+  ],
+);
+
+export const agentEvents = pgTable(
+  "agent_events",
+  {
+    id: text("id").primaryKey(),
+    agentInstanceId: text("agent_instance_id")
+      .notNull()
+      .references(() => agentInstances.id),
+    runId: text("run_id").references(() => agentRuns.id),
+    parentEventId: text("parent_event_id").references(
+      (): AnyPgColumn => agentEvents.id,
+    ),
+    sequence: integer("sequence").notNull(),
+    eventType: text("event_type").notNull(),
+    role: text("role"),
+    openCodeSessionId: text("opencode_session_id"),
+    openCodeMessageId: text("opencode_message_id"),
+    openCodePartId: text("opencode_part_id"),
+    payload: jsonb("payload").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("agent_events_sequence_unique").on(table.agentInstanceId, table.sequence),
+    uniqueIndex("agent_events_opencode_part_unique").on(
+      table.agentInstanceId,
+      table.openCodeSessionId,
+      table.openCodePartId,
+    ),
+    index("agent_events_run_idx").on(table.runId),
+  ],
+);
+
+export const telegramOutbox = pgTable(
+  "telegram_outbox",
+  {
+    id: text("id").primaryKey(),
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => conversations.id),
+    conversationMessageId: text("conversation_message_id").references(
+      () => conversationMessages.id,
+    ),
+    method: text("method").notNull().default("sendMessage"),
+    payload: jsonb("payload").notNull(),
+    dedupeKey: text("dedupe_key").notNull(),
+    status: telegramOutboxStatusEnum("status").notNull().default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    availableAt: timestamp("available_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    telegramMessageId: text("telegram_message_id"),
+    lastError: text("last_error"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("telegram_outbox_dedupe_unique").on(table.dedupeKey),
+    index("telegram_outbox_pending_idx").on(table.status, table.availableAt),
+  ],
+);
+
+export const projectContext = pgTable("project_context", {
+  gameId: text("game_id")
+    .primaryKey()
+    .references(() => games.id),
+  summary: text("summary").notNull().default(""),
+  mechanics: jsonb("mechanics").notNull().default([]),
+  latestChanges: jsonb("latest_changes").notNull().default([]),
+  knownIssues: jsonb("known_issues").notNull().default([]),
+  currentRevision: text("current_revision"),
+  currentReleaseId: text("current_release_id").references(() => gameReleases.id),
+  previewUrl: text("preview_url"),
+  contextVersion: integer("context_version").notNull().default(1),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const usageEvents = pgTable(
+  "usage_events",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    agentInstanceId: text("agent_instance_id").references(() => agentInstances.id),
+    runId: text("run_id").references(() => agentRuns.id),
+    provider: text("provider").notNull(),
+    model: text("model").notNull(),
+    providerRequestId: text("provider_request_id"),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    cacheReadTokens: integer("cache_read_tokens").notNull().default(0),
+    cacheWriteTokens: integer("cache_write_tokens").notNull().default(0),
+    costUsd: numeric("cost_usd", { precision: 18, scale: 8 }).notNull().default("0"),
+    creditsCharged: integer("credits_charged").notNull().default(0),
+    billingKey: text("billing_key").notNull(),
+    chargedAt: timestamp("charged_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("usage_events_billing_key_unique").on(table.billingKey),
+    uniqueIndex("usage_events_provider_request_unique").on(table.providerRequestId),
+    index("usage_events_user_created_idx").on(table.userId, table.createdAt),
+  ],
+);
 
 export const gameDraftSnapshots = pgTable("game_draft_snapshots", {
   id: text("id").primaryKey(),

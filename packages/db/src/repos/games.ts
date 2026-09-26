@@ -3,6 +3,7 @@ import { normalizeGameTitle, newGameId, newId, newReleaseId } from "@flumen/shar
 import type { GameEngine } from "@flumen/shared";
 import type { Db } from "../client.js";
 import {
+  agentInstances,
   agentRuns,
   gameDraftSnapshots,
   gameReleases,
@@ -122,12 +123,37 @@ export async function createAgentRun(
   userId: string,
   prompt: string,
 ) {
-  const id = newId("run");
-  const [run] = await db
-    .insert(agentRuns)
-    .values({ id, gameId, userId, prompt, status: "queued" })
-    .returning();
-  return run!;
+  return db.transaction(async (tx) => {
+    const [createdAgent] = await tx
+      .insert(agentInstances)
+      .values({ id: newId("agt"), kind: "builder", gameId })
+      .onConflictDoNothing()
+      .returning();
+    const builder =
+      createdAgent ??
+      (await tx.query.agentInstances.findFirst({
+        where: and(
+          eq(agentInstances.kind, "builder"),
+          eq(agentInstances.gameId, gameId),
+        ),
+      }));
+    if (!builder) throw new Error("builder agent could not be created");
+    const id = newId("run");
+    const [run] = await tx
+      .insert(agentRuns)
+      .values({
+        id,
+        gameId,
+        userId,
+        agentInstanceId: builder.id,
+        kind: "builder",
+        reason: "direct_builder_prompt",
+        prompt,
+        status: "queued",
+      })
+      .returning();
+    return run!;
+  });
 }
 
 export async function getAgentRunById(db: Db, runId: string) {
@@ -154,6 +180,8 @@ export async function updateAgentRun(
     status: "queued" | "running" | "building" | "succeeded" | "failed";
     error: string | null;
     creditsCharged: number;
+    leaseOwner: string | null;
+    leaseUntil: Date | null;
     finishedAt: Date;
   }>,
 ) {

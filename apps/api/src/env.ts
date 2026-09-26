@@ -32,6 +32,7 @@ export const env = {
     "LLM_GATEWAY_JWT_SECRET",
     "dev-secret-change-me",
   ),
+  agentCallbackToken: optionalEnv("AGENT_CALLBACK_TOKEN", "dev-agent-callback-token"),
   rateLimitMax: Number(optionalEnv("RATE_LIMIT_MAX", "100")),
   rateLimitWindowMs: Number(optionalEnv("RATE_LIMIT_WINDOW_MS", "60000")),
   sentryDsn: process.env.SENTRY_DSN ?? "",
@@ -59,6 +60,9 @@ export function assertProductionConfigured() {
   }
   if (!env.miniAppUrl.startsWith("https://")) {
     missing.push("MINIAPP_PUBLIC_URL (https)");
+  }
+  if (env.agentCallbackToken === "dev-agent-callback-token") {
+    missing.push("AGENT_CALLBACK_TOKEN (non-default)");
   }
   if (missing.length > 0) {
     throw new Error(`Missing or unsafe production configuration: ${missing.join(", ")}`);

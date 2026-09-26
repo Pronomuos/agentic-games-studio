@@ -34,6 +34,8 @@ Starter is already built and typechecks. Entry point: **`src/main.ts`** (loaded 
 1. Implement the user’s game in TypeScript + Three.js (edit `src/main.ts` and add files under `src/` when useful).
 2. Run **`pnpm build`** and fix all TypeScript/build errors before you finish.
 3. Add dependencies with **`pnpm add`** only when needed.
+4. Use `report_to_chat` for a meaningful progress milestone or when a user decision is required. Do not use it for routine command output.
+5. Before finishing, write `.flumen/context.json` with `summary` (string), `mechanics` (string array), `latestChanges` (string array), and `knownIssues` (string array). Keep it concise and truthful to the implemented game.
 
 Commands: `pnpm install`, `pnpm dev --host 0.0.0.0 --port 5173`, `pnpm build`.
 

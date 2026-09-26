@@ -4,3 +4,4 @@ export * from "./repos/games.js";
 export * from "./repos/users.js";
 export * from "./repos/releases.js";
 export * from "./repos/invites.js";
+export * from "./repos/agents/index.js";

@@ -9,6 +9,7 @@ import {
 } from "./env.js";
 import { registerGameRoutes } from "./routes/games.js";
 import { registerTelegramRoutes } from "./routes/telegram.js";
+import { registerAgentRoutes } from "./routes/agents.js";
 import { registerDevRoutes } from "./routes/dev.js";
 import { registerHardeningRoutes } from "./hardening.js";
 import { registerStaticReleases } from "./static-releases.js";
@@ -42,6 +43,7 @@ async function main() {
   await registerStaticReleases(app);
   registerGameRoutes(app, db);
   registerTelegramRoutes(app, db);
+  registerAgentRoutes(app, db);
   registerDevRoutes(app, db);
   registerHardeningRoutes(app);
 

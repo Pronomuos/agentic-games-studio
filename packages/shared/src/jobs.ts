@@ -5,4 +5,10 @@ export interface AgentJobPayload {
   prompt: string;
   isNewGame: boolean;
   telegramChatId?: number;
+  agentInstanceId?: string;
+}
+
+export interface ChatAgentJobPayload {
+  runId: string;
+  agentInstanceId: string;
 }

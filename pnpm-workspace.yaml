@@ -2,3 +2,6 @@ packages:
   - "apps/*"
   - "packages/*"
   - "templates/*"
+allowBuilds:
+  esbuild: true
+  msgpackr-extract: true
