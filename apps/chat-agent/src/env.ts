@@ -1,12 +1,18 @@
 import { fileURLToPath } from "node:url";
 import {
-  DEFAULT_LLM_MODEL,
   optionalEnv,
   resolveLlmProviderApiKey,
   resolveLlmProviderBaseUrl,
 } from "@flumen/shared";
 
 const nodeEnv = optionalEnv("NODE_ENV", "development");
+const sharedProviderApiKey = resolveLlmProviderApiKey();
+const sharedProviderBaseUrl = resolveLlmProviderBaseUrl();
+const chatProviderApiKey = process.env.CHAT_AGENT_PROVIDER_API_KEY?.trim() ?? "";
+const chatProviderBaseUrl = process.env.CHAT_AGENT_PROVIDER_BASE_URL?.trim() ?? "";
+const hasDedicatedChatProvider = Boolean(
+  chatProviderApiKey && chatProviderBaseUrl,
+);
 const dataRoot = optionalEnv(
   "CHAT_AGENT_DATA_ROOT",
   nodeEnv === "production"
@@ -33,19 +39,45 @@ export const env = {
   toolToken: optionalEnv("CHAT_TOOL_TOKEN", "dev-chat-tool-token"),
   workerConcurrency: Number(optionalEnv("CHAT_WORKER_CONCURRENCY", "4")),
   leaseMs: Number(optionalEnv("CHAT_AGENT_LEASE_MS", String(15 * 60_000))),
-  llmDefaultModel: optionalEnv("LLM_DEFAULT_MODEL", DEFAULT_LLM_MODEL),
-  llmProviderApiKey: resolveLlmProviderApiKey(),
-  llmProviderBaseUrl: resolveLlmProviderBaseUrl(),
+  llmDefaultModel: optionalEnv("CHAT_AGENT_MODEL", "glm-5p3-flash"),
+  llmProviderApiKey: hasDedicatedChatProvider
+    ? chatProviderApiKey
+    : sharedProviderApiKey,
+  llmProviderBaseUrl: hasDedicatedChatProvider
+    ? chatProviderBaseUrl
+    : sharedProviderBaseUrl,
   usdPerAgentCredit: Number(optionalEnv("USD_PER_AGENT_CREDIT", "0.01")),
+  repositoryBackend: optionalEnv("REPOSITORY_BACKEND", "archive"),
+  forgejoInternalUrl: optionalEnv("FORGEJO_INTERNAL_URL", "http://localhost:3001"),
+  forgejoOwner: optionalEnv("FORGEJO_OWNER", "flumen-games"),
+  forgejoReadToken: process.env.FORGEJO_READ_TOKEN ?? "",
+  forgejoReadUser: optionalEnv("FORGEJO_READ_USER", "flumen-chat"),
+  gitAuthorName: optionalEnv("GIT_AUTHOR_NAME", "Flumen Builder"),
+  gitAuthorEmail: optionalEnv("GIT_AUTHOR_EMAIL", "builder@flumen.internal"),
 };
 
 export function assertChatAgentConfigured() {
   if (env.nodeEnv !== "production") return;
   const missing: string[] = [];
+  if (Boolean(chatProviderApiKey) !== Boolean(chatProviderBaseUrl)) {
+    missing.push(
+      "both CHAT_AGENT_PROVIDER_API_KEY and CHAT_AGENT_PROVIDER_BASE_URL",
+    );
+  }
   if (!env.telegramBotToken) missing.push("TELEGRAM_BOT_TOKEN");
-  if (!env.llmProviderApiKey) missing.push("OPENROUTER_API_KEY or LLM_PROVIDER_API_KEY");
+  if (!env.llmProviderApiKey) {
+    missing.push(
+      "CHAT_AGENT_PROVIDER_API_KEY, LLM_PROVIDER_API_KEY or OPENROUTER_API_KEY",
+    );
+  }
   if (!env.toolToken || env.toolToken === "dev-chat-tool-token") {
     missing.push("CHAT_TOOL_TOKEN (non-default)");
+  }
+  if (!["archive", "dual", "forgejo"].includes(env.repositoryBackend)) {
+    missing.push("REPOSITORY_BACKEND (archive, dual or forgejo)");
+  }
+  if (env.repositoryBackend !== "archive" && !env.forgejoReadToken) {
+    missing.push("FORGEJO_READ_TOKEN");
   }
   if (missing.length) throw new Error(`Missing Chat Agent configuration: ${missing.join(", ")}`);
 }

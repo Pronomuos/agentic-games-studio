@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { normalizeGameTitle, newGameId, newId, newReleaseId } from "@flumen/shared";
 import type { GameEngine } from "@flumen/shared";
 import type { Db } from "../client.js";
@@ -69,7 +69,7 @@ export async function setDraftRelease(
     id: newId("snap"),
     gameId,
     releaseId,
-  });
+  }).onConflictDoNothing();
 
   return updated!;
 }
@@ -115,6 +115,64 @@ export async function undoDraft(db: Db, gameId: string) {
     .returning();
 
   return { ok: true as const, game: updated! };
+}
+
+export async function createRollbackRun(db: Db, gameId: string, userId: string) {
+  return db.transaction(async (tx) => {
+    const snapshots = await tx.query.gameDraftSnapshots.findMany({
+      where: eq(gameDraftSnapshots.gameId, gameId),
+      orderBy: [desc(gameDraftSnapshots.createdAt)],
+      limit: 2,
+      with: { release: true },
+    });
+    const previous = snapshots[1]?.release;
+    if (!previous?.sourceRef) {
+      return { ok: false as const, reason: "nothing to undo" };
+    }
+    const existingRun = await tx.query.agentRuns.findFirst({
+      where: and(
+        eq(agentRuns.gameId, gameId),
+        eq(agentRuns.reason, "rollback"),
+        eq(agentRuns.targetCommit, previous.sourceRef),
+        inArray(agentRuns.status, ["queued", "running", "building", "waiting"]),
+      ),
+    });
+    if (existingRun) {
+      return {
+        ok: true as const,
+        run: existingRun,
+        targetRelease: previous,
+        duplicate: true,
+      };
+    }
+    const [createdAgent] = await tx
+      .insert(agentInstances)
+      .values({ id: newId("agt"), kind: "builder", gameId })
+      .onConflictDoNothing()
+      .returning();
+    const builder = createdAgent ?? await tx.query.agentInstances.findFirst({
+      where: and(
+        eq(agentInstances.kind, "builder"),
+        eq(agentInstances.gameId, gameId),
+      ),
+    });
+    if (!builder) throw new Error("builder agent could not be created");
+    const [run] = await tx
+      .insert(agentRuns)
+      .values({
+        id: newId("run"),
+        gameId,
+        userId,
+        agentInstanceId: builder.id,
+        kind: "builder",
+        reason: "rollback",
+        prompt: "Restore the previous game release",
+        status: "queued",
+        targetCommit: previous.sourceRef,
+      })
+      .returning();
+    return { ok: true as const, run: run!, targetRelease: previous, duplicate: false };
+  });
 }
 
 export async function createAgentRun(
@@ -182,6 +240,9 @@ export async function updateAgentRun(
     creditsCharged: number;
     leaseOwner: string | null;
     leaseUntil: Date | null;
+    baseCommit: string | null;
+    resultCommit: string | null;
+    targetCommit: string | null;
     finishedAt: Date;
   }>,
 ) {

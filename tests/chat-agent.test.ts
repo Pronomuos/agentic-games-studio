@@ -78,9 +78,10 @@ test("Telegram text enters the durable Chat Agent pipeline", () => {
     join(repoRoot, "apps/api/src/telegram/process-update.ts"),
     "utf8",
   );
+  const inboundHandler = source.slice(0, source.indexOf("async function handleCallback"));
   assert.match(source, /createChatInboundActivation/);
   assert.match(source, /enqueueChatAgentRun/);
-  assert.doesNotMatch(source, /enqueueAgentRun\(/);
+  assert.doesNotMatch(inboundHandler, /enqueueAgentRun\(/);
 });
 
 test("Builder restores and exports the native OpenCode session", () => {

@@ -23,6 +23,7 @@ import {
   createGameInvite,
   createChatInboundActivation,
   createGame,
+  createRollbackRun,
   findOrCreateUserByTelegram,
   getGameById,
   publishGame,
@@ -33,6 +34,7 @@ import {
 import type { Db } from "@flumen/db";
 import { env } from "../env.js";
 import { enqueueChatAgentRun } from "../queue.js";
+import { enqueueAgentRun } from "../queue.js";
 import {
   ACTIVE_GAME_KEY,
   PUBLISH_TITLE_PENDING_KEY,
@@ -315,10 +317,24 @@ async function handleCallback(
   }
 
   if (action === "undo" && gameId) {
-    const result = await undoDraft(db, gameId);
+    const result = env.repositoryBackend === "archive"
+      ? await undoDraft(db, gameId)
+      : await createRollbackRun(db, gameId, ownerId!);
+    if (result.ok && "run" in result && !result.duplicate) {
+      await enqueueAgentRun({
+        runId: result.run.id,
+        gameId,
+        userId: ownerId!,
+        prompt: result.run.prompt,
+        isNewGame: false,
+        telegramChatId: chatId,
+      });
+    }
     await sendTelegram("sendMessage", {
       chat_id: chatId,
-      text: result.ok ? "Отменено." : "Нечего отменять.",
+      text: result.ok
+        ? ("run" in result ? "Возвращаю предыдущую версию…" : "Отменено.")
+        : "Нечего отменять.",
     });
   }
 

@@ -12,6 +12,7 @@
   "dependencies": {
     "@flumen/db": "workspace:*",
     "@flumen/queue": "workspace:*",
+    "@flumen/repository": "workspace:*",
     "@flumen/shared": "workspace:*",
     "bullmq": "^5.34.5"
   },

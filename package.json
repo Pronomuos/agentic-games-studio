@@ -29,6 +29,7 @@
     "smoke:server": "node --env-file=.env scripts/smoke-production.mjs",
     "backup:server": "bash scripts/backup-server.sh",
     "restore:server": "bash scripts/restore-server.sh",
+    "bootstrap:forgejo": "bash scripts/bootstrap-forgejo.sh",
     "deploy:dev-vm": "bash scripts/deploy-dev-vm.sh",
     "deploy": "bash infra/gcp/scripts/deploy-games-from-mac.sh",
     "setup:vm": "bash infra/gcp/scripts/setup-server-from-mac.sh",

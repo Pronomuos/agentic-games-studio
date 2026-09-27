@@ -52,6 +52,18 @@ export const env = {
     "LOCAL_RELEASES_ROOT",
     new URL("../../../data/releases", import.meta.url).pathname,
   ),
+  repositoryBackend: optionalEnv("REPOSITORY_BACKEND", "archive") as
+    | "archive"
+    | "dual"
+    | "forgejo",
+  forgejoInternalUrl: optionalEnv("FORGEJO_INTERNAL_URL", "http://localhost:3001"),
+  forgejoOwner: optionalEnv("FORGEJO_OWNER", "flumen-games"),
+  forgejoWriteToken: process.env.FORGEJO_WRITE_TOKEN ?? "",
+  forgejoWriteUser: optionalEnv("FORGEJO_WRITE_USER", "flumen-worker"),
+  forgejoReadUser: optionalEnv("FORGEJO_READ_USER", "flumen-chat"),
+  repoCacheRoot: optionalEnv("REPO_CACHE_ROOT", "/tmp/flumen-repositories"),
+  gitAuthorName: optionalEnv("GIT_AUTHOR_NAME", "Flumen Builder"),
+  gitAuthorEmail: optionalEnv("GIT_AUTHOR_EMAIL", "builder@flumen.internal"),
   skipOpenCode: optionalEnv("FLUMEN_SKIP_OPENCODE", "0") === "1",
   llmDefaultModel: optionalEnv("LLM_DEFAULT_MODEL", DEFAULT_LLM_MODEL),
   llmProviderApiKey: resolveLlmProviderApiKey(),
@@ -84,6 +96,12 @@ export function assertWorkerProductionConfigured() {
   }
   if (!env.llmProviderApiKey) {
     missing.push("OPENROUTER_API_KEY or LLM_PROVIDER_API_KEY");
+  }
+  if (!["archive", "dual", "forgejo"].includes(env.repositoryBackend)) {
+    missing.push("REPOSITORY_BACKEND (archive, dual or forgejo)");
+  }
+  if (env.repositoryBackend !== "archive" && !env.forgejoWriteToken) {
+    missing.push("FORGEJO_WRITE_TOKEN");
   }
   if (env.agentCallbackToken === "dev-agent-callback-token") {
     missing.push("AGENT_CALLBACK_TOKEN (non-default)");

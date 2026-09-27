@@ -8,10 +8,10 @@ Repository: [github.com/Pronomuos/flumen-games](https://github.com/Pronomuos/flu
 
 1. User sends a prompt to the Telegram bot (one private conversation and one active game per chat).
 2. The persistent **Chat Agent** stores the message in a durable inbox, answers simple questions directly, or delegates a change to the Builder queue. It runs OpenCode as a service on a persistent volume and does not create an E2B sandbox.
-3. **Builder Worker** creates a fresh E2B VM, restores the last successful workspace archive and imports the previous Builder OpenCode session.
+3. **Builder Worker** clones the active `main` revision from internal Forgejo, creates a fresh E2B VM, sends only the working tree, and imports the previous Builder OpenCode session.
 4. **OpenCode** edits sources in the sandbox; LLM calls go directly to your provider (Fireworks / OpenRouter). Progress and questions are returned to the Chat Agent asynchronously.
-5. After a successful build, the worker uploads **`dist`**, saves the workspace tarball and the exported OpenCode session, and updates the compact project context.
-6. Inbox, activation, event mirror, usage and Telegram outbox records make restarts and retries durable. Failed runs do not overwrite the workspace archive.
+5. After a successful build, the worker validates the returned tree, creates a fast-forward Git commit, uploads **`dist`**, exports the OpenCode session, and updates the compact project context.
+6. Inbox, activation, event mirror, usage, Git run trailers and Telegram outbox records make restarts and retries durable.
 7. **Publish** in Telegram asks for a **game title**, then promotes draft → live (catalog / share links).
 
 ## Stack
@@ -20,7 +20,7 @@ Repository: [github.com/Pronomuos/flumen-games](https://github.com/Pronomuos/flu
 | --- | --- |
 | Monorepo | pnpm, Turborepo, TypeScript |
 | API | Fastify, Telegram webhook / polling |
-| Data | PostgreSQL, Redis, BullMQ |
+| Data | PostgreSQL, Redis, BullMQ, private Forgejo 15 LTS repositories |
 | Agent | Persistent Chat OpenCode service; E2B Builder sandbox; Three.js template |
 | Artifacts | Cloudflare R2 or local `data/releases` (`RELEASE_STORAGE`) |
 | Client | Telegram Mini App, Colyseus multiplayer (optional) |
@@ -32,6 +32,7 @@ Repository: [github.com/Pronomuos/flumen-games](https://github.com/Pronomuos/flu
 cp .env.example .env   # fill TELEGRAM_*, E2B_*, LLM_PROVIDER_* as needed
 pnpm install
 pnpm run setup:local   # postgres + redis + migrate
+pnpm bootstrap:forgejo infra/docker-compose.yml # once; prints service tokens
 pnpm build
 pnpm dev               # api, chat-agent, worker, miniapp, multiplayer
 ```
@@ -57,6 +58,11 @@ OpenCode uses an OpenAI-compatible API. Configure **one** of:
 LLM_PROVIDER_API_KEY=fw_...
 LLM_PROVIDER_BASE_URL=https://api.fireworks.ai/inference/v1
 LLM_DEFAULT_MODEL=glm-5p3-flash
+
+# Optional Chat Agent override (falls back to the shared settings above)
+CHAT_AGENT_PROVIDER_API_KEY=fw_...
+CHAT_AGENT_PROVIDER_BASE_URL=https://api.fireworks.ai/inference/v1
+CHAT_AGENT_MODEL=glm-5p3-flash
 
 # Or OpenRouter
 OPENROUTER_API_KEY=sk-or-...
@@ -100,6 +106,10 @@ Yandex/GCP details: [infra/yandex/docs/STACK.md](infra/yandex/docs/STACK.md), [i
 
 **Release storage:** `RELEASE_STORAGE=r2` (default in server example) or `local` (artifacts under Docker volume / `data/releases`; workspace archives under `data/sources`).
 
+### Repository rollout
+
+Forgejo is internal-only in production. Run `pnpm bootstrap:forgejo` once after filling the temporary `FORGEJO_WRITE_PASSWORD` and `FORGEJO_READ_PASSWORD`; store the printed tokens as `FORGEJO_WRITE_TOKEN` and `FORGEJO_READ_TOKEN`, then remove the passwords. Start with `REPOSITORY_BACKEND=dual` so successful runs write Git and retain the legacy archive fallback. After verifying migrated games and backups, switch to `REPOSITORY_BACKEND=forgejo`. Backups include both the Forgejo database and `/data` volume.
+
 ## Monorepo layout
 
 ```
@@ -110,6 +120,7 @@ apps/miniapp      Telegram WebApp player + catalog
 apps/multiplayer  Colyseus server
 packages/db       Drizzle schema + repos; Chat/Builder control plane is grouped in repos/agents/
 packages/queue    Server-only BullMQ queue names, policies and producers
+packages/repository Forgejo API and safe simple-git operations
 packages/shared   IDs, jobs, R2 keys, LLM env helpers
 packages/telegram Messages + inline keyboards
 templates/threejs Default game template copied into sandbox

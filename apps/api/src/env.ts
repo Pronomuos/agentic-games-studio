@@ -36,6 +36,7 @@ export const env = {
   rateLimitMax: Number(optionalEnv("RATE_LIMIT_MAX", "100")),
   rateLimitWindowMs: Number(optionalEnv("RATE_LIMIT_WINDOW_MS", "60000")),
   sentryDsn: process.env.SENTRY_DSN ?? "",
+  repositoryBackend: optionalEnv("REPOSITORY_BACKEND", "archive"),
   langsmithApiKey: process.env.LANGSMITH_API_KEY?.trim() ?? "",
   langsmithProject: optionalEnv("LANGSMITH_PROJECT", "flumen-games"),
 };

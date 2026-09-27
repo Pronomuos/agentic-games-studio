@@ -33,6 +33,48 @@ services:
       retries: 20
     networks: [backend]
 
+  forgejo-db-init:
+    image: postgres:16-alpine
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    command: ["sh", "-c", "psql -h postgres -U flumen -d postgres -tc \"SELECT 1 FROM pg_database WHERE datname='forgejo'\" | grep -q 1 || createdb -h postgres -U flumen forgejo"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [backend]
+
+  forgejo:
+    image: codeberg.org/forgejo/forgejo:15
+    restart: unless-stopped
+    environment:
+      FORGEJO__database__DB_TYPE: postgres
+      FORGEJO__database__HOST: postgres:5432
+      FORGEJO__database__NAME: forgejo
+      FORGEJO__database__USER: flumen
+      FORGEJO__database__PASSWD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      FORGEJO__server__ROOT_URL: http://forgejo:3000/
+      FORGEJO__server__DISABLE_SSH: "true"
+      FORGEJO__service__DISABLE_REGISTRATION: "true"
+      FORGEJO__service__REQUIRE_SIGNIN_VIEW: "true"
+      FORGEJO__repository__DEFAULT_PRIVATE: private
+      FORGEJO__repository__ENABLE_PUSH_CREATE_USER: "false"
+      FORGEJO__repository__ENABLE_PUSH_CREATE_ORG: "false"
+      FORGEJO__actions__ENABLED: "false"
+      FORGEJO__security__INSTALL_LOCK: "true"
+    expose:
+      - "3000"
+    volumes:
+      - flumen_forgejo:/data
+    depends_on:
+      forgejo-db-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    networks: [backend]
+
   api:
     build:
       context: ..
@@ -44,6 +86,10 @@ services:
       NODE_ENV: production
       DATABASE_URL: postgresql://flumen:${POSTGRES_PASSWORD}@postgres:5432/flumen_games
       REDIS_URL: redis://redis:6379
+      FORGEJO_WRITE_TOKEN: ""
+      FORGEJO_READ_TOKEN: ""
+      FORGEJO_WRITE_PASSWORD: ""
+      FORGEJO_READ_PASSWORD: ""
     volumes:
       - flumen_releases:/app/data/releases
     expose:
@@ -73,8 +119,14 @@ services:
       REDIS_URL: redis://redis:6379
       API_INTERNAL_URL: http://api:3000
       LOCAL_RELEASES_ROOT: /app/data/releases
+      FORGEJO_INTERNAL_URL: http://forgejo:3000
+      REPO_CACHE_ROOT: /data/repositories
+      FORGEJO_READ_TOKEN: ""
+      FORGEJO_WRITE_PASSWORD: ""
+      FORGEJO_READ_PASSWORD: ""
     volumes:
       - flumen_releases:/app/data/releases
+      - flumen_repo_cache:/data/repositories
     depends_on:
       postgres:
         condition: service_healthy
@@ -100,6 +152,10 @@ services:
       CHAT_OPENCODE_CONFIG_DIR: /data/chat-agent/config
       CHAT_OPENCODE_STATE_DIR: /data/chat-agent/state
       CHAT_OPENCODE_CACHE_DIR: /data/chat-agent/cache
+      FORGEJO_INTERNAL_URL: http://forgejo:3000
+      FORGEJO_WRITE_TOKEN: ""
+      FORGEJO_WRITE_PASSWORD: ""
+      FORGEJO_READ_PASSWORD: ""
     volumes:
       - flumen_chat_agent:/data/chat-agent
     depends_on:
@@ -151,6 +207,10 @@ services:
       - ../.env
     environment:
       DATABASE_URL: postgresql://flumen:${POSTGRES_PASSWORD}@postgres:5432/flumen_games
+      FORGEJO_WRITE_TOKEN: ""
+      FORGEJO_READ_TOKEN: ""
+      FORGEJO_WRITE_PASSWORD: ""
+      FORGEJO_READ_PASSWORD: ""
     depends_on:
       postgres:
         condition: service_healthy
@@ -185,6 +245,8 @@ volumes:
   flumen_redis:
   flumen_releases:
   flumen_chat_agent:
+  flumen_forgejo:
+  flumen_repo_cache:
   caddy_data:
   caddy_config:
 

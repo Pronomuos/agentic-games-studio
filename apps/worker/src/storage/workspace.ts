@@ -3,15 +3,20 @@ import {
   HeadObjectCommand,
   PutObjectCommand,
 } from "@aws-sdk/client-s3";
-import { execSync } from "node:child_process";
+import { execFileSync, execSync } from "node:child_process";
 import {
+  cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
+  mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, posix } from "node:path";
+import { tmpdir } from "node:os";
 import type { GameEngine } from "@flumen/shared";
 import { gameWorkspaceArchiveKey } from "@flumen/shared";
 import { env } from "../env.js";
@@ -23,6 +28,14 @@ import { getObjectStorageClient } from "./client.js";
 function localArchivePath(gameId: string): string {
   const root = join(dirname(env.localReleasesRoot), "sources", gameId);
   return join(root, "workspace.tar.gz");
+}
+
+function isMissingObject(error: unknown) {
+  if (!error || typeof error !== "object") return false;
+  const value = error as { name?: string; $metadata?: { httpStatusCode?: number } };
+  return value.name === "NotFound"
+    || value.name === "NoSuchKey"
+    || value.$metadata?.httpStatusCode === 404;
 }
 
 async function readArchiveBytes(gameId: string): Promise<Buffer | null> {
@@ -52,8 +65,9 @@ async function readArchiveBytes(gameId: string): Promise<Buffer | null> {
       return null;
     }
     return Buffer.from(await body.transformToByteArray());
-  } catch {
-    return null;
+  } catch (error) {
+    if (isMissingObject(error)) return null;
+    throw error;
   }
 }
 
@@ -70,8 +84,9 @@ export async function hasGameWorkspaceArchive(gameId: string): Promise<boolean> 
       new HeadObjectCommand({ Bucket: env.r2Bucket, Key: key }),
     );
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    if (isMissingObject(error)) return false;
+    throw error;
   }
 }
 
@@ -99,7 +114,7 @@ async function writeArchiveBytes(gameId: string, tarball: Buffer): Promise<void>
 }
 
 const TAR_EXCLUDES =
-  "--exclude=node_modules --exclude=dist --exclude=.git --exclude=.opencode";
+  "--exclude=node_modules --exclude=dist --exclude=.git --exclude=.opencode --exclude=.turbo --exclude=.env --exclude=.env.* --exclude=credentials.* --exclude=secrets.*";
 
 export async function exportWorkspaceTarballFromSandbox(
   session: SandboxSession,
@@ -144,9 +159,35 @@ export async function saveGameWorkspaceFromHostDir(
   await writeArchiveBytes(gameId, tarball);
 }
 
+export function createWorkspaceTarballFromHostDir(workspaceDir: string): Buffer {
+  const tempDir = mkdtempSync(join(tmpdir(), "flumen-ws-pack-"));
+  const archive = join(tempDir, "workspace.tar.gz");
+  try {
+    execFileSync("tar", [
+      "czf",
+      archive,
+      "--exclude=node_modules",
+      "--exclude=dist",
+      "--exclude=.git",
+      "--exclude=.opencode",
+      "--exclude=.turbo",
+      "--exclude=.env",
+      "--exclude=.env.*",
+      "--exclude=credentials.*",
+      "--exclude=secrets.*",
+      "-C",
+      workspaceDir,
+      ".",
+    ]);
+    return readFileSync(archive);
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
 const B64_CHUNK = 480_000;
 
-async function uploadTarballBytesToSandbox(
+export async function uploadWorkspaceTarballToSandbox(
   session: SandboxSession,
   tarball: Buffer,
 ): Promise<void> {
@@ -180,6 +221,95 @@ async function uploadTarballBytesToSandbox(
   }
 }
 
+export async function restoreHostWorkspaceToSandbox(
+  session: SandboxSession,
+  workspaceDir: string,
+): Promise<void> {
+  const tarball = createWorkspaceTarballFromHostDir(workspaceDir);
+  await uploadWorkspaceTarballToSandbox(session, tarball);
+  const ws = sandboxWorkspace();
+  const extracted = await runCommand(
+    session,
+    `cd ${ws} && find . -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null; tar xzf /tmp/flumen-ws-restore.tgz -C ${ws}`,
+    180_000,
+  );
+  if (extracted.exitCode !== 0) {
+    throw new Error(`Failed to seed repository workspace: ${extracted.stderr.slice(-400)}`);
+  }
+}
+
+function validateArchiveEntries(tarballPath: string) {
+  const typedEntries = execFileSync("tar", ["tvzf", tarballPath], { encoding: "utf8" })
+    .split("\n")
+    .filter(Boolean);
+  for (const entry of typedEntries) {
+    if (!entry.startsWith("-") && !entry.startsWith("d")) {
+      throw new Error("Workspace archive contains a link or special file");
+    }
+  }
+  const entries = execFileSync("tar", ["tzf", tarballPath], { encoding: "utf8" })
+    .split("\n")
+    .filter(Boolean);
+  for (const entry of entries) {
+    const normalized = entry.replace(/^\.\//, "");
+    if (
+      entry.startsWith("/") ||
+      /^[a-z]:[\\/]/i.test(entry) ||
+      normalized.split("/").includes("..") ||
+      posix.normalize(normalized).startsWith("../")
+    ) {
+      throw new Error(`Unsafe workspace archive path: ${entry}`);
+    }
+  }
+}
+
+function stripNonSourceEntries(current: string) {
+  for (const entry of readdirSync(current, { withFileTypes: true })) {
+    const full = join(current, entry.name);
+    const ignored = [".git", ".opencode", ".turbo", "node_modules", "dist"].includes(entry.name)
+      || /^\.env(?:\.|$)/i.test(entry.name)
+      || /^(?:credentials?|secrets?)\.(?:json|ya?ml|toml)$/i.test(entry.name);
+    if (ignored) {
+      rmSync(full, { recursive: true, force: true });
+    } else if (entry.isDirectory()) {
+      stripNonSourceEntries(full);
+    }
+  }
+}
+
+function assertRegularTree(root: string, current = root) {
+  for (const entry of readdirSync(current, { withFileTypes: true })) {
+    const full = join(current, entry.name);
+    const stat = lstatSync(full);
+    if (stat.isSymbolicLink() || (!stat.isDirectory() && !stat.isFile()) || stat.nlink > 1) {
+      throw new Error(`Unsafe workspace archive entry: ${full.slice(root.length + 1)}`);
+    }
+    if (stat.isDirectory()) assertRegularTree(root, full);
+  }
+}
+
+export function applyWorkspaceTarballToCheckout(tarball: Buffer, checkout: string) {
+  const tempDir = mkdtempSync(join(tmpdir(), "flumen-ws-unpack-"));
+  const archive = join(tempDir, "workspace.tar.gz");
+  const extracted = join(tempDir, "tree");
+  try {
+    writeFileSync(archive, tarball);
+    validateArchiveEntries(archive);
+    mkdirSync(extracted);
+    execFileSync("tar", ["xzf", archive, "-C", extracted]);
+    assertRegularTree(extracted);
+    stripNonSourceEntries(extracted);
+    for (const entry of readdirSync(checkout)) {
+      if (entry !== ".git") rmSync(join(checkout, entry), { recursive: true, force: true });
+    }
+    for (const entry of readdirSync(extracted)) {
+      cpSync(join(extracted, entry), join(checkout, entry), { recursive: true });
+    }
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
 export async function seedTemplateWorkspace(
   session: SandboxSession,
   engine: GameEngine,
@@ -205,7 +335,7 @@ export async function restoreGameWorkspaceToSandbox(
   }
 
   const ws = sandboxWorkspace();
-  await uploadTarballBytesToSandbox(session, tarball);
+  await uploadWorkspaceTarballToSandbox(session, tarball);
   const clearAndExtract = await runCommand(
     session,
     `cd ${ws} && find . -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null; tar xzf /tmp/flumen-ws-restore.tgz -C ${ws}`,
@@ -227,14 +357,9 @@ export async function restoreGameWorkspaceToHostDir(
   if (!tarball?.length) {
     return false;
   }
-  const tmp = `/tmp/flumen-ws-restore-${gameId}.tar.gz`;
-  writeFileSync(tmp, tarball);
   rmSync(workspaceDir, { recursive: true, force: true });
   mkdirSync(workspaceDir, { recursive: true });
-  execSync(`tar xzf ${JSON.stringify(tmp)} -C ${JSON.stringify(workspaceDir)}`, {
-    stdio: "pipe",
-  });
-  rmSync(tmp, { force: true });
+  applyWorkspaceTarballToCheckout(tarball, workspaceDir);
   console.info("[workspace] restored to", workspaceDir, gameWorkspaceArchiveKey(gameId));
   return true;
 }

@@ -50,6 +50,16 @@ if (values.RELEASE_STORAGE === "r2") {
     "R2_BUCKET",
   );
 }
+if (["dual", "forgejo"].includes(values.REPOSITORY_BACKEND)) {
+  required.push(
+    "FORGEJO_INTERNAL_URL",
+    "FORGEJO_OWNER",
+    "FORGEJO_WRITE_USER",
+    "FORGEJO_WRITE_TOKEN",
+    "FORGEJO_READ_USER",
+    "FORGEJO_READ_TOKEN",
+  );
+}
 
 const invalid = required.filter((key) => {
   const value = values[key];
@@ -81,6 +91,10 @@ if (values.NODE_ENV !== "production") {
 }
 if (!["r2", "local"].includes(values.RELEASE_STORAGE)) {
   console.error("RELEASE_STORAGE must be r2 or local");
+  process.exit(1);
+}
+if (!["archive", "dual", "forgejo"].includes(values.REPOSITORY_BACKEND ?? "archive")) {
+  console.error("REPOSITORY_BACKEND must be archive, dual or forgejo");
   process.exit(1);
 }
 for (const key of ["API_PUBLIC_URL", "MINIAPP_PUBLIC_URL"]) {

@@ -26,6 +26,8 @@ const defaults = {
   LLM_GATEWAY_JWT_SECRET: randomBytes(32).toString("hex"),
   CHAT_TOOL_TOKEN: randomBytes(32).toString("hex"),
   AGENT_CALLBACK_TOKEN: randomBytes(32).toString("hex"),
+  FORGEJO_WRITE_PASSWORD: randomBytes(24).toString("hex"),
+  FORGEJO_READ_PASSWORD: randomBytes(24).toString("hex"),
   TELEGRAM_POLLING: "0",
   API_PUBLIC_URL: "https://games-api.flumen.tech",
   API_INTERNAL_URL: "http://api:3000",
@@ -36,6 +38,12 @@ const defaults = {
   GAMES_API_DOMAIN: "games-api.flumen.tech",
   GAMES_APP_DOMAIN: "games.flumen.tech",
   RELEASE_STORAGE: useLocalStorage ? "local" : "r2",
+  REPOSITORY_BACKEND: "dual",
+  FORGEJO_INTERNAL_URL: "http://forgejo:3000",
+  FORGEJO_OWNER: "flumen-games",
+  FORGEJO_WRITE_USER: "flumen-worker",
+  FORGEJO_READ_USER: "flumen-chat",
+  REPO_CACHE_ROOT: "/data/repositories",
   ...(useLocalStorage
     ? { R2_PUBLIC_BASE_URL: "https://games-api.flumen.tech/static/releases" }
     : {}),
@@ -61,7 +69,7 @@ for (const [key, value] of Object.entries(defaults)) {
   if (
     alwaysOverride.has(key) ||
     !existing ||
-    existing === "CHANGE_ME" ||
+    existing.startsWith("CHANGE_ME") ||
     (useLocalStorage && key === "R2_PUBLIC_BASE_URL")
   ) {
     values.set(key, value);

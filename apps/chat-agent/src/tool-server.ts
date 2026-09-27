@@ -6,8 +6,10 @@ import {
   enqueueTelegramOutbox,
   getAgentInstanceBySession,
   getConversationById,
+  getGameRepository,
   getProjectContext,
 } from "@flumen/db";
+import { ForgejoClient, RepositoryError } from "@flumen/repository";
 import { env } from "./env.js";
 import { enqueueBuilder } from "./queues.js";
 
@@ -34,6 +36,14 @@ function dedupe(body: ToolBody, tool: string, value: unknown) {
 }
 
 export function startToolServer(db: Db) {
+  const repositoryClient = new ForgejoClient({
+    baseUrl: env.forgejoInternalUrl,
+    owner: env.forgejoOwner,
+    token: env.forgejoReadToken,
+    username: env.forgejoReadUser,
+    authorName: env.gitAuthorName,
+    authorEmail: env.gitAuthorEmail,
+  });
   const server = createServer(async (request, response) => {
     try {
       if (request.method !== "POST" || !request.url?.startsWith("/tools/")) {
@@ -130,14 +140,47 @@ export function startToolServer(db: Db) {
         return;
       }
 
-      if (
-        request.url === "/tools/list-project-files" ||
-        request.url === "/tools/read-project-file"
-      ) {
-        write(response, 200, {
-          available: false,
-          reason: "Repository Service is not enabled in this release",
-        });
+      if (request.url === "/tools/list-project-files" || request.url === "/tools/read-project-file") {
+        const gameId = conversation.activeGameId;
+        if (!gameId || env.repositoryBackend === "archive") {
+          write(response, 200, { available: false, error: "repository_not_ready" });
+          return;
+        }
+        const [repository, context] = await Promise.all([
+          getGameRepository(db, gameId),
+          getProjectContext(db, gameId),
+        ]);
+        const commit = context?.currentRevision ?? repository?.headCommit;
+        if (!repository || repository.status !== "ready" || !commit) {
+          write(response, 200, { available: false, error: "repository_not_ready", gameId });
+          return;
+        }
+        const identity = {
+          owner: repository.owner,
+          name: repository.repositoryName,
+          defaultBranch: repository.defaultBranch,
+        };
+        try {
+          if (request.url === "/tools/list-project-files") {
+            const path = typeof body.args?.path === "string" ? body.args.path : "";
+            const entries = await repositoryClient.listFiles(identity, commit, path);
+            write(response, 200, { available: true, gameId, commit, path, entries });
+          } else {
+            const path = body.args?.path;
+            if (typeof path !== "string") {
+              write(response, 400, { error: "path required" });
+              return;
+            }
+            const file = await repositoryClient.readFile(identity, commit, path);
+            write(response, 200, { available: true, gameId, commit, ...file });
+          }
+        } catch (error) {
+          if (error instanceof RepositoryError) {
+            write(response, 200, { available: false, error: error.code, gameId, commit });
+            return;
+          }
+          throw error;
+        }
         return;
       }
 

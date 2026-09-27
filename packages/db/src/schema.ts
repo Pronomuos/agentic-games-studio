@@ -59,6 +59,11 @@ export const telegramOutboxStatusEnum = pgEnum("telegram_outbox_status", [
   "sent",
   "failed",
 ]);
+export const repositoryStatusEnum = pgEnum("repository_status", [
+  "provisioning",
+  "ready",
+  "error",
+]);
 
 export const users = pgTable("users", {
   id: text("id").primaryKey(),
@@ -185,6 +190,34 @@ export const gameReleases = pgTable("game_releases", {
     .defaultNow(),
 });
 
+export const gameRepositories = pgTable(
+  "game_repositories",
+  {
+    gameId: text("game_id")
+      .primaryKey()
+      .references(() => games.id),
+    provider: text("provider").notNull().default("forgejo"),
+    owner: text("owner").notNull(),
+    repositoryName: text("repository_name").notNull(),
+    defaultBranch: text("default_branch").notNull().default("main"),
+    status: repositoryStatusEnum("status").notNull().default("provisioning"),
+    headCommit: text("head_commit"),
+    lastError: text("last_error"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("game_repositories_owner_name_unique").on(
+      table.owner,
+      table.repositoryName,
+    ),
+  ],
+);
+
 export const agentRuns = pgTable("agent_runs", {
   id: text("id").primaryKey(),
   gameId: text("game_id").references(() => games.id),
@@ -199,6 +232,9 @@ export const agentRuns = pgTable("agent_runs", {
   attempt: integer("attempt").notNull().default(0),
   leaseOwner: text("lease_owner"),
   leaseUntil: timestamp("lease_until", { withTimezone: true }),
+  baseCommit: text("base_commit"),
+  resultCommit: text("result_commit"),
+  targetCommit: text("target_commit"),
   error: text("error"),
   creditsCharged: integer("credits_charged").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true })
@@ -354,18 +390,27 @@ export const usageEvents = pgTable(
   ],
 );
 
-export const gameDraftSnapshots = pgTable("game_draft_snapshots", {
-  id: text("id").primaryKey(),
-  gameId: text("game_id")
-    .notNull()
-    .references(() => games.id),
-  releaseId: text("release_id")
-    .notNull()
-    .references(() => gameReleases.id),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const gameDraftSnapshots = pgTable(
+  "game_draft_snapshots",
+  {
+    id: text("id").primaryKey(),
+    gameId: text("game_id")
+      .notNull()
+      .references(() => games.id),
+    releaseId: text("release_id")
+      .notNull()
+      .references(() => gameReleases.id),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("game_draft_snapshots_game_release_unique").on(
+      table.gameId,
+      table.releaseId,
+    ),
+  ],
+);
 
 export const gameInvites = pgTable("game_invites", {
   id: text("id").primaryKey(),

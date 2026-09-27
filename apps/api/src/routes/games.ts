@@ -9,6 +9,7 @@ import {
   getGameById,
   getValidGameInvite,
   getReleaseById,
+  createRollbackRun,
   getUserById,
   listPublishedGames,
   publishGame,
@@ -17,6 +18,7 @@ import {
 import { env } from "../env.js";
 import type { Db } from "@flumen/db";
 import { authenticateTelegram } from "../auth.js";
+import { enqueueAgentRun } from "../queue.js";
 
 export function registerGameRoutes(app: FastifyInstance, db: Db) {
   app.get("/health", async () => ({ ok: true, service: "flumen-api" }));
@@ -45,14 +47,15 @@ export function registerGameRoutes(app: FastifyInstance, db: Db) {
         return reply.code(404).send({ error: "not found" });
       }
 
-      let liveUrl: string | null = null;
-      if (game.liveReleaseId) {
-        liveUrl = releaseArtifactUrl(env.r2PublicBase, game.liveReleaseId);
-      }
-      // Always derive play URLs from r2PublicBase (HTTPS tunnel in Telegram dev).
-      const draftUrl = game.draftReleaseId
-        ? releaseArtifactUrl(env.r2PublicBase, game.draftReleaseId)
-        : game.draftPreviewUrl;
+      const [liveRelease, draftRelease] = await Promise.all([
+        game.liveReleaseId ? getReleaseById(db, game.liveReleaseId) : null,
+        game.draftReleaseId ? getReleaseById(db, game.draftReleaseId) : null,
+      ]);
+      const liveUrl = liveRelease?.artifactUrl
+        ?? (game.liveReleaseId ? releaseArtifactUrl(env.r2PublicBase, game.liveReleaseId) : null);
+      const draftUrl = draftRelease?.artifactUrl
+        ?? game.draftPreviewUrl
+        ?? (game.draftReleaseId ? releaseArtifactUrl(env.r2PublicBase, game.draftReleaseId) : null);
 
       const owner = await getUserById(db, game.ownerId);
       const isOwner = Boolean(currentUser && owner?.id === currentUser.id);
@@ -116,11 +119,25 @@ export function registerGameRoutes(app: FastifyInstance, db: Db) {
       if (existing.ownerId !== currentUser.id) {
         return reply.code(403).send({ error: "forbidden" });
       }
-      const result = await undoDraft(db, request.params.gameId);
+      if (env.repositoryBackend === "archive") {
+        const result = await undoDraft(db, request.params.gameId);
+        if (!result.ok) return reply.code(400).send(result);
+        return { game: result.game };
+      }
+      const result = await createRollbackRun(db, request.params.gameId, currentUser.id);
       if (!result.ok) {
         return reply.code(400).send(result);
       }
-      return { game: result.game };
+      if (!result.duplicate) {
+        await enqueueAgentRun({
+          runId: result.run.id,
+          gameId: request.params.gameId,
+          userId: currentUser.id,
+          prompt: result.run.prompt,
+          isNewGame: false,
+        });
+      }
+      return reply.code(202).send({ runId: result.run.id, status: "queued" });
     },
   );
 
