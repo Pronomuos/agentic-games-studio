@@ -4,6 +4,11 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  '@langchain/langsmith-opencode@0.1.0':
+    hash: 35ra5ttvvz2mji4h72jtlhhx5m
+    path: patches/@langchain__langsmith-opencode@0.1.0.patch
+
 importers:
 
   .:
@@ -84,6 +89,9 @@ importers:
       '@flumen/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@langchain/langsmith-opencode':
+        specifier: ^0.1.0
+        version: 0.1.0(patch_hash=35ra5ttvvz2mji4h72jtlhhx5m)(ws@8.21.3)
       bullmq:
         specifier: ^5.34.5
         version: 5.81.5
@@ -190,6 +198,9 @@ importers:
       '@flumen/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@langchain/langsmith-opencode':
+        specifier: ^0.1.0
+        version: 0.1.0(patch_hash=35ra5ttvvz2mji4h72jtlhhx5m)(ws@8.21.3)
       bullmq:
         specifier: ^5.34.5
         version: 5.81.5
@@ -282,7 +293,7 @@ importers:
     devDependencies:
       '@langchain/langsmith-opencode':
         specifier: ^0.1.0
-        version: 0.1.0(ws@8.21.3)
+        version: 0.1.0(patch_hash=35ra5ttvvz2mji4h72jtlhhx5m)(ws@8.21.3)
       '@types/three':
         specifier: ^0.172.0
         version: 0.172.0
@@ -3922,7 +3933,7 @@ snapshots:
 
   '@kwsites/promise-deferred@1.1.1': {}
 
-  '@langchain/langsmith-opencode@0.1.0(ws@8.21.3)':
+  '@langchain/langsmith-opencode@0.1.0(patch_hash=35ra5ttvvz2mji4h72jtlhhx5m)(ws@8.21.3)':
     dependencies:
       langsmith: 0.7.17(ws@8.21.3)
       zod: 4.6.5

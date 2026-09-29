@@ -80,8 +80,19 @@ import {
   type PreparedRepositoryRun,
 } from "../repository.js";
 
-function openCodeRunContext(job: AgentJobPayload) {
-  return { gameId: job.gameId, runId: job.runId };
+function openCodeRunContext(
+  job: AgentJobPayload,
+  agentInstanceId: string,
+  activationReason: string,
+  activationAttempt: number,
+) {
+  return {
+    gameId: job.gameId,
+    runId: job.runId,
+    agentInstanceId,
+    activationReason,
+    activationAttempt,
+  };
 }
 
 export async function processAgentRun(
@@ -162,6 +173,7 @@ export async function processAgentRun(
     });
     return;
   }
+  const previousContext = await getProjectContext(db, job.gameId);
 
   let runSandboxId: string | null = null;
   let activeSession: SandboxSession | null = null;
@@ -208,7 +220,6 @@ export async function processAgentRun(
       completedReleaseId = release.id;
       completedPreviewUrl = targetRelease.artifactUrl;
       await setDraftRelease(db, job.gameId, release.id, targetRelease.artifactUrl);
-      const previousContext = await getProjectContext(db, job.gameId);
       await upsertProjectContext(db, job.gameId, {
         summary: previousContext?.summary ?? `Игра «${game.title}» на ${game.engine}`,
         mechanics: previousContext?.mechanics ?? [],
@@ -267,7 +278,12 @@ export async function processAgentRun(
             "OPENROUTER_API_KEY or LLM_PROVIDER_API_KEY is required for OpenCode",
           );
         }
-        const runCtx = openCodeRunContext(job);
+        const runCtx = openCodeRunContext(
+          job,
+          builderAgent.id,
+          claimed.run.reason,
+          claimed.run.attempt,
+        );
         const restored = await restoreOrCreateOpenCodeSession(
           session,
           job.gameId,
@@ -336,7 +352,12 @@ export async function processAgentRun(
             "OPENROUTER_API_KEY or LLM_PROVIDER_API_KEY is required for OpenCode",
           );
         }
-        const runCtx = openCodeRunContext(job);
+        const runCtx = openCodeRunContext(
+          job,
+          builderAgent.id,
+          claimed.run.reason,
+          claimed.run.attempt,
+        );
         const restored = await restoreOrCreateOpenCodeSession(
           session,
           job.gameId,
@@ -426,10 +447,13 @@ export async function processAgentRun(
     );
     completedPreviewUrl = previewUrl ?? artifactUrl;
     await upsertProjectContext(db, job.gameId, {
-      summary: generatedContext?.summary ?? `Игра «${game.title}» на ${game.engine}`,
-      mechanics: generatedContext?.mechanics ?? [],
+      summary:
+        generatedContext?.summary
+        ?? previousContext?.summary
+        ?? `Игра «${game.title}» на ${game.engine}`,
+      mechanics: generatedContext?.mechanics ?? previousContext?.mechanics ?? [],
       latestChanges: generatedContext?.latestChanges ?? [prompt],
-      knownIssues: generatedContext?.knownIssues ?? [],
+      knownIssues: generatedContext?.knownIssues ?? previousContext?.knownIssues ?? [],
       currentRevision: resultRevision,
       currentReleaseId: release.id,
       previewUrl: completedPreviewUrl,

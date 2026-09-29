@@ -119,6 +119,7 @@ services:
       REDIS_URL: redis://redis:6379
       API_INTERNAL_URL: http://api:3000
       LOCAL_RELEASES_ROOT: /app/data/releases
+      TEMPLATES_ROOT: /app/templates
       FORGEJO_INTERNAL_URL: http://forgejo:3000
       REPO_CACHE_ROOT: /data/repositories
       FORGEJO_READ_TOKEN: ""

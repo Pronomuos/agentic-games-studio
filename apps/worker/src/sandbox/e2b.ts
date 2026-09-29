@@ -93,12 +93,20 @@ export async function pauseSandbox(
   sandboxId?: string | null,
 ): Promise<void> {
   const session = localSessions.get(gameId);
-  if (session) {
-    await session.sandbox.kill();
-    localSessions.delete(gameId);
+  const id = sandboxId?.trim();
+  // A previous run may still be cleaning up after it released the agent lease.
+  // Never let it kill a newer run's cached sandbox just because both belong to
+  // the same game: only the exact sandbox requested by the caller is eligible.
+  if (session && (!id || session.sandboxId === id)) {
+    try {
+      await session.sandbox.kill();
+    } finally {
+      if (localSessions.get(gameId)?.sandboxId === session.sandboxId) {
+        localSessions.delete(gameId);
+      }
+    }
     return;
   }
-  const id = sandboxId?.trim();
   if (!id || !env.e2bApiKey) return;
   try {
     const sandbox = await Sandbox.connect(id, { apiKey: env.e2bApiKey });

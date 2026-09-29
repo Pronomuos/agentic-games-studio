@@ -86,6 +86,7 @@ export async function claimAgentRun(
         leaseOwner: input.workerId,
         leaseUntil,
         error: null,
+        finishedAt: null,
       })
       .where(
         and(

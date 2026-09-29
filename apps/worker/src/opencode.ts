@@ -25,6 +25,12 @@ const repoAgentsMdPath = join(
   dirname(fileURLToPath(import.meta.url)),
   "../../../infra/e2b/AGENTS.md",
 );
+const patchedLangsmithTracerPath = fileURLToPath(
+  new URL(
+    "./dist/tracer.js",
+    import.meta.resolve("@langchain/langsmith-opencode/package.json"),
+  ),
+);
 
 const OPENCODE_BASE = `http://127.0.0.1:${env.opencodePort}`;
 
@@ -125,21 +131,30 @@ async function ensureLangsmithPluginInstalled(
     `test -d ${ws}/node_modules/@langchain/langsmith-opencode`,
     CMD_SHORT_MS,
   );
-  if (hasPlugin.exitCode === 0) {
-    return;
-  }
-  console.warn("[opencode] LangSmith plugin missing — running pnpm install");
-  const install = await runCommand(
-    session,
-    `cd ${ws} && pnpm install`,
-    180_000,
-  );
-  if (install.exitCode !== 0) {
-    console.warn(
-      "[opencode] pnpm install for LangSmith plugin failed:",
-      install.stderr.slice(-300),
+  if (hasPlugin.exitCode !== 0) {
+    console.warn("[opencode] LangSmith plugin missing — running pnpm install");
+    const install = await runCommand(
+      session,
+      `cd ${ws} && pnpm install`,
+      180_000,
     );
+    if (install.exitCode !== 0) {
+      console.warn(
+        "[opencode] pnpm install for LangSmith plugin failed:",
+        install.stderr.slice(-300),
+      );
+      return;
+    }
   }
+
+  // Game repositories intentionally do not carry Flumen infrastructure files.
+  // Copy the pinned, reviewed plugin patch from the trusted Worker image after
+  // dependency installation so Builder traces get the same per-turn metadata
+  // as the persistent Chat Agent. node_modules is never returned to Forgejo.
+  await session.sandbox.files.write(
+    `${ws}/node_modules/@langchain/langsmith-opencode/dist/tracer.js`,
+    readFileSync(patchedLangsmithTracerPath, "utf8"),
+  );
 }
 
 async function logLangsmithPluginStatus(session: SandboxSession): Promise<void> {
@@ -167,6 +182,30 @@ const HEALTH_MAX_WAIT_MS = 120_000;
 export interface OpenCodeRunContext {
   gameId?: string;
   runId?: string;
+  agentInstanceId?: string;
+  activationReason?: string;
+  activationAttempt?: number;
+}
+
+function traceContext(cfg: OpenCodeRunContext, sessionId: string) {
+  return {
+    name: "Flumen · Builder Agent",
+    tags: ["flumen", "builder-agent", env.nodeEnv],
+    metadata: {
+      platform: "flumen-games",
+      service: "builder-worker",
+      agent_kind: "builder",
+      environment: env.nodeEnv,
+      ...(cfg.runId ? { run_id: cfg.runId } : {}),
+      ...(cfg.gameId ? { game_id: cfg.gameId } : {}),
+      ...(cfg.agentInstanceId ? { agent_instance_id: cfg.agentInstanceId } : {}),
+      ...(cfg.activationReason ? { activation_reason: cfg.activationReason } : {}),
+      ...(cfg.activationAttempt !== undefined
+        ? { activation_attempt: cfg.activationAttempt }
+        : {}),
+      opencode_session_id: sessionId,
+    },
+  };
 }
 
 function shellQuote(value: string): string {
@@ -186,7 +225,7 @@ function opencodeAuthHeader(bearerToken?: string): string {
   return `-H 'Authorization: Bearer ${token}'`;
 }
 
-/** POST JSON to OpenCode (no curl -f — we need error bodies). Body via base64 for Unicode-safe shell. */
+/** POST JSON to OpenCode (no curl -f — we need error bodies). */
 async function opencodePostJson(
   session: SandboxSession,
   path: string,
@@ -200,10 +239,15 @@ async function opencodePostJson(
   body: string;
   stderr: string;
 }> {
-  const payloadB64 = Buffer.from(JSON.stringify(body), "utf8").toString("base64");
+  // Recovery prompts can exceed the process argument limit when embedded in
+  // `curl -d`. E2B's file API keeps the JSON out of the shell command.
+  const writtenBody = await session.sandbox.files.write(
+    `${sandboxWorkspace()}/.opencode/flumen-request.json`,
+    JSON.stringify(body),
+  );
   const res = await runCommand(
     session,
-    `curl -sS --max-time ${maxTimeSec} -w '\\n__HTTP_CODE__:%{http_code}' -X POST '${OPENCODE_BASE}${path}' -H 'Content-Type: application/json' ${opencodeDirectoryHeader()} ${opencodeAuthHeader(bearerToken)} -d "$(printf '%s' '${payloadB64}' | base64 -d)"`,
+    `curl -sS --max-time ${maxTimeSec} -w '\\n__HTTP_CODE__:%{http_code}' -X POST '${OPENCODE_BASE}${path}' -H 'Content-Type: application/json' ${opencodeDirectoryHeader()} ${opencodeAuthHeader(bearerToken)} --data-binary @${shellQuote(writtenBody.path)}`,
     cmdTimeoutMs,
   );
   const raw = `${res.stdout}\n${res.stderr}`;
@@ -267,6 +311,9 @@ function opencodeServeEnv(cfg: OpenCodeRunContext): string {
         `LANGSMITH_OPENCODE_METADATA=${shellQuote(
           JSON.stringify({
             platform: "flumen-games",
+            agent_kind: "builder",
+            service: "builder-worker",
+            environment: env.nodeEnv,
             game_id: cfg.gameId,
             run_id: cfg.runId,
           }),
@@ -518,7 +565,7 @@ export async function runOpenCodePrompt(
   await postOpenCodePromptBody(
     session,
     sessionId,
-    buildOpenCodePromptPayload(prompt),
+    buildOpenCodePromptPayload(prompt, traceContext(cfg, sessionId)),
   );
 }
 

@@ -1,8 +1,8 @@
 import { tool } from "@opencode-ai/plugin";
-import { callChatTool } from "../rpc";
+import { callChatTool } from "../lib/rpc";
 
 export default tool({
-  description: "Read a file through the future repository service. Currently returns a capability status.",
+  description: "Read a safe UTF-8 file from the active game's repository at its current revision without starting a sandbox.",
   args: {
     path: tool.schema.string().min(1),
   },

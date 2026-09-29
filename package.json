@@ -47,6 +47,11 @@
     "typescript": "^5.7.2"
   },
   "packageManager": "pnpm@9.15.0",
+  "pnpm": {
+    "patchedDependencies": {
+      "@langchain/langsmith-opencode@0.1.0": "patches/@langchain__langsmith-opencode@0.1.0.patch"
+    }
+  },
   "engines": {
     "node": ">=20"
   }

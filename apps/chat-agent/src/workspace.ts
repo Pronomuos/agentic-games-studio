@@ -44,6 +44,9 @@ export function prepareChatWorkspace() {
       {
         $schema: "https://opencode.ai/config.json",
         model: `openai/${fullModelId}`,
+        ...(env.langsmithTracing && env.langsmithApiKey
+          ? { plugin: [import.meta.resolve("@langchain/langsmith-opencode")] }
+          : {}),
         provider: {
           openai: {
             models: {
@@ -59,6 +62,24 @@ export function prepareChatWorkspace() {
           read_project_context: "allow",
           list_project_files: "allow",
           read_project_file: "allow",
+        },
+      },
+      null,
+      2,
+    )}\n`,
+  );
+  writeFileSync(
+    join(env.workspaceDir, ".opencode", "langsmith.json"),
+    `${JSON.stringify(
+      {
+        enabled: Boolean(env.langsmithTracing && env.langsmithApiKey),
+        project: env.langsmithProject,
+        redact: true,
+        metadata: {
+          platform: "flumen-games",
+          agent_kind: "chat",
+          service: "chat-agent",
+          environment: env.nodeEnv,
         },
       },
       null,

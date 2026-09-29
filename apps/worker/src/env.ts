@@ -46,7 +46,7 @@ export const env = {
   ),
   templatesRoot: optionalEnv(
     "TEMPLATES_ROOT",
-    new URL("../../../../templates", import.meta.url).pathname,
+    new URL("../../../templates", import.meta.url).pathname,
   ),
   localReleasesRoot: optionalEnv(
     "LOCAL_RELEASES_ROOT",
@@ -77,7 +77,10 @@ export const env = {
   ),
   sandboxTemplateDir: optionalEnv("SANDBOX_TEMPLATE_DIR", "/home/user/template"),
   langsmithApiKey: process.env.LANGSMITH_API_KEY?.trim() ?? "",
-  langsmithProject: optionalEnv("LANGSMITH_PROJECT", "flumen-games"),
+  langsmithProject: optionalEnv(
+    "LANGSMITH_BUILDER_PROJECT",
+    optionalEnv("LANGSMITH_PROJECT", "flumen-games"),
+  ),
   langsmithTracing:
     optionalEnv("TRACE_TO_LANGSMITH", "") === "1" ||
     optionalEnv("TRACE_TO_LANGSMITH", "").toLowerCase() === "true" ||

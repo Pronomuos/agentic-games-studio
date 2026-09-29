@@ -1,14 +1,22 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { link, lstat, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { promisify } from "node:util";
+import { execFile } from "node:child_process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   RepositoryError,
+  GitWorkspace,
   decodeTextFile,
+  isUnsafeWorkspaceEntry,
   normalizeRepositoryPath,
   repositoryNameForGame,
 } from "../packages/repository/src/index.js";
+
+const execFileAsync = promisify(execFile);
 
 const repoRoot = join(fileURLToPath(import.meta.url), "..", "..");
 
@@ -75,4 +83,52 @@ test("Builder sends no Git metadata or Forgejo credentials into E2B", () => {
   const runner = readFileSync(join(repoRoot, "apps/worker/src/agent/run.ts"), "utf8");
   assert.match(runner, /restoreHostWorkspaceToSandbox/);
   assert.doesNotMatch(runner, /forgejoWriteToken/);
+});
+
+test("trusted Git client can authenticate with its scoped extraHeader", async () => {
+  const root = await mkdtemp(join(tmpdir(), "flumen-repository-test-"));
+  try {
+    const remote = join(root, "forgejo", "flumen-games", "game-test.git");
+    const source = join(root, "source");
+    await mkdir(remote, { recursive: true });
+    await mkdir(source, { recursive: true });
+    await execFileAsync("git", ["init", "--bare", remote]);
+    await writeFile(join(source, "index.html"), "<!doctype html><title>game</title>\n");
+
+    const workspace = new GitWorkspace({
+      baseUrl: `file://${join(root, "forgejo")}`,
+      owner: "flumen-games",
+      token: "test-token",
+      username: "flumen-worker",
+      authorName: "Flumen Builder",
+      authorEmail: "builder@flumen.test",
+    });
+    const commit = await workspace.initialize(
+      { owner: "flumen-games", name: "game-test", defaultBranch: "main" },
+      source,
+    );
+
+    assert.match(commit, /^[0-9a-f]{40}$/);
+    const { stdout } = await execFileAsync("git", ["--git-dir", remote, "rev-parse", "refs/heads/main"]);
+    assert.equal(stdout.trim(), commit);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("Builder accepts directories but rejects hard-linked files returned from E2B", async () => {
+  const root = await mkdtemp(join(tmpdir(), "flumen-workspace-test-"));
+  try {
+    const source = join(root, "src");
+    const file = join(source, "main.ts");
+    const hardLink = join(source, "linked.ts");
+    await mkdir(source, { recursive: true });
+    assert.equal(isUnsafeWorkspaceEntry(await lstat(source)), false);
+    await writeFile(file, "export const score = 0;\n");
+    assert.equal(isUnsafeWorkspaceEntry(await lstat(file)), false);
+    await link(file, hardLink);
+    assert.equal(isUnsafeWorkspaceEntry(await lstat(file)), true);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

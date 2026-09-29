@@ -4,7 +4,7 @@ import { CHAT_QUEUE_NAME } from "@flumen/queue";
 import { createDb } from "@flumen/db";
 import { processChatRun } from "./chat-run.js";
 import { assertChatAgentConfigured, env } from "./env.js";
-import { ensureOpenCodeServer } from "./opencode.js";
+import { ensureOpenCodeServer, langsmithStatus } from "./opencode.js";
 import { deliverTelegramOutbox, reconcileRuns } from "./background.js";
 import { startToolServer } from "./tool-server.js";
 import { prepareChatWorkspace } from "./workspace.js";
@@ -64,7 +64,9 @@ const reconcileTimer = setInterval(async () => {
 
 await deliverTelegramOutbox(db);
 await reconcileRuns(db);
-console.info(`[chat-agent] running (concurrency=${env.workerConcurrency})`);
+console.info(
+  `[chat-agent] running (concurrency=${env.workerConcurrency}, langsmith=${langsmithStatus()})`,
+);
 
 async function shutdown() {
   clearInterval(outboxTimer);

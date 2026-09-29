@@ -74,7 +74,7 @@ Set `FLUMEN_SKIP_OPENCODE=1` only if you want build-only tests without the agent
 
 E2B sandboxes must reach your LLM provider over the public internet (no in-repo LLM gateway).
 
-Optional tracing: LangSmith via `@langchain/langsmith-opencode` in the game template (`TRACE_TO_LANGSMITH`, `LANGSMITH_API_KEY`).
+Optional tracing: LangSmith via the official `@langchain/langsmith-opencode` plugin for both Chat and Builder agents (`TRACE_TO_LANGSMITH`, `LANGSMITH_API_KEY`). Both write to `LANGSMITH_PROJECT` by default. Root traces are named `Flumen · Chat Agent` and `Flumen · Builder Agent`, tagged by agent and environment, and carry product correlation fields such as `run_id`, `agent_instance_id`, `conversation_id`, `game_id`, activation reason/attempt and OpenCode session ID. Optional `LANGSMITH_CHAT_PROJECT` and `LANGSMITH_BUILDER_PROJECT` overrides can split them into separate projects.
 
 ### Telegram (local)
 

@@ -2,6 +2,7 @@ FROM node:20-bookworm-slim AS base
 RUN corepack enable && npm install -g opencode-ai@1.18.31
 WORKDIR /app
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml* turbo.json tsconfig.base.json ./
+COPY patches ./patches
 COPY packages ./packages
 COPY apps/chat-agent ./apps/chat-agent
 RUN pnpm install --frozen-lockfile || pnpm install

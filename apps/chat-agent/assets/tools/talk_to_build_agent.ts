@@ -1,5 +1,5 @@
 import { tool } from "@opencode-ai/plugin";
-import { callChatTool } from "../rpc";
+import { callChatTool } from "../lib/rpc";
 
 export default tool({
   description: "Delegate a game creation or modification request to the Builder Agent without waiting for it.",

@@ -1,7 +1,8 @@
 FROM node:20-bookworm-slim
-RUN corepack enable
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/* && corepack enable
 WORKDIR /app
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml* turbo.json tsconfig.base.json ./
+COPY patches ./patches
 COPY apps/multiplayer ./apps/multiplayer
 RUN pnpm install --frozen-lockfile || pnpm install
 RUN pnpm --filter @flumen/multiplayer build

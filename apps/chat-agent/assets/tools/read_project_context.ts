@@ -1,5 +1,5 @@
 import { tool } from "@opencode-ai/plugin";
-import { callChatTool } from "../rpc";
+import { callChatTool } from "../lib/rpc";
 
 export default tool({
   description: "Read the current game's summary, mechanics, release, preview and known issues.",

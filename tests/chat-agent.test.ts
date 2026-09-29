@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   builderSessionExportKey,
   normalizeOpenCodeUsage,
@@ -98,6 +98,72 @@ test("Builder restores and exports the native OpenCode session", () => {
   assert.match(runtimeSource, /builderRecoveryPrompt/);
 });
 
+test("large Builder payloads use the binary sandbox file API", () => {
+  const sessionStorage = readFileSync(
+    join(repoRoot, "apps/worker/src/storage/sessions.ts"),
+    "utf8",
+  );
+  const workspaceStorage = readFileSync(
+    join(repoRoot, "apps/worker/src/storage/workspace.ts"),
+    "utf8",
+  );
+
+  assert.match(sessionStorage, /sandbox\.files\.write\(\s*remoteJson/);
+  assert.match(workspaceStorage, /sandbox\.files\.write\(\s*remoteTgz/);
+  assert.match(sessionStorage, /return written\.path/);
+  assert.match(workspaceStorage, /return written\.path/);
+  assert.doesNotMatch(sessionStorage, /flumen-opencode-session\.b64/);
+  assert.doesNotMatch(workspaceStorage, /flumen-ws-restore\.b64/);
+});
+
+test("OpenCode request bodies are streamed from E2B files instead of shell arguments", () => {
+  const source = readFileSync(
+    join(repoRoot, "apps/worker/src/opencode.ts"),
+    "utf8",
+  );
+  assert.match(source, /sandbox\.files\.write\(/);
+  assert.match(source, /--data-binary @\$\{shellQuote\(writtenBody\.path\)\}/);
+  assert.doesNotMatch(source, /payloadB64/);
+});
+
+test("agent retries clear terminal timestamps and preserve durable project context", () => {
+  const dbSource = readFileSync(
+    join(repoRoot, "packages/db/src/repos/agents/core.ts"),
+    "utf8",
+  );
+  const workerSource = readFileSync(
+    join(repoRoot, "apps/worker/src/agent/run.ts"),
+    "utf8",
+  );
+  const claim = dbSource.slice(
+    dbSource.indexOf("export async function claimAgentRun"),
+    dbSource.indexOf("export async function finishAgentRun"),
+  );
+  assert.match(claim, /finishedAt: null/);
+  assert.match(workerSource, /generatedContext\?\.mechanics \?\? previousContext\?\.mechanics/);
+  assert.match(workerSource, /generatedContext\?\.knownIssues \?\? previousContext\?\.knownIssues/);
+});
+
+test("Production worker resolves game templates inside its image", () => {
+  const compose = readFileSync(
+    join(repoRoot, "infra/docker-compose.prod.yml"),
+    "utf8",
+  );
+  const dockerfile = readFileSync(
+    join(repoRoot, "infra/Dockerfile.worker"),
+    "utf8",
+  );
+  assert.match(dockerfile, /COPY templates \.\/templates/);
+  assert.match(compose, /TEMPLATES_ROOT: \/app\/templates/);
+});
+
+test("Builder cleanup only kills the sandbox owned by that run", () => {
+  const e2b = readFileSync(join(repoRoot, "apps/worker/src/sandbox/e2b.ts"), "utf8");
+  assert.match(e2b, /session\.sandboxId === id/);
+  assert.match(e2b, /localSessions\.get\(gameId\)\?\.sandboxId === session\.sandboxId/);
+  assert.doesNotMatch(e2b, /if \(session\) \{\s*await session\.sandbox\.kill\(\)/);
+});
+
 test("Chat OpenCode native storage is mounted and uses all XDG directories", () => {
   const compose = readFileSync(
     join(repoRoot, "infra/docker-compose.prod.yml"),
@@ -116,6 +182,7 @@ test("Chat OpenCode native storage is mounted and uses all XDG directories", () 
   ]) {
     assert.match(source, new RegExp(variable));
   }
+  assert.match(source, /AbortSignal\.timeout\(5_000\)/);
 });
 
 test("Chat OpenCode tools are versioned runtime assets, not generated source strings", () => {
@@ -133,12 +200,141 @@ test("Chat OpenCode tools are versioned runtime assets, not generated source str
     "list_project_files.ts",
     "read_project_file.ts",
   ]) {
-    assert.match(
-      readFileSync(
-        join(repoRoot, "apps/chat-agent/assets/tools", tool),
-        "utf8",
-      ),
-      /export default tool\(/,
+    const source = readFileSync(
+      join(repoRoot, "apps/chat-agent/assets/tools", tool),
+      "utf8",
     );
+    assert.match(source, /export default tool\(/);
+    assert.match(source, /from "\.\.\/lib\/rpc"/);
   }
+});
+
+test("Chat activation detects tools across the complete OpenCode response turn", () => {
+  const source = readFileSync(
+    join(repoRoot, "apps/chat-agent/src/chat-run.ts"),
+    "utf8",
+  );
+  assert.match(source, /const responseParentId = response\.info\.parentID/);
+  assert.match(source, /message\.info\.parentID === responseParentId/);
+  assert.match(source, /turnMessages\s*\.flatMap\(\(message\) => message\.parts\)/);
+});
+
+test("Chat and Builder OpenCode runs are traced to LangSmith with agent metadata", () => {
+  const chatWorkspace = readFileSync(
+    join(repoRoot, "apps/chat-agent/src/workspace.ts"),
+    "utf8",
+  );
+  const chatRuntime = readFileSync(
+    join(repoRoot, "apps/chat-agent/src/opencode.ts"),
+    "utf8",
+  );
+  const builderRuntime = readFileSync(
+    join(repoRoot, "apps/worker/src/opencode.ts"),
+    "utf8",
+  );
+  const chatRun = readFileSync(
+    join(repoRoot, "apps/chat-agent/src/chat-run.ts"),
+    "utf8",
+  );
+  const builderRun = readFileSync(
+    join(repoRoot, "apps/worker/src/agent/run.ts"),
+    "utf8",
+  );
+  const patchedTracer = readFileSync(
+    join(repoRoot, "patches/@langchain__langsmith-opencode@0.1.0.patch"),
+    "utf8",
+  );
+  const workerDockerfile = readFileSync(
+    join(repoRoot, "infra/Dockerfile.worker"),
+    "utf8",
+  );
+  const chatPackage = readFileSync(
+    join(repoRoot, "apps/chat-agent/package.json"),
+    "utf8",
+  );
+
+  assert.match(chatPackage, /@langchain\/langsmith-opencode/);
+  assert.match(chatWorkspace, /import\.meta\.resolve\("@langchain\/langsmith-opencode"\)/);
+  assert.match(chatRuntime, /LANGSMITH_OPENCODE_METADATA/);
+  assert.match(chatRuntime, /agent_kind: "chat"/);
+  assert.match(builderRuntime, /agent_kind: "builder"/);
+  assert.match(builderRuntime, /game_id: cfg\.gameId/);
+  assert.match(builderRuntime, /run_id: cfg\.runId/);
+  assert.match(chatRun, /name: "Flumen · Chat Agent"/);
+  assert.match(chatRun, /conversation_id: conversation\.id/);
+  assert.match(chatRun, /run_id: job\.runId/);
+  assert.match(builderRun, /activationReason/);
+  assert.match(builderRuntime, /name: "Flumen · Builder Agent"/);
+  assert.match(builderRuntime, /agent_instance_id/);
+  assert.match(patchedTracer, /metadata\?\.flumen_trace/);
+  assert.match(patchedTracer, /turnTraceContext\.name/);
+  assert.match(builderRuntime, /patchedLangsmithTracerPath/);
+  assert.match(builderRuntime, /node_modules\/@langchain\/langsmith-opencode\/dist\/tracer\.js/);
+  assert.match(workerDockerfile, /COPY patches \.\/patches/);
+});
+
+test("patched LangSmith OpenCode tracer applies per-turn Flumen correlation", async () => {
+  const tracerModule = await import(pathToFileURL(join(
+    repoRoot,
+    "apps/chat-agent/node_modules/@langchain/langsmith-opencode/dist/tracer.js",
+  )).href) as {
+    OpenCodeSessionTracer: new (config: unknown, input: unknown) => {
+      sendTrace(sessionId: string, runs: unknown[]): Promise<void>;
+    };
+  };
+  const created: Array<Record<string, any>> = [];
+  const tracer = new tracerModule.OpenCodeSessionTracer(
+    { enabled: true, project: "test", redact: false },
+    {
+      tracingEnabled: true,
+      client: { createRun: async (run: Record<string, any>) => void created.push(run) },
+    },
+  );
+  const tokens = { input: 1, output: 1, reasoning: 0, cache: { read: 0, write: 0 } };
+  await tracer.sendTrace("ses_test", [
+    {
+      info: { role: "user", id: "msg_user", time: { created: 1_000 } },
+      parts: [{
+        id: "prt_user",
+        type: "text",
+        text: "hello",
+        metadata: {
+          flumen_trace: {
+            name: "Flumen · Chat Agent",
+            tags: ["flumen", "chat-agent"],
+            metadata: { run_id: "run_test", conversation_id: "conv_test" },
+          },
+        },
+      }],
+    },
+    {
+      info: {
+        role: "assistant",
+        id: "msg_assistant",
+        parentID: "msg_user",
+        time: { created: 1_100 },
+        providerID: "openai",
+        modelID: "glm",
+        tokens,
+      },
+      parts: [
+        { id: "prt_text", type: "text", text: "hi", time: { start: 1_100, end: 1_200 } },
+        {
+          id: "prt_finish",
+          type: "step-finish",
+          reason: "stop",
+          tokens,
+          time: { start: 1_200, end: 1_201 },
+        },
+      ],
+    },
+  ]);
+
+  const root = created.find((run) => run.parent_run_id == null);
+  assert.equal(root?.name, "Flumen · Chat Agent");
+  assert.deepEqual(root?.tags, ["flumen", "chat-agent"]);
+  assert.equal(root?.extra?.metadata?.run_id, "run_test");
+  assert.equal(root?.extra?.metadata?.conversation_id, "conv_test");
+  assert.equal(root?.extra?.metadata?.thread_id, "ses_test");
+  assert.equal(root?.extra?.metadata?.turn_id, "msg_user");
 });

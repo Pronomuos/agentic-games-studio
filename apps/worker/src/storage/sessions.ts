@@ -54,36 +54,19 @@ export async function writeBuilderSessionExport(gameId: string, data: Buffer) {
   return key;
 }
 
-const CHUNK_SIZE = 480_000;
-
 export async function uploadSessionExportToSandbox(
   session: SandboxSession,
   data: Buffer,
 ): Promise<string> {
-  const remoteB64 = "/tmp/flumen-opencode-session.b64";
-  const remoteJson = "/tmp/flumen-opencode-session.json";
-  const encoded = data.toString("base64");
-  await runCommand(session, `rm -f ${remoteB64} ${remoteJson}`, 30_000);
-  for (let offset = 0; offset < encoded.length; offset += CHUNK_SIZE) {
-    const chunk = encoded.slice(offset, offset + CHUNK_SIZE).replace(/'/g, "'\\''");
-    const result = await runCommand(
-      session,
-      `printf '%s' '${chunk}' >> ${remoteB64}`,
-      120_000,
-    );
-    if (result.exitCode !== 0) {
-      throw new Error(`Failed to upload OpenCode session: ${result.stderr.slice(-300)}`);
-    }
-  }
-  const decoded = await runCommand(
-    session,
-    `base64 -d ${remoteB64} > ${remoteJson}`,
-    120_000,
+  const remoteJson = "/home/user/.flumen-opencode-session.json";
+  // Do not embed exports in a shell command: realistic OpenCode histories are
+  // large enough to exceed the sandbox process argument limit. The E2B file
+  // API streams the payload without exposing it to a shell or command line.
+  const written = await session.sandbox.files.write(
+    remoteJson,
+    Uint8Array.from(data).buffer,
   );
-  if (decoded.exitCode !== 0) {
-    throw new Error(`Failed to decode OpenCode session: ${decoded.stderr.slice(-300)}`);
-  }
-  return remoteJson;
+  return written.path;
 }
 
 export async function exportSessionFromSandbox(

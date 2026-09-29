@@ -72,6 +72,17 @@ export function assertPathInside(root: string, candidate: string) {
   }
 }
 
+export function isUnsafeWorkspaceEntry(stat: {
+  isSymbolicLink(): boolean;
+  isDirectory(): boolean;
+  isFile(): boolean;
+  nlink: number;
+}) {
+  return stat.isSymbolicLink()
+    || (!stat.isDirectory() && !stat.isFile())
+    || (stat.isFile() && stat.nlink > 1);
+}
+
 export function decodeTextFile(content: string, maxBytes = 256 * 1024) {
   const bytes = Buffer.from(content, "base64");
   if (bytes.byteLength > maxBytes) {
@@ -204,8 +215,20 @@ export class ForgejoClient {
 
 function authenticatedGit(config: RepositoryConfig, baseDir?: string): SimpleGit {
   const authorization = Buffer.from(`${config.username}:${config.token}`).toString("base64");
-  return simpleGit(baseDir).env({
-    ...process.env,
+  const inheritedEnvironment = Object.fromEntries(
+    ["PATH", "HOME", "TMPDIR", "TEMP", "TMP", "LANG", "LC_ALL", "TZ"]
+      .map((key) => [key, process.env[key]])
+      .filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+  );
+  return simpleGit({
+    ...(baseDir ? { baseDir } : {}),
+    // This process constructs the single http.extraHeader entry itself. simple-git
+    // blocks all GIT_CONFIG_COUNT usage by default, so opt in only for this
+    // narrowly-scoped client instead of weakening Git globally.
+    unsafe: { allowUnsafeConfigEnvCount: true },
+  }).env({
+    ...inheritedEnvironment,
+    GIT_TERMINAL_PROMPT: "0",
     GIT_CONFIG_COUNT: "1",
     GIT_CONFIG_KEY_0: "http.extraHeader",
     GIT_CONFIG_VALUE_0: `Authorization: Basic ${authorization}`,

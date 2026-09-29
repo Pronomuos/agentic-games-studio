@@ -19,6 +19,7 @@ import { dirname, join, posix } from "node:path";
 import { tmpdir } from "node:os";
 import type { GameEngine } from "@flumen/shared";
 import { gameWorkspaceArchiveKey } from "@flumen/shared";
+import { isUnsafeWorkspaceEntry } from "@flumen/repository";
 import { env } from "../env.js";
 import type { SandboxSession } from "../sandbox/e2b.js";
 import { runCommand } from "../sandbox/e2b.js";
@@ -185,40 +186,19 @@ export function createWorkspaceTarballFromHostDir(workspaceDir: string): Buffer 
   }
 }
 
-const B64_CHUNK = 480_000;
-
 export async function uploadWorkspaceTarballToSandbox(
   session: SandboxSession,
   tarball: Buffer,
-): Promise<void> {
-  const remoteB64 = "/tmp/flumen-ws-restore.b64";
-  const remoteTgz = "/tmp/flumen-ws-restore.tgz";
-  const b64 = tarball.toString("base64");
-
-  await runCommand(session, `rm -f ${remoteB64} ${remoteTgz}`, 60_000);
-
-  for (let i = 0; i < b64.length; i += B64_CHUNK) {
-    const chunk = b64.slice(i, i + B64_CHUNK).replace(/'/g, "'\\''");
-    const append = await runCommand(
-      session,
-      `printf '%s' '${chunk}' >> ${remoteB64}`,
-      120_000,
-    );
-    if (append.exitCode !== 0) {
-      throw new Error(
-        `Failed to upload workspace archive chunk: ${append.stderr.slice(-200)}`,
-      );
-    }
-  }
-
-  const decode = await runCommand(
-    session,
-    `base64 -d ${remoteB64} > ${remoteTgz}`,
-    120_000,
+): Promise<string> {
+  const remoteTgz = "/home/user/.flumen-ws-restore.tgz";
+  // Avoid shell/base64 transport: larger repositories can exceed ARG_MAX even
+  // when split into apparently modest chunks. E2B's file API accepts binary
+  // data directly and does not put source bytes on a process command line.
+  const written = await session.sandbox.files.write(
+    remoteTgz,
+    Uint8Array.from(tarball).buffer,
   );
-  if (decode.exitCode !== 0) {
-    throw new Error(`Failed to decode workspace archive: ${decode.stderr.slice(-200)}`);
-  }
+  return written.path;
 }
 
 export async function restoreHostWorkspaceToSandbox(
@@ -226,11 +206,11 @@ export async function restoreHostWorkspaceToSandbox(
   workspaceDir: string,
 ): Promise<void> {
   const tarball = createWorkspaceTarballFromHostDir(workspaceDir);
-  await uploadWorkspaceTarballToSandbox(session, tarball);
+  const remoteTgz = await uploadWorkspaceTarballToSandbox(session, tarball);
   const ws = sandboxWorkspace();
   const extracted = await runCommand(
     session,
-    `cd ${ws} && find . -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null; tar xzf /tmp/flumen-ws-restore.tgz -C ${ws}`,
+    `cd ${ws} && find . -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null; tar xzf ${JSON.stringify(remoteTgz)} -C ${ws}`,
     180_000,
   );
   if (extracted.exitCode !== 0) {
@@ -281,7 +261,7 @@ function assertRegularTree(root: string, current = root) {
   for (const entry of readdirSync(current, { withFileTypes: true })) {
     const full = join(current, entry.name);
     const stat = lstatSync(full);
-    if (stat.isSymbolicLink() || (!stat.isDirectory() && !stat.isFile()) || stat.nlink > 1) {
+    if (isUnsafeWorkspaceEntry(stat)) {
       throw new Error(`Unsafe workspace archive entry: ${full.slice(root.length + 1)}`);
     }
     if (stat.isDirectory()) assertRegularTree(root, full);
@@ -335,10 +315,10 @@ export async function restoreGameWorkspaceToSandbox(
   }
 
   const ws = sandboxWorkspace();
-  await uploadWorkspaceTarballToSandbox(session, tarball);
+  const remoteTgz = await uploadWorkspaceTarballToSandbox(session, tarball);
   const clearAndExtract = await runCommand(
     session,
-    `cd ${ws} && find . -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null; tar xzf /tmp/flumen-ws-restore.tgz -C ${ws}`,
+    `cd ${ws} && find . -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null; tar xzf ${JSON.stringify(remoteTgz)} -C ${ws}`,
     180_000,
   );
   if (clearAndExtract.exitCode !== 0) {

@@ -1,0 +1,48 @@
+diff --git a/dist/tracer.js b/dist/tracer.js
+index f098eaefbced09c841e41234f50dbc2fcdb1436a..ee02ea6c2236f685045319be7c4e95774c1d7f2b 100644
+--- a/dist/tracer.js
++++ b/dist/tracer.js
+@@ -280,18 +280,42 @@ export class OpenCodeSessionTracer {
+             turnId,
+             turnNumber,
+         });
++        // Product integrations can attach per-turn presentation and correlation
++        // data to the user text part. Unlike process-level configuration, this
++        // remains correct when one long-running OpenCode server handles multiple
++        // product activations and sessions concurrently.
++        const turnTraceContext = userRun.parts.reduce((current, part) => {
++            const candidate = part?.metadata?.flumen_trace;
++            return candidate != null && typeof candidate === "object"
++                ? { ...current, ...candidate }
++                : current;
++        }, {});
++        const turnMetadata = turnTraceContext.metadata != null &&
++            typeof turnTraceContext.metadata === "object"
++            ? turnTraceContext.metadata
++            : {};
++        const turnTags = Array.isArray(turnTraceContext.tags)
++            ? turnTraceContext.tags.filter((tag) => typeof tag === "string")
++            : [];
++        const configuredTags = Array.isArray(this.inputConfig.tags)
++            ? this.inputConfig.tags
++            : [];
+         const parentConfig = {
+-            name: "opencode.session",
++            name: typeof turnTraceContext.name === "string"
++                ? turnTraceContext.name
++                : "opencode.session",
+             run_type: "chain",
+             start_time: parentStartTime,
+             end_time: parentEndTime,
+             inputs: { messages: convertToStandardMessages([userRun]) },
+             outputs: { messages: convertToStandardMessages(agentRuns) },
+             ...this.inputConfig,
++            tags: [...new Set([...configuredTags, ...turnTags])],
+             extra: {
+                 ...this.inputConfig.extra,
+                 metadata: {
+                     ...this.inputConfig.extra?.metadata,
++                    ...turnMetadata,
+                     ...codingAgentMetadata,
+                 },
+             },

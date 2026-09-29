@@ -46,6 +46,15 @@ export const env = {
   llmProviderBaseUrl: hasDedicatedChatProvider
     ? chatProviderBaseUrl
     : sharedProviderBaseUrl,
+  langsmithApiKey: process.env.LANGSMITH_API_KEY?.trim() ?? "",
+  langsmithProject: optionalEnv(
+    "LANGSMITH_CHAT_PROJECT",
+    optionalEnv("LANGSMITH_PROJECT", "flumen-games"),
+  ),
+  langsmithTracing:
+    optionalEnv("TRACE_TO_LANGSMITH", "").toLowerCase() === "true" ||
+    optionalEnv("TRACE_TO_LANGSMITH", "") === "1" ||
+    Boolean(process.env.LANGSMITH_API_KEY?.trim()),
   usdPerAgentCredit: Number(optionalEnv("USD_PER_AGENT_CREDIT", "0.01")),
   repositoryBackend: optionalEnv("REPOSITORY_BACKEND", "archive"),
   forgejoInternalUrl: optionalEnv("FORGEJO_INTERNAL_URL", "http://localhost:3001"),

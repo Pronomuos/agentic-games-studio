@@ -16,6 +16,7 @@
     "@flumen/queue": "workspace:*",
     "@flumen/repository": "workspace:*",
     "@flumen/shared": "workspace:*",
+    "@langchain/langsmith-opencode": "^0.1.0",
     "bullmq": "^5.34.5",
     "ioredis": "^5.4.2"
   },

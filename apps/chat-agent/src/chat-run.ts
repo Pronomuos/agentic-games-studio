@@ -104,7 +104,7 @@ export async function processChatRun(
     let sessionId = agent.openCodeSessionId;
     let recovered = false;
     if (!sessionId || !(await hasSession(sessionId))) {
-      sessionId = await createSession(`Telegram chat ${conversation.telegramChatId}`);
+      sessionId = await createSession(`Flumen chat ${conversation.id}`);
       recovered = Boolean(agent.openCodeSessionId);
       await updateAgentSession(db, agent.id, { openCodeSessionId: sessionId });
     }
@@ -116,7 +116,23 @@ export async function processChatRun(
       ? await listRecentAgentEvents(db, agent.id, 60)
       : [];
     const prompt = buildActivationPrompt(inbox, context, recovered, recoveryEvents);
-    const response = await sendPrompt(sessionId, prompt);
+    const response = await sendPrompt(sessionId, prompt, {
+      name: "Flumen · Chat Agent",
+      tags: ["flumen", "chat-agent", env.nodeEnv],
+      metadata: {
+        platform: "flumen-games",
+        service: "chat-agent",
+        agent_kind: "chat",
+        environment: env.nodeEnv,
+        run_id: job.runId,
+        agent_instance_id: agent.id,
+        conversation_id: conversation.id,
+        ...(conversation.activeGameId ? { game_id: conversation.activeGameId } : {}),
+        activation_reason: claimed.run.reason,
+        activation_attempt: claimed.run.attempt,
+        opencode_session_id: sessionId,
+      },
+    });
     const messages = await getMessages(sessionId);
     const creditsCharged = await mirrorSession(
       db,
@@ -128,7 +144,21 @@ export async function processChatRun(
     );
     await updateAgentRun(db, job.runId, { creditsCharged });
 
-    const toolNames = response.parts
+    // OpenCode returns the final assistant message from the turn. Tool calls made
+    // earlier in the same turn are separate assistant messages with the same
+    // parent user message, so inspect the whole turn before deciding whether a
+    // fallback Telegram response is needed.
+    const responseParentId = response.info.parentID;
+    const turnMessages =
+      typeof responseParentId === "string"
+        ? messages.filter(
+            (message) =>
+              message.info.role === "assistant" &&
+              message.info.parentID === responseParentId,
+          )
+        : [response];
+    const toolNames = turnMessages
+      .flatMap((message) => message.parts)
       .filter((part) => part.type === "tool")
       .map((part) => (typeof part.tool === "string" ? part.tool : ""));
     if (!toolNames.includes("send_message")) {
