@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   builderSessionExportKey,
   normalizeOpenCodeUsage,
+  resolveOpenCodeModelCost,
 } from "../packages/shared/src/index.js";
 
 const repoRoot = join(fileURLToPath(import.meta.url), "..", "..");
@@ -40,6 +41,47 @@ test("normalizes actual OpenCode cost into Agent Credits", () => {
 
 test("ignores OpenCode messages without usage", () => {
   assert.equal(normalizeOpenCodeUsage({ role: "user" }, 0.01), null);
+});
+
+test("supplies OpenCode with Fireworks GLM 5.3 Flash Standard pricing", () => {
+  const expected = {
+    input: 0.15,
+    cache_read: 0.03,
+    output: 0.5,
+  };
+  assert.deepEqual(
+    resolveOpenCodeModelCost(
+      "glm-5p3-flash",
+      "https://api.fireworks.ai/inference/v1",
+    ),
+    expected,
+  );
+  assert.deepEqual(
+    resolveOpenCodeModelCost(
+      "accounts/fireworks/models/glm-5p3-flash",
+      "https://api.fireworks.ai/inference/v1",
+    ),
+    expected,
+  );
+  assert.equal(
+    resolveOpenCodeModelCost("glm-5p3-flash", "https://openrouter.ai/api/v1"),
+    undefined,
+  );
+});
+
+test("Chat and Builder inject shared model cost metadata into OpenCode", () => {
+  const chatWorkspace = readFileSync(
+    join(repoRoot, "apps/chat-agent/src/workspace.ts"),
+    "utf8",
+  );
+  const builderOpenCode = readFileSync(
+    join(repoRoot, "apps/worker/src/opencode.ts"),
+    "utf8",
+  );
+  assert.match(chatWorkspace, /resolveOpenCodeModelCost/);
+  assert.match(chatWorkspace, /modelCost \? \{ cost: modelCost \} : \{\}/);
+  assert.match(builderOpenCode, /resolveOpenCodeModelCost/);
+  assert.match(builderOpenCode, /modelCost \? \{ cost: modelCost \} : \{\}/);
 });
 
 test("Builder session export uses a private stable object key", () => {

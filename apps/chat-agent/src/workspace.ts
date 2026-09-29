@@ -1,7 +1,10 @@
 import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { resolveOpenAiCompatibleModelId } from "@flumen/shared";
+import {
+  resolveOpenAiCompatibleModelId,
+  resolveOpenCodeModelCost,
+} from "@flumen/shared";
 import { env } from "./env.js";
 
 const assetsDir = join(dirname(fileURLToPath(import.meta.url)), "../assets");
@@ -16,6 +19,10 @@ const toolFiles = [
 
 export function prepareChatWorkspace() {
   const fullModelId = resolveOpenAiCompatibleModelId(
+    env.llmDefaultModel,
+    env.llmProviderBaseUrl,
+  );
+  const modelCost = resolveOpenCodeModelCost(
     env.llmDefaultModel,
     env.llmProviderBaseUrl,
   );
@@ -50,7 +57,7 @@ export function prepareChatWorkspace() {
         provider: {
           openai: {
             models: {
-              [fullModelId]: {},
+              [fullModelId]: modelCost ? { cost: modelCost } : {},
             },
           },
         },

@@ -9,7 +9,10 @@ import {
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { resolveOpenAiCompatibleModelId } from "@flumen/shared";
+import {
+  resolveOpenAiCompatibleModelId,
+  resolveOpenCodeModelCost,
+} from "@flumen/shared";
 import { liveEnv } from "./live-env.js";
 import {
   buildOpenCodePromptPayload,
@@ -36,13 +39,17 @@ const OPENCODE_BASE = `http://127.0.0.1:${env.opencodePort}`;
 
 function workspaceOpenCodeJson(): string {
   const modelId = currentLlmModel();
+  const modelCost = resolveOpenCodeModelCost(
+    liveEnv("LLM_DEFAULT_MODEL", env.llmDefaultModel),
+    llmProviderBaseUrl(),
+  );
   const cfg: Record<string, unknown> = {
     $schema: "https://opencode.ai/config.json",
     model: `openai/${modelId}`,
     provider: {
       openai: {
         models: {
-          [modelId]: {},
+          [modelId]: modelCost ? { cost: modelCost } : {},
         },
       },
     },

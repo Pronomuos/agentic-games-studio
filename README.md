@@ -70,6 +70,13 @@ LLM_PROVIDER_BASE_URL=https://openrouter.ai/api/v1
 LLM_DEFAULT_MODEL=google/gemini-3.8-flash
 ```
 
+For direct Fireworks usage, Flumen injects the official Standard serverless
+price of supported models into OpenCode. OpenCode combines that price with the
+token usage returned by Fireworks and writes the resulting USD cost into each
+assistant message; `usage_events` and Agent Credit charging continue to use
+that native OpenCode cost. Production startup fails for an unpriced Fireworks
+model instead of silently recording zero cost.
+
 Set `FLUMEN_SKIP_OPENCODE=1` only if you want build-only tests without the agent.
 
 E2B sandboxes must reach your LLM provider over the public internet (no in-repo LLM gateway).

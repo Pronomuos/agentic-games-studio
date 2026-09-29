@@ -3,6 +3,7 @@ import {
   optionalEnv,
   resolveLlmProviderApiKey,
   resolveLlmProviderBaseUrl,
+  resolveOpenCodeModelCost,
 } from "@flumen/shared";
 
 export const env = {
@@ -99,6 +100,12 @@ export function assertWorkerProductionConfigured() {
   }
   if (!env.llmProviderApiKey) {
     missing.push("OPENROUTER_API_KEY or LLM_PROVIDER_API_KEY");
+  }
+  if (
+    env.llmProviderBaseUrl.includes("fireworks.ai") &&
+    !resolveOpenCodeModelCost(env.llmDefaultModel, env.llmProviderBaseUrl)
+  ) {
+    missing.push(`OpenCode pricing for Fireworks model ${env.llmDefaultModel}`);
   }
   if (!["archive", "dual", "forgejo"].includes(env.repositoryBackend)) {
     missing.push("REPOSITORY_BACKEND (archive, dual or forgejo)");

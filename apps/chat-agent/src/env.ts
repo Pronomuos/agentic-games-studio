@@ -3,6 +3,7 @@ import {
   optionalEnv,
   resolveLlmProviderApiKey,
   resolveLlmProviderBaseUrl,
+  resolveOpenCodeModelCost,
 } from "@flumen/shared";
 
 const nodeEnv = optionalEnv("NODE_ENV", "development");
@@ -78,6 +79,12 @@ export function assertChatAgentConfigured() {
     missing.push(
       "CHAT_AGENT_PROVIDER_API_KEY, LLM_PROVIDER_API_KEY or OPENROUTER_API_KEY",
     );
+  }
+  if (
+    env.llmProviderBaseUrl.includes("fireworks.ai") &&
+    !resolveOpenCodeModelCost(env.llmDefaultModel, env.llmProviderBaseUrl)
+  ) {
+    missing.push(`OpenCode pricing for Fireworks model ${env.llmDefaultModel}`);
   }
   if (!env.toolToken || env.toolToken === "dev-chat-tool-token") {
     missing.push("CHAT_TOOL_TOKEN (non-default)");
