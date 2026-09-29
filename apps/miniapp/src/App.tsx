@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { parseStartAppParam, type StartAppMode } from "@flumen/shared/browser";
 import { GamePlayer } from "./components/GamePlayer";
 import { GamesCatalog } from "./components/GamesCatalog";
+import { Payments } from "./components/Payments";
 import {
   isSameOriginReleaseUrl,
   sameOriginGameEmbedUrl,
@@ -17,6 +18,7 @@ export function App() {
   const [gameTitle, setGameTitle] = useState<string>("Game");
   const [error, setError] = useState<string | null>(null);
   const [openingGame, setOpeningGame] = useState(false);
+  const [showPayments, setShowPayments] = useState(false);
 
   const initData = useMemo(() => getTelegramInitData(), []);
 
@@ -80,6 +82,17 @@ export function App() {
   }
 
   if (mode.type === "catalog") {
+    if (showPayments) {
+      return (
+        <div className="app">
+          <Payments
+            apiUrl={API_URL}
+            initData={initData}
+            onClose={() => setShowPayments(false)}
+          />
+        </div>
+      );
+    }
     return (
       <div className="app">
         <GamesCatalog
@@ -87,6 +100,7 @@ export function App() {
           onCreate={() => {
             window.open(`https://t.me/${BOT_USERNAME}`, "_blank");
           }}
+          onPayments={() => setShowPayments(true)}
         />
       </div>
     );

@@ -8,10 +8,10 @@ import {
 } from "../packages/shared/src/index.js";
 import { verifyTelegramInitData } from "../packages/telegram/src/init-data.js";
 import {
-  isValidCreditPayment,
-  STARS_CREDIT_PACK,
-  STARS_PRICE,
-} from "../apps/api/src/telegram/payment.js";
+  isStarProductCode,
+  STAR_PRODUCTS,
+  validateOrderPayment,
+} from "../packages/shared/src/payments.js";
 import { isEmbeddableReleasePath } from "../apps/api/src/release-embed.js";
 
 test("release artifacts allow miniapp iframe embed (not X-Frame-Options DENY)", () => {
@@ -38,12 +38,89 @@ test("invite links parse and tokens are not stored in plaintext", () => {
   assert.equal(hashInviteToken(token), hashInviteToken(token));
 });
 
-test("Telegram Stars payload requires exact product, currency and price", () => {
-  const payload = JSON.stringify({ type: "credits", amount: STARS_CREDIT_PACK });
-  assert.equal(isValidCreditPayment(payload, "XTR", STARS_PRICE), true);
-  assert.equal(isValidCreditPayment(payload, "USD", STARS_PRICE), false);
-  assert.equal(isValidCreditPayment(payload, "XTR", STARS_PRICE + 1), false);
-  assert.equal(isValidCreditPayment("{}", "XTR", STARS_PRICE), false);
+test("Telegram Stars catalog has fixed one-credit-per-Star products", () => {
+  assert.deepEqual(
+    Object.values(STAR_PRODUCTS).map((item) => [item.code, item.credits, item.stars]),
+    [
+      ["starter_80", 80, 80],
+      ["creator_400", 400, 400],
+      ["studio_800", 800, 800],
+    ],
+  );
+  assert.equal(isStarProductCode("starter_80"), true);
+  assert.equal(isStarProductCode("arbitrary_100"), false);
+});
+
+test("Telegram Stars order validation binds payer, currency and snapshot price", () => {
+  const order = {
+    id: "pay_test",
+    userId: "usr_test",
+    telegramUserId: "42",
+    telegramChatId: "42",
+    productCode: "starter_80",
+    starsAmount: 80,
+    creditsAmount: 80,
+    status: "created",
+    payloadToken: "pay_test",
+    idempotencyKey: "idem",
+    termsVersion: "v1",
+    termsAcceptedAt: new Date(),
+    invoiceMessageId: null,
+    telegramPaymentChargeId: null,
+    providerPaymentChargeId: null,
+    expiresAt: new Date(Date.now() + 60_000),
+    paidAt: null,
+    refundedAt: null,
+    lastError: null,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  } as const;
+  assert.equal(
+    validateOrderPayment(order, {
+      telegramUserId: "42",
+      currency: "XTR",
+      totalAmount: 80,
+    }).ok,
+    true,
+  );
+  assert.deepEqual(
+    validateOrderPayment(order, {
+      telegramUserId: "7",
+      currency: "XTR",
+      totalAmount: 80,
+    }),
+    { ok: false, code: "wrong_user" },
+  );
+  assert.deepEqual(
+    validateOrderPayment(order, {
+      telegramUserId: "42",
+      currency: "USD",
+      totalAmount: 80,
+    }),
+    { ok: false, code: "invalid_amount" },
+  );
+  assert.equal(
+    validateOrderPayment(order, {
+      telegramUserId: "42",
+      currency: "XTR",
+      totalAmount: 81,
+    }).ok,
+    false,
+  );
+  assert.equal(
+    validateOrderPayment(
+      { ...order, expiresAt: new Date(Date.now() - 1) },
+      { telegramUserId: "42", currency: "XTR", totalAmount: 80 },
+    ).ok,
+    false,
+  );
+  assert.equal(
+    validateOrderPayment(
+      { ...order, status: "paid" },
+      { telegramUserId: "42", currency: "XTR", totalAmount: 80 },
+    ).ok,
+    false,
+  );
 });
 
 test("Telegram initData verifies signature and rejects tampering", () => {

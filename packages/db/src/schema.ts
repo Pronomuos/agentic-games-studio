@@ -64,17 +64,31 @@ export const repositoryStatusEnum = pgEnum("repository_status", [
   "ready",
   "error",
 ]);
+export const paymentOrderStatusEnum = pgEnum("payment_order_status", [
+  "created",
+  "precheckout_approved",
+  "paid",
+  "refund_pending",
+  "refunded",
+  "expired",
+  "failed",
+]);
 
-export const users = pgTable("users", {
-  id: text("id").primaryKey(),
-  telegramId: text("telegram_id").notNull().unique(),
-  firstName: text("first_name"),
-  username: text("username"),
-  agentCredits: integer("agent_credits").notNull().default(100),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const users = pgTable(
+  "users",
+  {
+    id: text("id").primaryKey(),
+    telegramId: text("telegram_id").notNull().unique(),
+    firstName: text("first_name"),
+    username: text("username"),
+    agentCredits: integer("agent_credits").notNull().default(100),
+    creditDebt: integer("credit_debt").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [check("users_credit_debt_nonnegative", sql`${table.creditDebt} >= 0`)],
+);
 
 export const games = pgTable("games", {
   id: text("id").primaryKey(),
@@ -315,9 +329,8 @@ export const telegramOutbox = pgTable(
   "telegram_outbox",
   {
     id: text("id").primaryKey(),
-    conversationId: text("conversation_id")
-      .notNull()
-      .references(() => conversations.id),
+    conversationId: text("conversation_id").references(() => conversations.id),
+    telegramChatId: text("telegram_chat_id").notNull(),
     conversationMessageId: text("conversation_message_id").references(
       () => conversationMessages.id,
     ),
@@ -472,8 +485,78 @@ export const creditTransactions = pgTable("credit_transactions", {
     .references(() => users.id),
   amount: integer("amount").notNull(),
   reason: text("reason").notNull(),
+  paymentOrderId: text("payment_order_id").references(() => paymentOrders.id),
+  operationType: text("operation_type").notNull().default("legacy"),
+  metadata: jsonb("metadata").notNull().default({}),
   telegramPaymentChargeId: text("telegram_payment_charge_id").unique(),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
-});
+}, (table) => [
+  uniqueIndex("credit_transactions_order_operation_unique").on(
+    table.paymentOrderId,
+    table.operationType,
+  ),
+]);
+
+export const paymentOrders = pgTable(
+  "payment_orders",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull().references(() => users.id),
+    telegramUserId: text("telegram_user_id").notNull(),
+    telegramChatId: text("telegram_chat_id").notNull(),
+    productCode: text("product_code").notNull(),
+    starsAmount: integer("stars_amount").notNull(),
+    creditsAmount: integer("credits_amount").notNull(),
+    status: paymentOrderStatusEnum("status").notNull().default("created"),
+    payloadToken: text("payload_token").notNull(),
+    idempotencyKey: text("idempotency_key").notNull(),
+    termsVersion: text("terms_version").notNull(),
+    termsAcceptedAt: timestamp("terms_accepted_at", { withTimezone: true }).notNull(),
+    invoiceMessageId: text("invoice_message_id"),
+    telegramPaymentChargeId: text("telegram_payment_charge_id"),
+    providerPaymentChargeId: text("provider_payment_charge_id"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    refundedAt: timestamp("refunded_at", { withTimezone: true }),
+    lastError: text("last_error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("payment_orders_payload_unique").on(table.payloadToken),
+    uniqueIndex("payment_orders_user_idempotency_unique").on(
+      table.userId,
+      table.idempotencyKey,
+    ),
+    uniqueIndex("payment_orders_charge_unique").on(table.telegramPaymentChargeId),
+    index("payment_orders_status_updated_idx").on(table.status, table.updatedAt),
+    check("payment_orders_positive_amounts", sql`${table.starsAmount} > 0 AND ${table.creditsAmount} > 0`),
+  ],
+);
+
+export const unmatchedStarPayments = pgTable(
+  "unmatched_star_payments",
+  {
+    id: text("id").primaryKey(),
+    telegramUserId: text("telegram_user_id").notNull(),
+    telegramChatId: text("telegram_chat_id").notNull(),
+    telegramPaymentChargeId: text("telegram_payment_charge_id").notNull(),
+    providerPaymentChargeId: text("provider_payment_charge_id"),
+    currency: text("currency").notNull(),
+    totalAmount: integer("total_amount").notNull(),
+    invoicePayload: text("invoice_payload").notNull(),
+    status: text("status").notNull().default("refund_pending"),
+    lastError: text("last_error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    refundedAt: timestamp("refunded_at", { withTimezone: true }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("unmatched_star_payments_charge_unique").on(
+      table.telegramPaymentChargeId,
+    ),
+    index("unmatched_star_payments_status_idx").on(table.status, table.updatedAt),
+  ],
+);

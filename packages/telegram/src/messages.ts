@@ -24,6 +24,11 @@ export function outOfCreditsMessage(): string {
   return "Нужно пополнить Agent Credits.";
 }
 
+export function paymentCatalogMessage(balance: number, debt: number): string {
+  const debtLine = debt > 0 ? `\nДолг после возврата: ${debt}` : "";
+  return `Баланс: ${balance} кредитов${debtLine}\n\nВыберите пакет. Один кредит равен одной Telegram Star.`;
+}
+
 export function workingMessage(): string {
   return "Создаю игру… Это может занять минуту.";
 }

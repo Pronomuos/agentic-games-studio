@@ -60,6 +60,14 @@ if (["dual", "forgejo"].includes(values.REPOSITORY_BACKEND)) {
     "FORGEJO_READ_TOKEN",
   );
 }
+if (values.PAYMENTS_ENABLED === "1") {
+  required.push(
+    "PAYMENTS_ADMIN_SECRET",
+    "PAYMENTS_TERMS_URL",
+    "PAYMENTS_TERMS_VERSION",
+    "PAYMENTS_SUPPORT_URL",
+  );
+}
 
 const invalid = required.filter((key) => {
   const value = values[key];
@@ -100,6 +108,38 @@ if (!["archive", "dual", "forgejo"].includes(values.REPOSITORY_BACKEND ?? "archi
 for (const key of ["API_PUBLIC_URL", "MINIAPP_PUBLIC_URL"]) {
   if (!values[key].startsWith("https://")) {
     console.error(`${key} must use https://`);
+    process.exit(1);
+  }
+}
+if (values.PAYMENTS_ENABLED === "1") {
+  for (const key of ["PAYMENTS_TERMS_URL", "PAYMENTS_SUPPORT_URL"]) {
+    if (!values[key].startsWith("https://")) {
+      console.error(`${key} must use https://`);
+      process.exit(1);
+    }
+  }
+  if (values.PAYMENTS_ADMIN_SECRET.length < 24) {
+    console.error("PAYMENTS_ADMIN_SECRET must contain at least 24 characters");
+    process.exit(1);
+  }
+  if (!/^[A-Za-z0-9_.-]{1,20}$/.test(values.PAYMENTS_TERMS_VERSION)) {
+    console.error("PAYMENTS_TERMS_VERSION must be safe and at most 20 characters");
+    process.exit(1);
+  }
+  const paymentTtl = Number(values.PAYMENT_ORDER_TTL_MINUTES ?? "30");
+  const reconcileInterval = Number(
+    values.PAYMENT_RECONCILE_INTERVAL_SECONDS ?? "600",
+  );
+  if (!Number.isFinite(paymentTtl) || paymentTtl < 5 || paymentTtl > 1440) {
+    console.error("PAYMENT_ORDER_TTL_MINUTES must be between 5 and 1440");
+    process.exit(1);
+  }
+  if (
+    !Number.isFinite(reconcileInterval) ||
+    reconcileInterval < 30 ||
+    reconcileInterval > 86400
+  ) {
+    console.error("PAYMENT_RECONCILE_INTERVAL_SECONDS must be between 30 and 86400");
     process.exit(1);
   }
 }

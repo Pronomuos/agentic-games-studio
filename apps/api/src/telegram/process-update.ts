@@ -28,7 +28,6 @@ import {
   getGameById,
   publishGame,
   getUserById,
-  recordTelegramCreditPayment,
   undoDraft,
 } from "@flumen/db";
 import type { Db } from "@flumen/db";
@@ -43,10 +42,11 @@ import {
 } from "../redis.js";
 import { sendTelegram } from "./client.js";
 import {
-  isValidCreditPayment,
-  STARS_CREDIT_PACK,
-  STARS_PRICE,
-} from "./payment.js";
+  handlePaymentCallback,
+  handlePaymentCommand,
+  handlePaymentMessage,
+  handlePaymentPreCheckout,
+} from "./payments.js";
 
 const MIN_AGENT_CREDITS = 1;
 const INVITE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -63,6 +63,14 @@ export interface TelegramMessage {
   };
   successful_payment?: {
     telegram_payment_charge_id: string;
+    provider_payment_charge_id?: string;
+    total_amount: number;
+    currency: string;
+    invoice_payload: string;
+  };
+  refunded_payment?: {
+    telegram_payment_charge_id: string;
+    provider_payment_charge_id?: string;
     total_amount: number;
     currency: string;
     invoice_payload: string;
@@ -96,51 +104,18 @@ export async function processTelegramUpdate(
   update: TelegramUpdate,
 ): Promise<void> {
   if (update.pre_checkout_query) {
-    const valid = isValidCreditPayment(
-      update.pre_checkout_query.invoice_payload,
-      update.pre_checkout_query.currency,
-      update.pre_checkout_query.total_amount,
-    );
-    await sendTelegram("answerPreCheckoutQuery", {
-      pre_checkout_query_id: update.pre_checkout_query.id,
-      ok: valid,
-      ...(valid ? {} : { error_message: "Некорректный платёж." }),
-    });
+    await handlePaymentPreCheckout(db, update.pre_checkout_query);
     return;
   }
 
   if (update.callback_query?.data) {
+    if (await handlePaymentCallback(db, update.callback_query)) return;
     await handleCallback(db, update.callback_query);
     return;
   }
 
   const message = update.message;
-  if (message?.successful_payment && message.from) {
-    const payment = message.successful_payment;
-    if (
-      isValidCreditPayment(
-        payment.invoice_payload,
-        payment.currency,
-        payment.total_amount,
-      )
-    ) {
-      const payer = await findOrCreateUserByTelegram(
-        db,
-        String(message.from.id),
-        {
-          firstName: message.from.first_name,
-          username: message.from.username,
-        },
-      );
-      await recordTelegramCreditPayment(
-        db,
-        payer.id,
-        STARS_CREDIT_PACK,
-        payment.telegram_payment_charge_id,
-      );
-    }
-    return;
-  }
+  if (message && await handlePaymentMessage(db, message)) return;
 
   if (!message?.text || !message.from) {
     return;
@@ -169,7 +144,11 @@ export async function processTelegramUpdate(
     return;
   }
 
-  if (text.startsWith("/")) {
+  const command = text.startsWith("/")
+    ? text.split(/\s+/, 1)[0]!.split("@", 1)[0]!.toLowerCase()
+    : null;
+  if (await handlePaymentCommand(db, { command, userId: user.id, chatId })) return;
+  if (command) {
     return;
   }
 
@@ -272,7 +251,7 @@ async function handleCallback(
   if (!chatId || !query.data) return;
 
   const [action, gameId] = query.data.split(":");
-  if (!gameId && query.data !== "credits:buy") return;
+  if (!gameId) return;
 
   const requiresOwnership = ["publish", "undo", "invite"].includes(action);
   let ownerId: string | null = null;
@@ -335,17 +314,6 @@ async function handleCallback(
       text: result.ok
         ? ("run" in result ? "Возвращаю предыдущую версию…" : "Отменено.")
         : "Нечего отменять.",
-    });
-  }
-
-  if (query.data === "credits:buy") {
-    await sendTelegram("sendInvoice", {
-      chat_id: chatId,
-      title: "Agent Credits",
-      description: `${STARS_CREDIT_PACK} credits for game creation`,
-      payload: JSON.stringify({ type: "credits", amount: STARS_CREDIT_PACK }),
-      currency: "XTR",
-      prices: [{ label: "Credits", amount: STARS_PRICE }],
     });
   }
 

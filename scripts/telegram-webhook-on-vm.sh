@@ -43,6 +43,9 @@ curl -fsS "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setWebhook" \
   -d 'allowed_updates=["message","callback_query","pre_checkout_query"]' \
   -d 'drop_pending_updates=true'
 echo ""
+curl -fsS "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setMyCommands" \
+  --data-urlencode 'commands=[{"command":"start","description":"Открыть Flumen Games"},{"command":"buy","description":"Пополнить баланс"},{"command":"balance","description":"Показать баланс"},{"command":"terms","description":"Условия оплаты"},{"command":"paysupport","description":"Поддержка по платежам"}]'
+echo ""
 curl -fsS "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getWebhookInfo"
 echo ""
 REMOTE

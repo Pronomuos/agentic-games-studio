@@ -11,9 +11,11 @@ const FILTERS: Array<GameCategory | "all"> = [
 export function GamesCatalog({
   apiUrl,
   onCreate,
+  onPayments,
 }: {
   apiUrl: string;
   onCreate: () => void;
+  onPayments: () => void;
 }) {
   const [games, setGames] = useState<CatalogGameDto[]>([]);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("all");
@@ -32,9 +34,12 @@ export function GamesCatalog({
     <>
       <header className="header">
         <h1>Games</h1>
-        <button type="button" className="btn" onClick={onCreate}>
-          +
-        </button>
+        <div className="header-actions">
+          <button type="button" className="btn secondary" onClick={onPayments}>
+            ⭐ Баланс
+          </button>
+          <button type="button" className="btn" onClick={onCreate}>+</button>
+        </div>
       </header>
       <div className="catalog-filters">
         {FILTERS.map((f) => (

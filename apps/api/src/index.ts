@@ -11,9 +11,11 @@ import { registerGameRoutes } from "./routes/games.js";
 import { registerTelegramRoutes } from "./routes/telegram.js";
 import { registerAgentRoutes } from "./routes/agents.js";
 import { registerDevRoutes } from "./routes/dev.js";
+import { registerPaymentRoutes } from "./routes/payments.js";
 import { registerHardeningRoutes } from "./hardening.js";
 import { registerStaticReleases } from "./static-releases.js";
 import { startTelegramPolling } from "./telegram/polling.js";
+import { startPaymentReconciler } from "./payments/reconciler.js";
 
 async function main() {
   assertProductionConfigured();
@@ -45,6 +47,7 @@ async function main() {
   registerTelegramRoutes(app, db);
   registerAgentRoutes(app, db);
   registerDevRoutes(app, db);
+  registerPaymentRoutes(app, db);
   registerHardeningRoutes(app);
 
   await app.listen({ host: env.host, port: env.port });
@@ -57,6 +60,7 @@ async function main() {
       "Telegram: set TELEGRAM_POLLING=1 for local dev, or run pnpm telegram:webhook",
     );
   }
+  startPaymentReconciler(db, console);
 }
 
 main().catch((err) => {

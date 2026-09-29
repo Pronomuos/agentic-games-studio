@@ -39,6 +39,15 @@ export const env = {
   repositoryBackend: optionalEnv("REPOSITORY_BACKEND", "archive"),
   langsmithApiKey: process.env.LANGSMITH_API_KEY?.trim() ?? "",
   langsmithProject: optionalEnv("LANGSMITH_PROJECT", "flumen-games"),
+  paymentsEnabled: optionalEnv("PAYMENTS_ENABLED", "0") === "1",
+  paymentsAdminSecret: process.env.PAYMENTS_ADMIN_SECRET?.trim() ?? "",
+  paymentsTermsUrl: process.env.PAYMENTS_TERMS_URL?.trim() ?? "",
+  paymentsTermsVersion: optionalEnv("PAYMENTS_TERMS_VERSION", "v1"),
+  paymentsSupportUrl: process.env.PAYMENTS_SUPPORT_URL?.trim() ?? "",
+  paymentOrderTtlMinutes: Number(optionalEnv("PAYMENT_ORDER_TTL_MINUTES", "30")),
+  paymentReconcileIntervalSeconds: Number(
+    optionalEnv("PAYMENT_RECONCILE_INTERVAL_SECONDS", "600"),
+  ),
 };
 
 export function assertTelegramConfigured() {
@@ -64,6 +73,38 @@ export function assertProductionConfigured() {
   }
   if (env.agentCallbackToken === "dev-agent-callback-token") {
     missing.push("AGENT_CALLBACK_TOKEN (non-default)");
+  }
+  if (env.paymentsEnabled) {
+    if (!env.paymentsTermsUrl.startsWith("https://")) {
+      missing.push("PAYMENTS_TERMS_URL (https)");
+    }
+    if (!env.paymentsSupportUrl.startsWith("https://")) {
+      missing.push("PAYMENTS_SUPPORT_URL (https)");
+    }
+    if (!env.paymentsTermsVersion) missing.push("PAYMENTS_TERMS_VERSION");
+    if (
+      env.paymentsTermsVersion.length > 20 ||
+      !/^[A-Za-z0-9_.-]+$/.test(env.paymentsTermsVersion)
+    ) {
+      missing.push("PAYMENTS_TERMS_VERSION (safe, at most 20 characters)");
+    }
+    if (!env.paymentsAdminSecret || env.paymentsAdminSecret.length < 24) {
+      missing.push("PAYMENTS_ADMIN_SECRET (at least 24 characters)");
+    }
+    if (
+      !Number.isFinite(env.paymentOrderTtlMinutes) ||
+      env.paymentOrderTtlMinutes < 5 ||
+      env.paymentOrderTtlMinutes > 1_440
+    ) {
+      missing.push("PAYMENT_ORDER_TTL_MINUTES (5-1440)");
+    }
+    if (
+      !Number.isFinite(env.paymentReconcileIntervalSeconds) ||
+      env.paymentReconcileIntervalSeconds < 30 ||
+      env.paymentReconcileIntervalSeconds > 86_400
+    ) {
+      missing.push("PAYMENT_RECONCILE_INTERVAL_SECONDS (30-86400)");
+    }
   }
   if (missing.length > 0) {
     throw new Error(`Missing or unsafe production configuration: ${missing.join(", ")}`);

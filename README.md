@@ -91,6 +91,12 @@ Configure BotFather **Menu Button** → Mini App URL = your `MINIAPP_PUBLIC_URL`
 
 Production uses webhook (`TELEGRAM_POLLING=0`, `pnpm telegram:webhook` or deploy script).
 
+### Telegram Stars payments
+
+The bot (`/buy`, `/balance`) and Mini App sell fixed one-time packages: 80, 400 or 800 credits for the same number of Stars. A purchase is credited only after Telegram sends `successful_payment`; Mini App `invoiceClosed` is never treated as payment proof. `/terms` and `/paysupport` expose the required policy and support links.
+
+Deploy the database migration with `PAYMENTS_ENABLED=0` first. Then configure `PAYMENTS_TERMS_URL`, `PAYMENTS_TERMS_VERSION`, `PAYMENTS_SUPPORT_URL` and a separate `PAYMENTS_ADMIN_SECRET`, run the production preflight, and set `PAYMENTS_ENABLED=1`. Refunds are full and operator-initiated through `POST /internal/payments/:orderId/refund` with `x-payments-admin-secret`; refunded credits are clawed back and any shortfall becomes credit debt. The reconciler checks Telegram transactions under a Redis lease every ten minutes by default.
+
 ## Production deploy
 
 Copy [infra/env.server.example](infra/env.server.example) → `.env` (secrets never committed).

@@ -27,6 +27,7 @@ export function startKeyboard(
           web_app: { url: `${miniAppUrl}?startapp=catalog` },
         },
       ],
+      [{ text: "Пополнить баланс", callback_data: "payments:buy" }],
     ],
   };
 }
@@ -105,6 +106,37 @@ export function publishedKeyboard(
 
 export function addCreditsKeyboard(): InlineKeyboardMarkup {
   return {
-    inline_keyboard: [[{ text: "Add credits", callback_data: "credits:buy" }]],
+    inline_keyboard: [[{ text: "Пополнить баланс", callback_data: "payments:buy" }]],
+  };
+}
+
+export function paymentPackagesKeyboard(
+  packages: ReadonlyArray<{ code: string; credits: number; stars: number }>,
+): InlineKeyboardMarkup {
+  return {
+    inline_keyboard: packages.map((item) => [
+      {
+        text: `${item.credits} кредитов — ${item.stars} ⭐`,
+        callback_data: `payment:product:${item.code}`,
+      },
+    ]),
+  };
+}
+
+export function paymentTermsKeyboard(
+  productCode: string,
+  termsUrl: string,
+  termsVersion: string,
+): InlineKeyboardMarkup {
+  return {
+    inline_keyboard: [
+      [{ text: "Условия оплаты", url: termsUrl }],
+      [
+        {
+          text: "Согласен и оплатить",
+          callback_data: `payment:agree:${termsVersion}:${productCode}`,
+        },
+      ],
+    ],
   };
 }

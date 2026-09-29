@@ -84,5 +84,16 @@ const set = await api("setWebhook", {
 });
 console.log("setWebhook:", set);
 
+const commands = await api("setMyCommands", {
+  commands: [
+    { command: "start", description: "Открыть Flumen Games" },
+    { command: "buy", description: "Пополнить баланс" },
+    { command: "balance", description: "Показать баланс" },
+    { command: "terms", description: "Условия оплаты" },
+    { command: "paysupport", description: "Поддержка по платежам" },
+  ],
+});
+console.log("setMyCommands:", commands);
+
 const info = await api("getWebhookInfo");
 console.log("webhook URL:", info.result?.url);

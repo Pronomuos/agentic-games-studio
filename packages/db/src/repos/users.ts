@@ -1,7 +1,7 @@
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { newId } from "@flumen/shared";
 import type { Db } from "../client.js";
-import { creditTransactions, users } from "../schema.js";
+import { users } from "../schema.js";
 
 export async function getUserById(db: Db, userId: string) {
   return db.query.users.findFirst({
@@ -66,36 +66,4 @@ export async function addCredits(db: Db, userId: string, amount: number) {
     .where(eq(users.id, userId))
     .returning();
   return updated!;
-}
-
-export async function recordTelegramCreditPayment(
-  db: Db,
-  userId: string,
-  amount: number,
-  telegramPaymentChargeId: string,
-) {
-  return db.transaction(async (tx) => {
-    const inserted = await tx
-      .insert(creditTransactions)
-      .values({
-        id: newId("ctx"),
-        userId,
-        amount,
-        reason: "telegram_stars",
-        telegramPaymentChargeId,
-      })
-      .onConflictDoNothing({
-        target: creditTransactions.telegramPaymentChargeId,
-      })
-      .returning({ id: creditTransactions.id });
-
-    if (inserted.length === 0) return { applied: false as const };
-
-    const [updated] = await tx
-      .update(users)
-      .set({ agentCredits: sql`${users.agentCredits} + ${amount}` })
-      .where(eq(users.id, userId))
-      .returning();
-    return { applied: true as const, user: updated! };
-  });
 }

@@ -35,6 +35,11 @@ body {
   margin: 0;
 }
 
+.header-actions {
+  display: flex;
+  gap: 8px;
+}
+
 .content {
   flex: 1;
   display: flex;
@@ -115,4 +120,82 @@ body {
   font-size: 0.75rem;
   color: #6b7194;
   padding: 8px 16px;
+}
+
+.payments-screen {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.payments-content {
+  padding: 20px 16px;
+}
+
+.balance-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 20px;
+  margin-bottom: 20px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #283593, #5c6bc0);
+}
+
+.balance-card strong {
+  font-size: 2rem;
+}
+
+.balance-card small {
+  margin-top: 8px;
+  color: #ffd6d6;
+}
+
+.payment-packages {
+  display: grid;
+  gap: 10px;
+}
+
+.payment-package {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  padding: 16px;
+  text-align: left;
+  color: #f2f2ff;
+  background: #1a1d30;
+  border: 1px solid #2f3458;
+  border-radius: 14px;
+}
+
+.payment-package strong {
+  grid-row: 2;
+}
+
+.payment-package span:last-child {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  font-weight: 700;
+}
+
+.payment-package:disabled {
+  opacity: 0.55;
+}
+
+.terms-check {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 18px 0;
+  color: #c9cdef;
+}
+
+.terms-check a,
+.support-link {
+  color: #9eabff;
+}
+
+.payment-message {
+  color: #dfe3ff;
 }
