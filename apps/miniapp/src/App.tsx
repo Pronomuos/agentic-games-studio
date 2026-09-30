@@ -87,6 +87,18 @@ export function App() {
           onCreate={() => {
             window.open(`https://t.me/${BOT_USERNAME}`, "_blank");
           }}
+          onPlay={(gameId) => {
+            const nextMode: StartAppMode = {
+              type: "game",
+              gameId,
+              preview: false,
+            };
+            setError(null);
+            setGameUrl(null);
+            setOpeningGame(false);
+            setMode(nextMode);
+            void loadGame(nextMode);
+          }}
         />
       </div>
     );

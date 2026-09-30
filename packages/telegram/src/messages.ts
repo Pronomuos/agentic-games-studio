@@ -5,7 +5,7 @@ export const START_MESSAGE = `Играй в игры или создай сво�
 Чтобы создать игру — просто напиши, что хочешь сделать.`;
 
 export function gameReadyMessage(): string {
-  return "Готово.\n\nНазвание задаётся при публикации.";
+  return "Игра готова к запуску.";
 }
 
 export function publishTitlePromptMessage(): string {
@@ -16,8 +16,8 @@ export function publishTitleEmptyMessage(): string {
   return "Введите непустое название.";
 }
 
-export function publishedMessage(title: string): string {
-  return `Опубликовано.\n\n«${title}»`;
+export function publishedMessage(title: string, shareUrl: string): string {
+  return `Опубликовано.\n\n«${title}»\n\nПоделиться: ${shareUrl}`;
 }
 
 export function outOfCreditsMessage(): string {

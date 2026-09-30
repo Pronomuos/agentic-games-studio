@@ -10,6 +10,7 @@ export interface InlineKeyboardButton {
   callback_data?: string;
   web_app?: { url: string };
   switch_inline_query?: string;
+  copy_text?: { text: string };
 }
 
 export interface InlineKeyboardMarkup {
@@ -36,6 +37,20 @@ function miniAppWebAppUrl(miniAppUrl: string, startParam: string): string {
   return `${base}?startapp=${encodeURIComponent(startParam)}`;
 }
 
+export function deepLinkPlayKeyboard(
+  miniAppUrl: string,
+  startParam: string,
+): InlineKeyboardMarkup {
+  return {
+    inline_keyboard: [[
+      {
+        text: "▶ Play",
+        web_app: { url: miniAppWebAppUrl(miniAppUrl, startParam) },
+      },
+    ]],
+  };
+}
+
 export function gameReadyKeyboard(
   botUsername: string,
   miniAppUrl: string,
@@ -59,44 +74,24 @@ export function gameReadyKeyboard(
     rows.push([{ text: "▶ Play (link)", url: tmePlayUrl }]);
   }
 
-  rows.push([
-    { text: "Undo", callback_data: `undo:${gameId}` },
-    { text: "Publish", callback_data: `publish:${gameId}` },
-  ]);
-
-  if (published) {
-    rows.push([
-      {
-        text: "↗ Share",
-        switch_inline_query: `Play ${gameId}! ${tmePlayUrl}`,
-      },
-    ]);
-  }
+  rows.push([{ text: "Publish", callback_data: `publish:${gameId}` }]);
 
   return { inline_keyboard: rows };
 }
 
 export function publishedKeyboard(
   botUsername: string,
-  miniAppUrl: string,
+  _miniAppUrl: string,
   gameId: string,
 ): InlineKeyboardMarkup {
-  const playParam = gameLiveStartParam(gameId);
-  const tmePlayUrl = miniAppPlayUrl(botUsername, playParam);
-  const webAppPlayUrl = miniAppWebAppUrl(miniAppUrl, playParam);
-  const canWebApp = miniAppUrl.startsWith("https://");
+  const shareUrl = miniAppPlayUrl(botUsername, gameLiveStartParam(gameId));
 
   return {
     inline_keyboard: [
       [
-        canWebApp
-          ? { text: "▶ Play", web_app: { url: webAppPlayUrl } }
-          : { text: "▶ Play (link)", url: tmePlayUrl },
-      ],
-      [
         {
-          text: "↗ Share",
-          switch_inline_query: `Play my game! ${tmePlayUrl}`,
+          text: "📋 Скопировать ссылку",
+          copy_text: { text: shareUrl },
         },
       ],
     ],

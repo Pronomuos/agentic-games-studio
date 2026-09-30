@@ -255,7 +255,6 @@ export async function processAgentRun(
         payload: {
           gameId: job.gameId,
           releaseId: release.id,
-          previewUrl: targetRelease.artifactUrl,
           rollback: true,
         },
         dedupeKey: `builder:${job.runId}:completed`,
@@ -499,7 +498,6 @@ export async function processAgentRun(
       payload: {
         gameId: job.gameId,
         releaseId: completedReleaseId,
-        previewUrl: completedPreviewUrl,
         openCodeSessionId: completedSessionId,
       },
       dedupeKey: `builder:${job.runId}:completed`,

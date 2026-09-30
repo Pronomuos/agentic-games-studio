@@ -5,7 +5,10 @@ import {
   GAME_TITLE_MAX_LENGTH,
   normalizeGameTitle,
 } from "../packages/shared/src/game-title.js";
-import { gameReadyMessage } from "../packages/telegram/src/messages.js";
+import {
+  gameReadyMessage,
+  publishedMessage,
+} from "../packages/telegram/src/messages.js";
 
 test("normalizeGameTitle trims and caps length", () => {
   assert.equal(normalizeGameTitle("  My Game  "), "My Game");
@@ -24,8 +27,17 @@ test("DRAFT_GAME_TITLE is Untitled", () => {
   assert.equal(DRAFT_GAME_TITLE, "Untitled");
 });
 
-test("gameReadyMessage does not include draft title", () => {
+test("gameReadyMessage does not include publication instructions", () => {
   const text = gameReadyMessage();
-  assert.match(text, /публикации/i);
+  assert.equal(text, "Игра готова к запуску.");
   assert.doesNotMatch(text, /«/);
+});
+
+test("publishedMessage includes the share link", () => {
+  const url = "https://t.me/flumen_games_bot?start=game_0123456789abcdef";
+  const text = publishedMessage("Snowman", url);
+  assert.match(text, /Snowman/);
+  assert.match(text, /Поделиться: https:\/\//);
+  assert.doesNotMatch(text, /Ссылка для шеринга/);
+  assert.ok(text.includes(url));
 });

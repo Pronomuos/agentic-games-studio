@@ -14,6 +14,7 @@
     "@flumen/queue": "workspace:*",
     "@flumen/repository": "workspace:*",
     "@flumen/shared": "workspace:*",
+    "@flumen/telegram": "workspace:*",
     "@langchain/langsmith-opencode": "^0.1.0",
     "bullmq": "^5.34.5"
   },

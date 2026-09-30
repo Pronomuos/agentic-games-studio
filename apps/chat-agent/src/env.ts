@@ -29,6 +29,11 @@ export const env = {
   ),
   redisUrl: optionalEnv("REDIS_URL", "redis://localhost:6379"),
   telegramBotToken: process.env.TELEGRAM_BOT_TOKEN ?? "",
+  telegramBotUsername: optionalEnv("TELEGRAM_BOT_USERNAME", "FlumenGamesBot"),
+  miniAppUrl: optionalEnv(
+    "MINIAPP_PUBLIC_URL",
+    optionalEnv("MINIAPP_URL", "http://localhost:5174"),
+  ),
   opencodeCommand: optionalEnv("OPENCODE_COMMAND", "opencode"),
   opencodePort: Number(optionalEnv("CHAT_OPENCODE_PORT", "4097")),
   workspaceDir: optionalEnv("CHAT_AGENT_WORKSPACE", `${dataRoot}/workspace`),

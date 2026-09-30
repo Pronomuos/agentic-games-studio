@@ -89,6 +89,9 @@ importers:
       '@flumen/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@flumen/telegram':
+        specifier: workspace:*
+        version: link:../../packages/telegram
       '@langchain/langsmith-opencode':
         specifier: ^0.1.0
         version: 0.1.0(patch_hash=35ra5ttvvz2mji4h72jtlhhx5m)(ws@8.21.3)

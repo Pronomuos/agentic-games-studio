@@ -3,7 +3,7 @@ export function miniAppPlayUrl(
   startParam: string,
 ): string {
   const user = botUsername.replace(/^@/, "");
-  return `https://t.me/${user}/app?startapp=${encodeURIComponent(startParam)}`;
+  return `https://t.me/${user}?start=${encodeURIComponent(startParam)}`;
 }
 
 export function botDeepLink(botUsername: string, start?: string): string {
