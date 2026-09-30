@@ -4,6 +4,7 @@
   "scripts": {
     "setup:local": "docker compose -f infra/docker-compose.yml up -d postgres redis && node scripts/wait-postgres.mjs && node scripts/migrate.mjs",
     "dev": "turbo dev --filter=@flumen/api --filter=@flumen/worker --filter=@flumen/chat-agent --filter=@flumen/miniapp --filter=@flumen/multiplayer",
+    "dev:miniapp:mock": "turbo run dev:mock --filter=@flumen/miniapp",
     "dev:all": "turbo dev",
     "build": "turbo build",
     "build:runtime": "turbo build --filter=@flumen/api --filter=@flumen/worker --filter=@flumen/chat-agent --filter=@flumen/miniapp --filter=@flumen/multiplayer",

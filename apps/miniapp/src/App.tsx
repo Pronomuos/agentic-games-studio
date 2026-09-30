@@ -21,6 +21,11 @@ export function App() {
   const initData = useMemo(() => getTelegramInitData(), []);
 
   useEffect(() => {
+    window.Telegram?.WebApp?.ready?.();
+    window.Telegram?.WebApp?.expand?.();
+  }, []);
+
+  useEffect(() => {
     const param = getTelegramStartParam();
     const parsed = parseStartAppParam(param);
     setMode(parsed);
@@ -118,7 +123,7 @@ export function App() {
     return (
       <div className="app">
         <header className="header">
-          <h1>Flumen Games</h1>
+          <h1>Romax Games</h1>
         </header>
         <div className="content" style={{ padding: 16 }}>
           {error}
@@ -159,7 +164,7 @@ export function App() {
         </p>
       </div>
       <footer className="footer">
-        Made with Flumen Games{" "}
+        Made with Romax Games{" "}
         <button
           type="button"
           className="btn secondary"

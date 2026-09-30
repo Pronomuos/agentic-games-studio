@@ -37,6 +37,11 @@ pnpm build
 pnpm dev               # api, chat-agent, worker, miniapp, multiplayer
 ```
 
+To develop the Mini App against an isolated showcase catalog (without the API,
+database or Telegram), run `pnpm dev:miniapp:mock`. The mock catalog and its
+artwork live in `packages/mock_data` and are loaded only when
+`VITE_USE_MOCK_DATA=true`; the regular build continues to use `VITE_API_URL`.
+
 **Dev agent run without Telegram:**
 
 ```bash
