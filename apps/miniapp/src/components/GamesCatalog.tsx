@@ -11,9 +11,11 @@ const FILTERS: Array<GameCategory | "all"> = [
 export function GamesCatalog({
   apiUrl,
   onCreate,
+  onPlay,
 }: {
   apiUrl: string;
   onCreate: () => void;
+  onPlay: (gameId: string) => void;
 }) {
   const [games, setGames] = useState<CatalogGameDto[]>([]);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("all");
@@ -55,10 +57,7 @@ export function GamesCatalog({
             <button
               type="button"
               className="btn secondary"
-              onClick={() => {
-                const bot = import.meta.env.VITE_BOT_USERNAME ?? "FlumenGamesBot";
-                window.location.href = `https://t.me/${bot}/app?startapp=${encodeURIComponent(g.id)}`;
-              }}
+              onClick={() => onPlay(g.id)}
             >
               ▶
             </button>

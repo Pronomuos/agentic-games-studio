@@ -21,6 +21,7 @@ import {
   updateAgentRun,
 } from "@flumen/db";
 import { env } from "./env.js";
+import { enqueueGameReadyUiMessage } from "./game-ready-ui.js";
 import {
   createSession,
   ensureOpenCodeServer,
@@ -115,7 +116,12 @@ export async function processChatRun(
     const recoveryEvents = recovered
       ? await listRecentAgentEvents(db, agent.id, 60)
       : [];
-    const prompt = buildActivationPrompt(inbox, context, recovered, recoveryEvents);
+    const prompt = buildActivationPrompt(
+      inbox,
+      withoutPreviewUrl(context),
+      recovered,
+      recoveryEvents,
+    );
     const response = await sendPrompt(sessionId, prompt, {
       name: "Flumen · Chat Agent",
       tags: ["flumen", "chat-agent", env.nodeEnv],
@@ -161,7 +167,14 @@ export async function processChatRun(
       .flatMap((message) => message.parts)
       .filter((part) => part.type === "tool")
       .map((part) => (typeof part.tool === "string" ? part.tool : ""));
-    if (!toolNames.includes("send_message")) {
+    const builderCompleted = inbox.some(
+      (item) => item.messageType === "builder_completed",
+    );
+    if (
+      !builderCompleted &&
+      !toolNames.includes("send_message") &&
+      !toolNames.includes("wait")
+    ) {
       const fallbackText = response.parts
         .filter((part) => part.type === "text" && typeof part.text === "string")
         .map((part) => String(part.text))
@@ -191,6 +204,15 @@ export async function processChatRun(
       ],
     });
     await markInboxProcessed(db, inbox.map((item) => item.id));
+
+    if (builderCompleted && conversation.activeGameId) {
+      await enqueueGameReadyUiMessage(db, {
+        conversationId: conversation.id,
+        gameId: conversation.activeGameId,
+        dedupeKey: `game-ready-ui:${job.runId}`,
+      });
+    }
+
     await finishAgentRun(db, {
       runId: job.runId,
       agentInstanceId: agent.id,
@@ -225,6 +247,14 @@ export async function processChatRun(
     }
     throw error;
   }
+}
+
+function withoutPreviewUrl(context: unknown): unknown {
+  if (!context || typeof context !== "object" || Array.isArray(context)) {
+    return context;
+  }
+  const { previewUrl: _previewUrl, ...safeContext } = context as Record<string, unknown>;
+  return safeContext;
 }
 
 function buildActivationPrompt(

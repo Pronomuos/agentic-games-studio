@@ -1,13 +1,16 @@
 import {
   DRAFT_GAME_TITLE,
+  gameLiveStartParam,
   inferEngineFromPrompt,
   hashInviteToken,
+  miniAppPlayUrl,
   normalizeGameTitle,
   newInviteToken,
   releaseArtifactUrl,
 } from "@flumen/shared";
 import {
   addCreditsKeyboard,
+  deepLinkPlayKeyboard,
   gameReadyKeyboard,
   gameReadyMessage,
   outOfCreditsMessage,
@@ -159,12 +162,16 @@ export async function processTelegramUpdate(
     username: tgUser.username,
   });
 
-  if (text === "/start") {
+  const startMatch = /^\/start(?:@[A-Za-z0-9_]+)?(?:\s+([^\s]+))?$/.exec(text);
+  if (startMatch) {
     await redis.del(PUBLISH_TITLE_PENDING_KEY(String(tgUser.id)));
+    const startParam = startMatch[1];
     await sendTelegram("sendMessage", {
       chat_id: chatId,
-      text: START_MESSAGE,
-      reply_markup: startKeyboard(env.miniAppUrl),
+      text: startParam ? "Игра готова к запуску." : START_MESSAGE,
+      reply_markup: startParam
+        ? deepLinkPlayKeyboard(env.miniAppUrl, startParam)
+        : startKeyboard(env.miniAppUrl),
     });
     return;
   }
@@ -207,7 +214,10 @@ export async function processTelegramUpdate(
       await redis.del(PUBLISH_TITLE_PENDING_KEY(String(tgUser.id)));
       await sendTelegram("sendMessage", {
         chat_id: chatId,
-        text: publishedMessage(game.title),
+        text: publishedMessage(
+          game.title,
+          miniAppPlayUrl(env.telegramBotUsername, gameLiveStartParam(game.id)),
+        ),
         reply_markup: publishedKeyboard(
           env.telegramBotUsername,
           env.miniAppUrl,

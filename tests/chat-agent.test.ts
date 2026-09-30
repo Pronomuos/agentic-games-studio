@@ -140,6 +140,60 @@ test("Builder restores and exports the native OpenCode session", () => {
   assert.match(runtimeSource, /builderRecoveryPrompt/);
 });
 
+test("Builder completion does not expose an HTML preview URL to Chat Agent", () => {
+  const workerSource = readFileSync(
+    join(repoRoot, "apps/worker/src/agent/run.ts"),
+    "utf8",
+  );
+  const chatSource = readFileSync(
+    join(repoRoot, "apps/chat-agent/src/chat-run.ts"),
+    "utf8",
+  );
+  const notifications = workerSource
+    .split('messageType: "builder_completed"')
+    .slice(1)
+    .map((source) => source.slice(0, source.indexOf("dedupeKey:")));
+  assert.ok(notifications.length >= 2);
+  for (const notification of notifications) {
+    assert.doesNotMatch(notification, /previewUrl/);
+  }
+  assert.match(chatSource, /withoutPreviewUrl\(context\)/);
+  assert.match(chatSource, /previewUrl: _previewUrl/);
+});
+
+test("game keyboards do not contain Undo or Share buttons", () => {
+  const source = readFileSync(
+    join(repoRoot, "packages/telegram/src/keyboards.ts"),
+    "utf8",
+  );
+  assert.doesNotMatch(source, /text: "Undo"/);
+  assert.doesNotMatch(source, /text: "↗ Share"/);
+  assert.match(source, /rows\.push\(\[\{ text: "Publish"/);
+  assert.doesNotMatch(source, /if \(!published\)/);
+});
+
+test("published keyboard copies the share link without a Play button", () => {
+  const source = readFileSync(
+    join(repoRoot, "packages/telegram/src/keyboards.ts"),
+    "utf8",
+  );
+  const published = source.slice(
+    source.indexOf("export function publishedKeyboard"),
+    source.indexOf("export function addCreditsKeyboard"),
+  );
+  assert.match(published, /copy_text: \{ text: shareUrl \}/);
+  assert.doesNotMatch(published, /▶ Play/);
+});
+
+test("Chat Agent suppresses fallback text while waiting for builder events", () => {
+  const source = readFileSync(
+    join(repoRoot, "apps/chat-agent/src/chat-run.ts"),
+    "utf8",
+  );
+  assert.match(source, /!builderCompleted &&/);
+  assert.match(source, /!toolNames\.includes\("wait"\)/);
+});
+
 test("large Builder payloads use the binary sandbox file API", () => {
   const sessionStorage = readFileSync(
     join(repoRoot, "apps/worker/src/storage/sessions.ts"),
