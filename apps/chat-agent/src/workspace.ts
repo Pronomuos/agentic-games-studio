@@ -7,6 +7,8 @@ const assetsDir = join(dirname(fileURLToPath(import.meta.url)), "../assets");
 const promptsDir = join(dirname(fileURLToPath(import.meta.url)), "../prompts");
 const toolFiles = [
   "send_message.ts",
+  "create_game.ts",
+  "list_games.ts",
   "talk_to_build_agent.ts",
   "wait.ts",
   "read_project_context.ts",
@@ -63,6 +65,8 @@ export function prepareChatWorkspace() {
         permission: {
           "*": "deny",
           send_message: "allow",
+          create_game: "allow",
+          list_games: "allow",
           talk_to_build_agent: "allow",
           wait: "allow",
           read_project_context: "allow",

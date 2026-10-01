@@ -6,12 +6,12 @@ Repository: [github.com/Pronomuos/flumen-games](https://github.com/Pronomuos/flu
 
 ## How it works
 
-1. User sends a prompt to the Telegram bot (one private conversation and one active game per chat).
-2. The persistent **Chat Agent** stores the message in a durable inbox, answers simple questions directly, or delegates a change to the Builder queue. It runs OpenCode as a service on a persistent volume and does not create an E2B sandbox.
-3. **Builder Worker** clones the active `main` revision from internal Forgejo, creates a fresh E2B VM, sends only the working tree, and imports the previous Builder OpenCode session.
+1. User sends a prompt to the Telegram bot. One private conversation can contain many games; each request identifies its game explicitly.
+2. The persistent **Chat Agent** stores the message in a durable inbox, answers simple questions directly, creates a game when asked, or delegates a change to that game's Builder queue. It runs OpenCode as a service on a persistent volume and does not create an E2B sandbox.
+3. **Builder Worker** clones the game's `main` revision from internal Forgejo, creates a fresh E2B VM, sends only the working tree, and imports that game's previous Builder OpenCode session.
 4. **OpenCode** edits sources in the sandbox; LLM calls go directly to your provider (Fireworks / OpenRouter). Progress and questions are returned to the Chat Agent asynchronously.
 5. After a successful build, the worker validates the returned tree, creates a fast-forward Git commit, uploads **`dist`**, exports the OpenCode session, and updates the compact project context.
-6. Inbox, activation, event mirror, usage, Git run trailers and Telegram outbox records make restarts and retries durable.
+6. Inbox, activation, event mirror, usage, Git run trailers and Telegram outbox records make restarts and retries durable. New game creation is keyed to the source Telegram message, so retrying an agent turn returns the same game.
 7. **Publish** in Telegram asks for a **game title**, then promotes draft → live (catalog / share links).
 
 ## Stack
@@ -64,9 +64,9 @@ LLM_PROVIDER_API_KEY=fw_...
 LLM_PROVIDER_BASE_URL=https://api.fireworks.ai/inference/v1
 LLM_DEFAULT_MODEL=deepseek-v4p1-flash
 
-# Chat Agent: OpenRouter + Gemini
+# Chat Agent: OpenRouter + GLM 5.3 Flash
 OPENROUTER_API_KEY=sk-or-...
-CHAT_AGENT_MODEL=google/gemini-3.8-flash
+CHAT_AGENT_MODEL=z-ai/glm-5.3-flash
 
 # Optional visual subagent: OpenRouter + GPT-6.1 Sol. Disabled by default.
 VISUAL_AGENT_ENABLED=false

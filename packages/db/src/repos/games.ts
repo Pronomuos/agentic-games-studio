@@ -1,13 +1,17 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, or } from "drizzle-orm";
 import { normalizeGameTitle, newGameId, newId, newReleaseId } from "@flumen/shared";
 import type { GameEngine } from "@flumen/shared";
 import type { Db } from "../client.js";
 import {
   agentInstances,
+  agentInbox,
   agentRuns,
+  conversationMessages,
+  conversations,
   gameDraftSnapshots,
   gameReleases,
   games,
+  projectContext,
 } from "../schema.js";
 
 export async function createGame(
@@ -24,8 +28,112 @@ export async function createGame(
   return game!;
 }
 
+/** One game per admitted Telegram user message, including retried Chat sessions. */
+export async function createGameForChatAgent(
+  db: Db,
+  input: { chatAgentId: string; sourceMessageId: string; title: string },
+) {
+  return db.transaction(async (tx) => {
+    const chatAgent = await tx.query.agentInstances.findFirst({
+      where: and(
+        eq(agentInstances.id, input.chatAgentId),
+        eq(agentInstances.kind, "chat"),
+      ),
+    });
+    if (!chatAgent?.conversationId) throw new Error("chat agent has no conversation");
+    const source = await tx.query.agentInbox.findFirst({
+      where: and(
+        eq(agentInbox.id, input.sourceMessageId),
+        eq(agentInbox.recipientAgentId, chatAgent.id),
+        eq(agentInbox.messageType, "user_message"),
+        eq(agentInbox.status, "admitted"),
+      ),
+    });
+    if (!source?.conversationMessageId) throw new Error("source_user_message_not_admitted");
+    const message = await tx.query.conversationMessages.findFirst({
+      where: and(
+        eq(conversationMessages.id, source.conversationMessageId),
+        eq(conversationMessages.conversationId, chatAgent.conversationId),
+        eq(conversationMessages.direction, "inbound"),
+      ),
+    });
+    if (!message) throw new Error("source_user_message_not_found");
+    const conversation = await tx.query.conversations.findFirst({
+      where: eq(conversations.id, chatAgent.conversationId),
+    });
+    if (!conversation) throw new Error("conversation not found");
+
+    const creationKey = `chat-message:${source.id}`;
+    const [created] = await tx
+      .insert(games)
+      .values({
+        id: newGameId(),
+        creationKey,
+        ownerId: conversation.userId,
+        engine: "threejs",
+        title: input.title,
+      })
+      .onConflictDoNothing({ target: games.creationKey })
+      .returning();
+    const game = created ?? await tx.query.games.findFirst({
+      where: eq(games.creationKey, creationKey),
+    });
+    if (!game || game.ownerId !== conversation.userId) {
+      throw new Error("game could not be created");
+    }
+
+    await tx
+      .insert(agentInstances)
+      .values({ id: newId("agt"), kind: "builder", gameId: game.id })
+      .onConflictDoNothing();
+
+    return { game, duplicate: !created };
+  });
+}
+
 export async function getGameById(db: Db, gameId: string) {
   return db.query.games.findFirst({ where: eq(games.id, gameId) });
+}
+
+export async function getOwnedGameById(db: Db, gameId: string, ownerId: string) {
+  return db.query.games.findFirst({
+    where: and(eq(games.id, gameId), eq(games.ownerId, ownerId)),
+  });
+}
+
+export async function listGamesByOwner(db: Db, ownerId: string, query?: string) {
+  const normalizedQuery = query?.trim().slice(0, 64);
+  return db
+    .select({
+      gameId: games.id,
+      title: games.title,
+      summary: projectContext.summary,
+      builderStatus: agentInstances.status,
+      published: games.published,
+      updatedAt: games.updatedAt,
+    })
+    .from(games)
+    .leftJoin(projectContext, eq(projectContext.gameId, games.id))
+    .leftJoin(
+      agentInstances,
+      and(
+        eq(agentInstances.kind, "builder"),
+        eq(agentInstances.gameId, games.id),
+      ),
+    )
+    .where(
+      normalizedQuery
+        ? and(
+            eq(games.ownerId, ownerId),
+            or(
+              ilike(games.title, `%${normalizedQuery}%`),
+              ilike(projectContext.summary, `%${normalizedQuery}%`),
+            ),
+          )
+        : eq(games.ownerId, ownerId),
+    )
+    .orderBy(desc(games.updatedAt))
+    .limit(50);
 }
 
 export async function listPublishedGames(db: Db) {

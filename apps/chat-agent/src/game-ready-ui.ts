@@ -17,7 +17,7 @@ export async function enqueueGameReadyUiMessage(
 
   await enqueueTelegramOutbox(db, {
     conversationId: input.conversationId,
-    text: gameReadyMessage(),
+    text: gameReadyMessage(game.title),
     replyMarkup: gameReadyKeyboard(
       env.telegramBotUsername,
       env.miniAppUrl,

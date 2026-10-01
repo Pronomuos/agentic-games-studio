@@ -12,7 +12,6 @@ import {
   finishAgentRun,
   getAgentInstanceById,
   getConversationById,
-  getProjectContext,
   listRecentAgentEvents,
   markInboxProcessed,
   recordUsageAndCharge,
@@ -110,15 +109,11 @@ export async function processChatRun(
       await updateAgentSession(db, agent.id, { openCodeSessionId: sessionId });
     }
 
-    const context = conversation.activeGameId
-      ? await getProjectContext(db, conversation.activeGameId)
-      : null;
     const recoveryEvents = recovered
       ? await listRecentAgentEvents(db, agent.id, 60)
       : [];
     const prompt = buildActivationPrompt(
       inbox,
-      withoutPreviewUrl(context),
       recovered,
       recoveryEvents,
     );
@@ -133,7 +128,6 @@ export async function processChatRun(
         run_id: job.runId,
         agent_instance_id: agent.id,
         conversation_id: conversation.id,
-        ...(conversation.activeGameId ? { game_id: conversation.activeGameId } : {}),
         activation_reason: claimed.run.reason,
         activation_attempt: claimed.run.attempt,
         opencode_session_id: sessionId,
@@ -167,9 +161,10 @@ export async function processChatRun(
       .flatMap((message) => message.parts)
       .filter((part) => part.type === "tool")
       .map((part) => (typeof part.tool === "string" ? part.tool : ""));
-    const builderCompleted = inbox.some(
+    const builderCompletions = inbox.filter(
       (item) => item.messageType === "builder_completed",
     );
+    const builderCompleted = builderCompletions.length > 0;
     if (
       !builderCompleted &&
       !toolNames.includes("send_message") &&
@@ -203,15 +198,20 @@ export async function processChatRun(
         },
       ],
     });
-    await markInboxProcessed(db, inbox.map((item) => item.id));
-
-    if (builderCompleted && conversation.activeGameId) {
+    for (const completion of builderCompletions) {
+      const payload = completion.payload && typeof completion.payload === "object"
+        ? completion.payload as Record<string, unknown>
+        : null;
+      const gameId = typeof payload?.gameId === "string" ? payload.gameId : null;
+      if (!gameId) continue;
       await enqueueGameReadyUiMessage(db, {
         conversationId: conversation.id,
-        gameId: conversation.activeGameId,
-        dedupeKey: `game-ready-ui:${job.runId}`,
+        gameId,
+        dedupeKey: `game-ready-ui:${completion.id}`,
       });
     }
+
+    await markInboxProcessed(db, inbox.map((item) => item.id));
 
     await finishAgentRun(db, {
       runId: job.runId,
@@ -249,17 +249,8 @@ export async function processChatRun(
   }
 }
 
-function withoutPreviewUrl(context: unknown): unknown {
-  if (!context || typeof context !== "object" || Array.isArray(context)) {
-    return context;
-  }
-  const { previewUrl: _previewUrl, ...safeContext } = context as Record<string, unknown>;
-  return safeContext;
-}
-
 function buildActivationPrompt(
-  inbox: Array<{ messageType: string; payload: unknown; createdAt: Date }>,
-  context: unknown,
+  inbox: Array<{ id: string; messageType: string; payload: unknown; createdAt: Date }>,
   recovered: boolean,
   recoveryEvents: Array<{ eventType: string; role: string | null; payload: unknown }>,
 ) {
@@ -267,7 +258,6 @@ function buildActivationPrompt(
     recovered
       ? "The previous runtime session was unavailable. Continue using the supplied durable context."
       : "Process the newly admitted durable inbox messages.",
-    `Project context: ${JSON.stringify(context ?? { available: false })}`,
     ...(recovered
       ? [
           `Recent durable trajectory: ${JSON.stringify(
@@ -281,12 +271,13 @@ function buildActivationPrompt(
       : []),
     `Inbox: ${JSON.stringify(
       inbox.map((item) => ({
+        id: item.id,
         type: item.messageType,
         payload: item.payload,
         createdAt: item.createdAt.toISOString(),
       })),
     )}`,
-    "Decide whether to answer naturally, start implementation with talk_to_build_agent, or wait. Before implementation, inspect the available project context and repository, then send a detailed private game-design and implementation plan with an ordered sequence, concrete file paths, integration points, invariants, and acceptance criteria. Treat builder_* event names as private implementation status and never expose internal architecture to the user.",
+    "Decide whether to answer naturally, create one game for a user_message Inbox item using its id as create_game.source_message_id, continue one existing game using its game_id, start implementation with talk_to_build_agent, or wait. Use list_games when the intended existing game is not unambiguous. Before implementation, inspect that same game's project context and repository, then send a detailed private game-design and implementation plan with an ordered sequence, concrete file paths, integration points, invariants, and acceptance criteria. Treat builder_* event names, Inbox ids, and all game_ids as private implementation details and never expose them to the user.",
   ].join("\n\n");
 }
 

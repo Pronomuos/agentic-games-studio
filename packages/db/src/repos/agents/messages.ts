@@ -7,27 +7,18 @@ import {
   agentRuns,
   conversationMessages,
   conversations,
+  games,
   telegramOutbox,
 } from "../../schema.js";
 
 export async function getOrCreateConversation(
   db: Db,
-  input: { userId: string; telegramChatId: string; activeGameId?: string | null },
+  input: { userId: string; telegramChatId: string },
 ) {
   const existing = await db.query.conversations.findFirst({
     where: eq(conversations.telegramChatId, input.telegramChatId),
   });
-  if (existing) {
-    if (input.activeGameId && existing.activeGameId !== input.activeGameId) {
-      const [updated] = await db
-        .update(conversations)
-        .set({ activeGameId: input.activeGameId, updatedAt: new Date() })
-        .where(eq(conversations.id, existing.id))
-        .returning();
-      return updated!;
-    }
-    return existing;
-  }
+  if (existing) return existing;
 
   const [created] = await db
     .insert(conversations)
@@ -35,7 +26,6 @@ export async function getOrCreateConversation(
       id: newId("conv"),
       userId: input.userId,
       telegramChatId: input.telegramChatId,
-      activeGameId: input.activeGameId ?? null,
     })
     .onConflictDoNothing({ target: conversations.telegramChatId })
     .returning();
@@ -54,7 +44,6 @@ export async function createChatInboundActivation(
     telegramUpdateId: string;
     telegramMessageId: string;
     text: string;
-    activeGameId: string;
   },
 ): Promise<{ duplicate: boolean; runId?: string; agentInstanceId?: string }> {
   return db.transaction(async (tx) => {
@@ -64,11 +53,10 @@ export async function createChatInboundActivation(
         id: newId("conv"),
         userId: input.userId,
         telegramChatId: input.telegramChatId,
-        activeGameId: input.activeGameId,
       })
       .onConflictDoUpdate({
         target: conversations.telegramChatId,
-        set: { activeGameId: input.activeGameId, updatedAt: new Date() },
+        set: { updatedAt: new Date() },
       })
       .returning();
 
@@ -86,11 +74,6 @@ export async function createChatInboundActivation(
         ),
       }));
     if (!resolvedChatAgent) throw new Error("chat agent could not be created");
-
-    await tx
-      .insert(agentInstances)
-      .values({ id: newId("agt"), kind: "builder", gameId: input.activeGameId })
-      .onConflictDoNothing();
 
     const [message] = await tx
       .insert(conversationMessages)
@@ -121,7 +104,7 @@ export async function createChatInboundActivation(
     const runId = newId("run");
     await tx.insert(agentRuns).values({
       id: runId,
-      gameId: input.activeGameId,
+      gameId: null,
       userId: input.userId,
       agentInstanceId: resolvedChatAgent.id,
       kind: "chat",
@@ -138,9 +121,11 @@ export async function getConversationById(db: Db, id: string) {
 }
 
 export async function findConversationByGame(db: Db, gameId: string) {
+  const game = await db.query.games.findFirst({ where: eq(games.id, gameId) });
+  if (!game) return undefined;
   return db.query.conversations.findFirst({
     where: and(
-      eq(conversations.activeGameId, gameId),
+      eq(conversations.userId, game.ownerId),
       eq(conversations.status, "active"),
     ),
   });
@@ -188,7 +173,13 @@ export async function releaseAdmittedInbox(db: Db, inboxIds: string[]) {
 
 export async function createBuilderDelegation(
   db: Db,
-  input: { chatAgentId: string; text: string; dedupeKey: string; correlationId?: string },
+  input: {
+    chatAgentId: string;
+    gameId: string;
+    text: string;
+    dedupeKey: string;
+    correlationId?: string;
+  },
 ) {
   return db.transaction(async (tx) => {
     const chatAgent = await tx.query.agentInstances.findFirst({
@@ -198,11 +189,18 @@ export async function createBuilderDelegation(
     const conversation = await tx.query.conversations.findFirst({
       where: eq(conversations.id, chatAgent.conversationId),
     });
-    if (!conversation?.activeGameId) throw new Error("conversation has no active game");
+    if (!conversation) throw new Error("conversation not found");
+    const game = await tx.query.games.findFirst({
+      where: and(
+        eq(games.id, input.gameId),
+        eq(games.ownerId, conversation.userId),
+      ),
+    });
+    if (!game) throw new Error("game_not_found");
 
     const [createdBuilder] = await tx
       .insert(agentInstances)
-      .values({ id: newId("agt"), kind: "builder", gameId: conversation.activeGameId })
+      .values({ id: newId("agt"), kind: "builder", gameId: game.id })
       .onConflictDoNothing()
       .returning();
     const builder =
@@ -210,7 +208,7 @@ export async function createBuilderDelegation(
       (await tx.query.agentInstances.findFirst({
         where: and(
           eq(agentInstances.kind, "builder"),
-          eq(agentInstances.gameId, conversation.activeGameId),
+          eq(agentInstances.gameId, game.id),
         ),
       }));
     if (!builder) throw new Error("builder agent could not be created");
@@ -222,7 +220,7 @@ export async function createBuilderDelegation(
         recipientAgentId: builder.id,
         senderAgentId: chatAgent.id,
         messageType: "delegation",
-        payload: { text: input.text },
+        payload: { text: input.text, gameId: game.id },
         correlationId: input.correlationId ?? null,
         dedupeKey: input.dedupeKey,
       })
@@ -233,7 +231,7 @@ export async function createBuilderDelegation(
     const runId = newId("run");
     await tx.insert(agentRuns).values({
       id: runId,
-      gameId: conversation.activeGameId,
+      gameId: game.id,
       userId: conversation.userId,
       agentInstanceId: builder.id,
       kind: "builder",
@@ -245,7 +243,7 @@ export async function createBuilderDelegation(
       duplicate: false as const,
       runId,
       agentInstanceId: builder.id,
-      gameId: conversation.activeGameId,
+      gameId: game.id,
       userId: conversation.userId,
       telegramChatId: Number(conversation.telegramChatId),
     };
@@ -263,9 +261,13 @@ export async function createChatNotification(
   },
 ) {
   return db.transaction(async (tx) => {
+    const game = await tx.query.games.findFirst({
+      where: eq(games.id, input.gameId),
+    });
+    if (!game) return null;
     const conversation = await tx.query.conversations.findFirst({
       where: and(
-        eq(conversations.activeGameId, input.gameId),
+        eq(conversations.userId, game.ownerId),
         eq(conversations.status, "active"),
       ),
     });
@@ -284,7 +286,10 @@ export async function createChatNotification(
         recipientAgentId: chatAgent.id,
         senderAgentId: input.builderAgentId ?? null,
         messageType: input.messageType,
-        payload: input.payload,
+        payload:
+          input.payload && typeof input.payload === "object" && !Array.isArray(input.payload)
+            ? { ...input.payload, gameId: game.id, gameTitle: game.title }
+            : { gameId: game.id, gameTitle: game.title, value: input.payload },
         dedupeKey: input.dedupeKey,
       })
       .onConflictDoNothing({ target: agentInbox.dedupeKey })

@@ -78,6 +78,7 @@ export const users = pgTable("users", {
 
 export const games = pgTable("games", {
   id: text("id").primaryKey(),
+  creationKey: text("creation_key").unique(),
   ownerId: text("owner_id")
     .notNull()
     .references(() => users.id),
@@ -108,7 +109,6 @@ export const conversations = pgTable(
       .notNull()
       .references(() => users.id),
     telegramChatId: text("telegram_chat_id").notNull(),
-    activeGameId: text("active_game_id").references(() => games.id),
     status: conversationStatusEnum("status").notNull().default("active"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()

@@ -2,6 +2,7 @@
 interface ToolContext {
   sessionID: string;
   messageID: string;
+  callID?: string;
 }
 
 export async function callChatTool(
@@ -19,6 +20,7 @@ export async function callChatTool(
     body: JSON.stringify({
       sessionId: context.sessionID,
       messageId: context.messageID,
+      toolCallId: context.callID,
       args,
     }),
   });

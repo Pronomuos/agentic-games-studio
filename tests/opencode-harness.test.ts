@@ -38,7 +38,7 @@ test("supplies OpenCode with Fireworks DeepSeek V4.1 Flash Standard pricing", ()
   );
 });
 
-test("Chat uses OpenRouter Gemini while Builder injects Fireworks cost metadata", () => {
+test("Chat uses its configured OpenRouter model while Builder injects Fireworks cost metadata", () => {
   const chatWorkspace = readFileSync(
     join(repoRoot, "apps/chat-agent/src/workspace.ts"),
     "utf8",

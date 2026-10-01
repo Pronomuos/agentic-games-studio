@@ -1,7 +1,5 @@
 import {
-  DRAFT_GAME_TITLE,
   gameLiveStartParam,
-  inferEngineFromPrompt,
   hashInviteToken,
   miniAppPlayUrl,
   normalizeGameTitle,
@@ -9,11 +7,9 @@ import {
   releaseArtifactUrl,
 } from "@flumen/shared";
 import {
-  addCreditsKeyboard,
   deepLinkPlayKeyboard,
   gameReadyKeyboard,
   gameReadyMessage,
-  outOfCreditsMessage,
   parseTelegramUserFromUpdate,
   publishTitleEmptyMessage,
   publishTitlePromptMessage,
@@ -25,12 +21,10 @@ import {
 import {
   createGameInvite,
   createChatInboundActivation,
-  createGame,
   createRollbackRun,
   findOrCreateUserByTelegram,
   getGameById,
   publishGame,
-  getUserById,
   recordTelegramCreditPayment,
   undoDraft,
 } from "@flumen/db";
@@ -39,7 +33,6 @@ import { env } from "../env.js";
 import { enqueueChatAgentRun } from "../queue.js";
 import { enqueueAgentRun } from "../queue.js";
 import {
-  ACTIVE_GAME_KEY,
   PUBLISH_TITLE_PENDING_KEY,
   PUBLISH_TITLE_PENDING_TTL_SEC,
   redis,
@@ -51,7 +44,6 @@ import {
   STARS_PRICE,
 } from "./payment.js";
 
-const MIN_AGENT_CREDITS = 1;
 const INVITE_TTL_MS = 24 * 60 * 60 * 1000;
 
 export interface TelegramMessage {
@@ -234,32 +226,12 @@ export async function processTelegramUpdate(
     return;
   }
 
-  const freshUser = await getUserById(db, user.id);
-  if ((freshUser?.agentCredits ?? 0) < MIN_AGENT_CREDITS) {
-    await sendTelegram("sendMessage", {
-      chat_id: chatId,
-      text: outOfCreditsMessage(),
-      reply_markup: addCreditsKeyboard(),
-    });
-    return;
-  }
-
-  let gameId = await redis.get(ACTIVE_GAME_KEY(String(tgUser.id)));
-
-  if (!gameId) {
-    const engine = inferEngineFromPrompt(text);
-    const game = await createGame(db, user.id, engine, DRAFT_GAME_TITLE);
-    gameId = game.id;
-    await redis.set(ACTIVE_GAME_KEY(String(tgUser.id)), gameId);
-  }
-
   const activation = await createChatInboundActivation(db, {
     userId: user.id,
     telegramChatId: String(chatId),
     telegramUpdateId: String(update.update_id),
     telegramMessageId: String(message.message_id),
     text,
-    activeGameId: gameId,
   });
   if (!activation.duplicate && activation.runId && activation.agentInstanceId) {
     try {
@@ -387,7 +359,7 @@ export async function notifyGameReadyTelegram(
   const draftUrl = game?.draftReleaseId
     ? releaseArtifactUrl(env.r2PublicBase, game.draftReleaseId)
     : game?.draftPreviewUrl;
-  let text = gameReadyMessage();
+  let text = gameReadyMessage(game?.title);
   if (draftUrl && !env.miniAppUrl.startsWith("https://")) {
     text += `\n\nЛокальный preview:\n${draftUrl}`;
   }
@@ -409,7 +381,7 @@ export async function notifyGameReadyTelegram(
   if (!sent?.ok && draftUrl) {
     await sendTelegram("sendMessage", {
       chat_id: body.chatId,
-      text: `${gameReadyMessage()}\n\n▶ Открыть: ${draftUrl}`,
+      text: `${gameReadyMessage(game?.title)}\n\n▶ Открыть: ${draftUrl}`,
     });
   }
 }

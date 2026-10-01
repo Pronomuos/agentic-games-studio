@@ -109,6 +109,8 @@ test("Telegram text enters the durable Chat Agent pipeline", () => {
   assert.match(source, /createChatInboundActivation/);
   assert.match(source, /enqueueChatAgentRun/);
   assert.doesNotMatch(inboundHandler, /enqueueAgentRun\(/);
+  assert.doesNotMatch(inboundHandler, /agentCredits/);
+  assert.doesNotMatch(inboundHandler, /outOfCreditsMessage/);
 });
 
 test("Builder restores and exports the native OpenCode session", () => {
@@ -125,7 +127,7 @@ test("Builder restores and exports the native OpenCode session", () => {
   assert.match(runtimeSource, /builderRecoveryPrompt/);
 });
 
-test("Builder completion does not expose an HTML preview URL to Chat Agent", () => {
+test("Builder completion keeps routing metadata without exposing an HTML preview URL", () => {
   const workerSource = readFileSync(
     join(repoRoot, "apps/worker/src/agent/run.ts"),
     "utf8",
@@ -142,8 +144,80 @@ test("Builder completion does not expose an HTML preview URL to Chat Agent", () 
   for (const notification of notifications) {
     assert.doesNotMatch(notification, /previewUrl/);
   }
-  assert.match(chatSource, /withoutPreviewUrl\(context\)/);
-  assert.match(chatSource, /previewUrl: _previewUrl/);
+  assert.match(chatSource, /payload\?\.gameId/);
+  assert.match(chatSource, /game-ready-ui:\$\{completion\.id\}/);
+  assert.ok(
+    chatSource.indexOf("await enqueueGameReadyUiMessage(db")
+      < chatSource.indexOf("await markInboxProcessed(db"),
+    "ready UI must be queued before its inbox message is marked processed",
+  );
+});
+
+test("Chat Agent addresses independent games with explicit game_id", () => {
+  const workspace = readFileSync(
+    join(repoRoot, "apps/chat-agent/src/workspace.ts"),
+    "utf8",
+  );
+  const server = readFileSync(
+    join(repoRoot, "apps/chat-agent/src/tool-server.ts"),
+    "utf8",
+  );
+  const gameTools = readFileSync(
+    join(repoRoot, "apps/chat-agent/src/game-tools.ts"),
+    "utf8",
+  );
+  const dbGames = readFileSync(
+    join(repoRoot, "packages/db/src/repos/games.ts"),
+    "utf8",
+  );
+  const instructions = readFileSync(
+    join(repoRoot, "apps/chat-agent/prompts/chat-agent.md"),
+    "utf8",
+  );
+  const telegram = readFileSync(
+    join(repoRoot, "apps/api/src/telegram/process-update.ts"),
+    "utf8",
+  );
+  const talkTool = readFileSync(
+    join(repoRoot, "apps/chat-agent/assets/tools/talk_to_build_agent.ts"),
+    "utf8",
+  );
+  const rpc = readFileSync(
+    join(repoRoot, "apps/chat-agent/assets/rpc.ts"),
+    "utf8",
+  );
+
+  assert.match(workspace, /"create_game\.ts"/);
+  assert.match(workspace, /"list_games\.ts"/);
+  assert.match(talkTool, /game_id: tool\.schema\.string/);
+  assert.match(gameTools, /createGameForChatAgent/);
+  assert.match(gameTools, /listGamesByOwner/);
+  assert.match(gameTools, /gameId: game\.id/);
+  assert.match(server, /body\.toolCallId \?\? body\.messageId/);
+  assert.match(rpc, /toolCallId: context\.callID/);
+  assert.match(dbGames, /chat-message:\$\{source\.id\}/);
+  assert.match(dbGames, /eq\(agentInbox\.status, "admitted"\)/);
+  assert.match(instructions, /source_message_id/);
+  assert.match(instructions, /at most one new game/);
+  assert.match(instructions, /ask which one to start with/);
+  assert.doesNotMatch(telegram, /ACTIVE_GAME_KEY/);
+  assert.doesNotMatch(telegram, /inferEngineFromPrompt/);
+});
+
+test("multi-game migration removes active routing and adds idempotent creation", () => {
+  const migration = readFileSync(
+    join(repoRoot, "packages/db/drizzle/0007_multi_game_chat.sql"),
+    "utf8",
+  );
+  const schema = readFileSync(
+    join(repoRoot, "packages/db/src/schema.ts"),
+    "utf8",
+  );
+  assert.match(migration, /ADD COLUMN "creation_key"/);
+  assert.match(migration, /games_creation_key_unique/);
+  assert.match(migration, /DROP COLUMN "active_game_id"/);
+  assert.match(schema, /creationKey: text\("creation_key"\)\.unique\(\)/);
+  assert.doesNotMatch(schema, /activeGameId/);
 });
 
 test("game keyboards do not contain Undo or Share buttons", () => {

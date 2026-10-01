@@ -37,7 +37,7 @@ export const env = {
   leaseMs: Number(optionalEnv("CHAT_AGENT_LEASE_MS", String(15 * 60_000))),
   llmDefaultModel: optionalEnv(
     "CHAT_AGENT_MODEL",
-    "google/gemini-3.8-flash",
+    "z-ai/glm-5.3-flash",
   ).replace(/^openrouter\//, ""),
   openRouterApiKey: process.env.OPENROUTER_API_KEY?.trim() ?? "",
   langsmithApiKey: process.env.LANGSMITH_API_KEY?.trim() ?? "",

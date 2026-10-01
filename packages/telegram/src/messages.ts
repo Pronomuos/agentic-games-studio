@@ -4,8 +4,8 @@ export const START_MESSAGE = `Играй в игры или создай сво�
 
 Чтобы создать игру — просто напиши, что хочешь сделать.`;
 
-export function gameReadyMessage(): string {
-  return "Игра готова к запуску.";
+export function gameReadyMessage(title?: string): string {
+  return title ? `Игра «${title}» готова к запуску.` : "Игра готова к запуску.";
 }
 
 export function publishTitlePromptMessage(): string {
