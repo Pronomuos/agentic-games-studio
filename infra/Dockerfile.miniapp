@@ -10,8 +10,9 @@ ENV VITE_MULTIPLAYER_URL=$VITE_MULTIPLAYER_URL
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml* turbo.json tsconfig.base.json ./
 COPY patches ./patches
 COPY packages/shared ./packages/shared
+COPY packages/mock_data ./packages/mock_data
 COPY apps/miniapp ./apps/miniapp
 RUN pnpm install --frozen-lockfile || pnpm install
-RUN pnpm --filter @flumen/shared build && pnpm --filter @flumen/miniapp build
+RUN pnpm --filter @flumen/shared build && pnpm --filter @flumen/mock-data build && pnpm --filter @flumen/miniapp build
 WORKDIR /app/apps/miniapp
 CMD ["pnpm", "exec", "vite", "preview", "--host", "0.0.0.0", "--port", "5174"]
