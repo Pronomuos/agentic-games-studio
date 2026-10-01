@@ -1,11 +1,11 @@
-import { env } from "./env.js";
-import type { SandboxSession } from "./sandbox/e2b.js";
+import { env } from "../env.js";
+import type { SandboxSession } from "../sandbox/e2b.js";
 import {
   extendSandboxLifetime,
   runCommand,
   runCommandDetached,
   writeWorkspaceFiles,
-} from "./sandbox/e2b.js";
+} from "../sandbox/e2b.js";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,20 +13,22 @@ import {
   resolveOpenAiCompatibleModelId,
   resolveOpenCodeModelCost,
 } from "@flumen/shared";
-import { liveEnv } from "./live-env.js";
-import {
-  buildOpenCodePromptPayload,
-  openCodeMessageBodyVariants,
-} from "./opencode-prompt.js";
-import { sandboxWorkspace } from "./sandbox/paths.js";
+import { liveEnv } from "../live-env.js";
+import { buildOpenCodePromptPayload } from "./prompt.js";
+import { buildWorkspaceOpenCodeConfig } from "./config.js";
+import { sandboxWorkspace } from "../sandbox/paths.js";
 import {
   readBuilderSessionExport,
   uploadSessionExportToSandbox,
-} from "./storage/sessions.js";
+} from "../storage/sessions.js";
 
-const repoAgentsMdPath = join(
+const builderPromptPath = join(
   dirname(fileURLToPath(import.meta.url)),
-  "../../../infra/e2b/AGENTS.md",
+  "../../prompts/builder.md",
+);
+const visualDesignerPromptPath = join(
+  dirname(fileURLToPath(import.meta.url)),
+  "../../prompts/visual-designer.md",
 );
 const patchedLangsmithTracerPath = fileURLToPath(
   new URL(
@@ -43,20 +45,19 @@ function workspaceOpenCodeJson(): string {
     liveEnv("LLM_DEFAULT_MODEL", env.llmDefaultModel),
     llmProviderBaseUrl(),
   );
-  const cfg: Record<string, unknown> = {
-    $schema: "https://opencode.ai/config.json",
-    model: `openai/${modelId}`,
-    provider: {
-      openai: {
-        models: {
-          [modelId]: modelCost ? { cost: modelCost } : {},
-        },
-      },
-    },
-  };
-  if (env.langsmithTracing && env.langsmithApiKey) {
-    cfg.plugin = ["@langchain/langsmith-opencode"];
-  }
+  const cfg = buildWorkspaceOpenCodeConfig({
+    builderModelId: modelId,
+    builderModelCost: modelCost,
+    visualAgentEnabled: currentVisualAgentEnabled(),
+    visualAgentModelId: currentVisualAgentModel(),
+    visualAgentReasoningEffort: currentVisualAgentReasoningEffort(),
+    visualAgentPrompt: currentVisualAgentEnabled()
+      ? readFileSync(visualDesignerPromptPath, "utf8")
+      : "",
+    langsmithPluginEnabled: Boolean(
+      env.langsmithTracing && env.langsmithApiKey,
+    ),
+  });
   return `${JSON.stringify(cfg, null, 2)}\n`;
 }
 
@@ -83,9 +84,9 @@ async function syncWorkspaceOpenCodeConfig(
 ): Promise<void> {
   let agentsMd: string;
   try {
-    agentsMd = readFileSync(repoAgentsMdPath, "utf8");
+    agentsMd = readFileSync(builderPromptPath, "utf8");
   } catch {
-    agentsMd = "# Flumen Games\nSee src/main.ts (Three.js starter).\n";
+    agentsMd = "# Romax Games\nSee src/main.ts (Three.js starter).\n";
   }
   await writeWorkspaceFiles(session, [
     { path: "AGENTS.md", content: agentsMd },
@@ -294,11 +295,44 @@ export function currentLlmModel(): string {
   return resolveOpenAiCompatibleModelId(model, llmProviderBaseUrl());
 }
 
+export function currentVisualAgentEnabled(): boolean {
+  const value = liveEnv(
+    "VISUAL_AGENT_ENABLED",
+    env.visualAgentEnabled ? "true" : "false",
+  ).toLowerCase();
+  return value === "1" || value === "true";
+}
+
+export function currentVisualAgentModel(): string {
+  return liveEnv("VISUAL_AGENT_MODEL", env.visualAgentModel).replace(
+    /^openrouter\//,
+    "",
+  );
+}
+
+function currentVisualAgentReasoningEffort(): "low" | "medium" | "high" {
+  const effort = liveEnv(
+    "VISUAL_AGENT_REASONING_EFFORT",
+    env.visualAgentReasoningEffort,
+  );
+  return effort === "low" || effort === "high" ? effort : "medium";
+}
+
+function builderAgentSelection() {
+  return {
+    agent: "build",
+    model: {
+      providerID: "openai",
+      modelID: currentLlmModel(),
+    },
+  } as const;
+}
+
 function opencodeServeEnv(cfg: OpenCodeRunContext): string {
   const apiKey = llmProviderApiKey();
   if (!apiKey) {
     throw new Error(
-      "LLM_PROVIDER_API_KEY or OPENROUTER_API_KEY is required for OpenCode",
+      "LLM_PROVIDER_API_KEY is required for the Builder OpenCode agent",
     );
   }
   const parts = [
@@ -308,6 +342,18 @@ function opencodeServeEnv(cfg: OpenCodeRunContext): string {
     `FLUMEN_AGENT_CALLBACK_URL=${shellQuote(env.apiPublicUrl.replace(/\/$/, ""))}`,
     `FLUMEN_AGENT_CALLBACK_TOKEN=${shellQuote(env.agentCallbackToken)}`,
   ];
+  if (currentVisualAgentEnabled()) {
+    const openRouterApiKey = liveEnv(
+      "OPENROUTER_API_KEY",
+      env.openRouterApiKey,
+    );
+    if (!openRouterApiKey) {
+      throw new Error(
+        "OPENROUTER_API_KEY is required when VISUAL_AGENT_ENABLED is true",
+      );
+    }
+    parts.push(`OPENROUTER_API_KEY=${shellQuote(openRouterApiKey)}`);
+  }
   if (cfg.gameId) parts.push(`FLUMEN_GAME_ID=${shellQuote(cfg.gameId)}`);
   if (env.langsmithTracing && env.langsmithApiKey) {
     parts.push(`TRACE_TO_LANGSMITH=${shellQuote("true")}`);
@@ -486,6 +532,12 @@ export interface OpenCodeMessageEnvelope {
   parts: Array<Record<string, unknown> & { id?: string; type?: string }>;
 }
 
+export interface OpenCodeChildSession {
+  id: string;
+  parentID?: string;
+  title?: string;
+}
+
 export async function getOpenCodeMessages(
   session: SandboxSession,
   sessionId: string,
@@ -502,6 +554,26 @@ export async function getOpenCodeMessages(
   return Array.isArray(parsed) ? parsed : [];
 }
 
+export async function getOpenCodeChildSessions(
+  session: SandboxSession,
+  sessionId: string,
+): Promise<OpenCodeChildSession[]> {
+  const result = await runCommand(
+    session,
+    `curl -sf --max-time 60 '${OPENCODE_BASE}/session/${sessionId}/children' ${opencodeDirectoryHeader()}`,
+    90_000,
+  );
+  if (result.exitCode !== 0) {
+    throw new Error(
+      `Could not list OpenCode child sessions: ${result.stderr.slice(-500)}`,
+    );
+  }
+  const parsed = JSON.parse(result.stdout || "[]") as OpenCodeChildSession[];
+  return Array.isArray(parsed)
+    ? parsed.filter((child) => typeof child.id === "string")
+    : [];
+}
+
 async function postOpenCodePromptBody(
   session: SandboxSession,
   sessionId: string,
@@ -514,9 +586,7 @@ async function postOpenCodePromptBody(
   const e2bCmdTimeoutMs = curlMaxSec * 1000 + 60_000;
 
   const messagePaths = [`/session/${sessionId}/message`];
-  const bodies = openCodeMessageBodyVariants(
-    body.parts[0]?.type === "text" ? body.parts[0].text : "",
-  );
+  const bodies = [body];
 
   let lastError = "";
   let sent = false;
@@ -572,7 +642,12 @@ export async function runOpenCodePrompt(
   await postOpenCodePromptBody(
     session,
     sessionId,
-    buildOpenCodePromptPayload(prompt, traceContext(cfg, sessionId)),
+    buildOpenCodePromptPayload(
+      prompt,
+      traceContext(cfg, sessionId),
+      // Restored sessions may otherwise retain a model selected by an earlier deployment.
+      builderAgentSelection(),
+    ),
   );
 }
 

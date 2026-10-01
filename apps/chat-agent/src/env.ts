@@ -1,19 +1,9 @@
 import { fileURLToPath } from "node:url";
 import {
   optionalEnv,
-  resolveLlmProviderApiKey,
-  resolveLlmProviderBaseUrl,
-  resolveOpenCodeModelCost,
 } from "@flumen/shared";
 
 const nodeEnv = optionalEnv("NODE_ENV", "development");
-const sharedProviderApiKey = resolveLlmProviderApiKey();
-const sharedProviderBaseUrl = resolveLlmProviderBaseUrl();
-const chatProviderApiKey = process.env.CHAT_AGENT_PROVIDER_API_KEY?.trim() ?? "";
-const chatProviderBaseUrl = process.env.CHAT_AGENT_PROVIDER_BASE_URL?.trim() ?? "";
-const hasDedicatedChatProvider = Boolean(
-  chatProviderApiKey && chatProviderBaseUrl,
-);
 const dataRoot = optionalEnv(
   "CHAT_AGENT_DATA_ROOT",
   nodeEnv === "production"
@@ -45,13 +35,11 @@ export const env = {
   toolToken: optionalEnv("CHAT_TOOL_TOKEN", "dev-chat-tool-token"),
   workerConcurrency: Number(optionalEnv("CHAT_WORKER_CONCURRENCY", "4")),
   leaseMs: Number(optionalEnv("CHAT_AGENT_LEASE_MS", String(15 * 60_000))),
-  llmDefaultModel: optionalEnv("CHAT_AGENT_MODEL", "glm-5p3-flash"),
-  llmProviderApiKey: hasDedicatedChatProvider
-    ? chatProviderApiKey
-    : sharedProviderApiKey,
-  llmProviderBaseUrl: hasDedicatedChatProvider
-    ? chatProviderBaseUrl
-    : sharedProviderBaseUrl,
+  llmDefaultModel: optionalEnv(
+    "CHAT_AGENT_MODEL",
+    "google/gemini-3.8-flash",
+  ).replace(/^openrouter\//, ""),
+  openRouterApiKey: process.env.OPENROUTER_API_KEY?.trim() ?? "",
   langsmithApiKey: process.env.LANGSMITH_API_KEY?.trim() ?? "",
   langsmithProject: optionalEnv(
     "LANGSMITH_CHAT_PROJECT",
@@ -74,23 +62,8 @@ export const env = {
 export function assertChatAgentConfigured() {
   if (env.nodeEnv !== "production") return;
   const missing: string[] = [];
-  if (Boolean(chatProviderApiKey) !== Boolean(chatProviderBaseUrl)) {
-    missing.push(
-      "both CHAT_AGENT_PROVIDER_API_KEY and CHAT_AGENT_PROVIDER_BASE_URL",
-    );
-  }
   if (!env.telegramBotToken) missing.push("TELEGRAM_BOT_TOKEN");
-  if (!env.llmProviderApiKey) {
-    missing.push(
-      "CHAT_AGENT_PROVIDER_API_KEY, LLM_PROVIDER_API_KEY or OPENROUTER_API_KEY",
-    );
-  }
-  if (
-    env.llmProviderBaseUrl.includes("fireworks.ai") &&
-    !resolveOpenCodeModelCost(env.llmDefaultModel, env.llmProviderBaseUrl)
-  ) {
-    missing.push(`OpenCode pricing for Fireworks model ${env.llmDefaultModel}`);
-  }
+  if (!env.openRouterApiKey) missing.push("OPENROUTER_API_KEY");
   if (!env.toolToken || env.toolToken === "dev-chat-tool-token") {
     missing.push("CHAT_TOOL_TOKEN (non-default)");
   }

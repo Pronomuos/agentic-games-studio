@@ -10,7 +10,11 @@ import {
 } from "@flumen/db";
 import { newId, normalizeOpenCodeUsage } from "@flumen/shared";
 import { env } from "../env.js";
-import { getOpenCodeMessages } from "../opencode.js";
+import {
+  getOpenCodeChildSessions,
+  getOpenCodeMessages,
+  type OpenCodeMessageEnvelope,
+} from "../opencode/client.js";
 import {
   exportSessionFromSandbox,
   writeBuilderSessionExport,
@@ -92,46 +96,108 @@ export async function mirrorOpenCodeSession(
   sessionId: string,
   session: SandboxSession,
 ) {
-  const messages = await getOpenCodeMessages(session, sessionId);
-  const events = messages.flatMap((message) => {
-    const messageId = typeof message.info.id === "string" ? message.info.id : null;
-    const role = typeof message.info.role === "string" ? message.info.role : null;
-    return [
-      {
-        eventType: "opencode_message",
-        role,
-        openCodeSessionId: sessionId,
-        openCodeMessageId: messageId,
-        openCodePartId: messageId ? `message:${messageId}` : null,
-        payload: message.info,
-      },
-      ...message.parts.map((part, index) => ({
-        eventType: `opencode_part:${typeof part.type === "string" ? part.type : "unknown"}`,
-        role,
-        openCodeSessionId: sessionId,
-        openCodeMessageId: messageId,
-        openCodePartId:
-          typeof part.id === "string" ? part.id : `${messageId ?? "message"}:part:${index}`,
-        payload: part,
-      })),
-    ];
-  });
+  const mirroredSessions: Array<{
+    id: string;
+    agentRole: "builder" | "visual_designer" | "subagent";
+    messages: OpenCodeMessageEnvelope[];
+  }> = [{
+    id: sessionId,
+    agentRole: "builder",
+    messages: await getOpenCodeMessages(session, sessionId),
+  }];
+
+  try {
+    const children = await getOpenCodeChildSessions(session, sessionId);
+    for (const child of children) {
+      try {
+        const messages = await getOpenCodeMessages(session, child.id);
+        const declaredAgent = messages
+          .map((message) => message.info.agent)
+          .find((agent): agent is string => typeof agent === "string");
+        const isVisualDesigner =
+          declaredAgent === "visual-designer" ||
+          child.title?.toLowerCase().includes("visual-designer") === true;
+        mirroredSessions.push({
+          id: child.id,
+          agentRole: isVisualDesigner ? "visual_designer" : "subagent",
+          messages,
+        });
+      } catch (error) {
+        console.warn(
+          `[builder] could not mirror OpenCode child session ${child.id}`,
+          error,
+        );
+      }
+    }
+  } catch (error) {
+    // Mirroring must never repeat an already-paid model turn. The parent
+    // remains durable and a later reconciliation can retry child discovery.
+    console.warn("[builder] could not list OpenCode child sessions", error);
+  }
+
+  const events = mirroredSessions.flatMap((mirrored) =>
+    mirrored.messages.flatMap((message) => {
+      const messageId =
+        typeof message.info.id === "string" ? message.info.id : null;
+      const role =
+        typeof message.info.role === "string" ? message.info.role : null;
+      const child = mirrored.id !== sessionId;
+      return [
+        {
+          eventType: child ? "opencode_child_message" : "opencode_message",
+          role,
+          openCodeSessionId: mirrored.id,
+          openCodeMessageId: messageId,
+          openCodePartId: messageId ? `message:${messageId}` : null,
+          payload: {
+            ...message.info,
+            flumenAgentRole: mirrored.agentRole,
+            rootOpenCodeSessionId: sessionId,
+          },
+        },
+        ...message.parts.map((part, index) => ({
+          eventType: `${child ? "opencode_child_part" : "opencode_part"}:${
+            typeof part.type === "string" ? part.type : "unknown"
+          }`,
+          role,
+          openCodeSessionId: mirrored.id,
+          openCodeMessageId: messageId,
+          openCodePartId:
+            typeof part.id === "string"
+              ? part.id
+              : `${messageId ?? "message"}:part:${index}`,
+          payload: {
+            ...part,
+            flumenAgentRole: mirrored.agentRole,
+            rootOpenCodeSessionId: sessionId,
+          },
+        })),
+      ];
+    }),
+  );
   await appendAgentEvents(db, { agentInstanceId, runId, events });
 
   let charged = 0;
-  for (const message of messages) {
-    if (message.info.role !== "assistant" || typeof message.info.id !== "string") continue;
-    const usage = normalizeOpenCodeUsage(message.info, env.usdPerAgentCredit);
-    if (!usage) continue;
-    const created = await recordUsageAndCharge(db, {
-      id: newId("use"),
-      userId,
-      agentInstanceId,
-      runId,
-      ...usage,
-      billingKey: `opencode:${sessionId}:${message.info.id}`,
-    });
-    if (created) charged += usage.credits;
+  for (const mirrored of mirroredSessions) {
+    for (const message of mirrored.messages) {
+      if (
+        message.info.role !== "assistant" ||
+        typeof message.info.id !== "string"
+      ) {
+        continue;
+      }
+      const usage = normalizeOpenCodeUsage(message.info, env.usdPerAgentCredit);
+      if (!usage) continue;
+      const created = await recordUsageAndCharge(db, {
+        id: newId("use"),
+        userId,
+        agentInstanceId,
+        runId,
+        ...usage,
+        billingKey: `opencode:${mirrored.id}:${message.info.id}`,
+      });
+      if (created) charged += usage.credits;
+    }
   }
   return charged;
 }

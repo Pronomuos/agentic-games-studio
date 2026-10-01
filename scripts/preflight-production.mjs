@@ -76,13 +76,42 @@ if (invalid.length > 0) {
   process.exit(1);
 }
 
-const llmKey =
-  values.LLM_PROVIDER_API_KEY?.trim() || values.OPENROUTER_API_KEY?.trim();
-if (!llmKey || llmKey === "CHANGE_ME") {
+const builderLlmKey = values.LLM_PROVIDER_API_KEY?.trim();
+if (!builderLlmKey || builderLlmKey === "CHANGE_ME") {
   console.error(
-    "Missing or placeholder production values: LLM_PROVIDER_API_KEY or OPENROUTER_API_KEY",
+    "Missing or placeholder production values: LLM_PROVIDER_API_KEY",
   );
   process.exit(1);
+}
+const openRouterKey = values.OPENROUTER_API_KEY?.trim();
+if (!openRouterKey || openRouterKey === "CHANGE_ME") {
+  console.error("Missing or placeholder production values: OPENROUTER_API_KEY");
+  process.exit(1);
+}
+if (!values.LLM_PROVIDER_BASE_URL?.includes("fireworks.ai")) {
+  console.error("LLM_PROVIDER_BASE_URL must point to Fireworks");
+  process.exit(1);
+}
+if (
+  values.VISUAL_AGENT_ENABLED === "true" ||
+  values.VISUAL_AGENT_ENABLED === "1"
+) {
+  if (!values.VISUAL_AGENT_MODEL?.trim()) {
+    console.error(
+      "VISUAL_AGENT_MODEL is required when the visual agent is enabled",
+    );
+    process.exit(1);
+  }
+  if (
+    !["low", "medium", "high"].includes(
+      values.VISUAL_AGENT_REASONING_EFFORT,
+    )
+  ) {
+    console.error(
+      "VISUAL_AGENT_REASONING_EFFORT must be low, medium or high",
+    );
+    process.exit(1);
+  }
 }
 
 if (values.NODE_ENV !== "production") {

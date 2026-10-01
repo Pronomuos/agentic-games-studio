@@ -1,5 +1,9 @@
 import type { FastifyInstance } from "fastify";
-import { DRAFT_GAME_TITLE, inferEngineFromPrompt } from "@flumen/shared";
+import {
+  DEFAULT_LLM_MODEL,
+  DRAFT_GAME_TITLE,
+  inferEngineFromPrompt,
+} from "@flumen/shared";
 import { releaseArtifactUrl } from "@flumen/shared";
 import {
   createAgentRun,
@@ -59,7 +63,7 @@ export function registerDevRoutes(app: FastifyInstance, db: Db) {
     apiUrl: `http://${env.host}:${env.port}`,
     e2bConfigured: Boolean(process.env.E2B_API_KEY),
     skipOpenCode: process.env.FLUMEN_SKIP_OPENCODE === "1",
-    llmModel: process.env.LLM_DEFAULT_MODEL ?? "google/gemini-3.8-flash",
+    llmModel: process.env.LLM_DEFAULT_MODEL ?? DEFAULT_LLM_MODEL,
     llmConfigured: Boolean(
       process.env.OPENROUTER_API_KEY?.trim() ||
         process.env.LLM_PROVIDER_API_KEY?.trim(),

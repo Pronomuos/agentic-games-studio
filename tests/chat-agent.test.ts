@@ -6,7 +6,6 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   builderSessionExportKey,
   normalizeOpenCodeUsage,
-  resolveOpenCodeModelCost,
 } from "../packages/shared/src/index.js";
 
 const repoRoot = join(fileURLToPath(import.meta.url), "..", "..");
@@ -43,45 +42,31 @@ test("ignores OpenCode messages without usage", () => {
   assert.equal(normalizeOpenCodeUsage({ role: "user" }, 0.01), null);
 });
 
-test("supplies OpenCode with Fireworks GLM 5.3 Flash Standard pricing", () => {
-  const expected = {
-    input: 0.15,
-    cache_read: 0.03,
-    output: 0.5,
-  };
-  assert.deepEqual(
-    resolveOpenCodeModelCost(
-      "glm-5p3-flash",
-      "https://api.fireworks.ai/inference/v1",
-    ),
-    expected,
-  );
-  assert.deepEqual(
-    resolveOpenCodeModelCost(
-      "accounts/fireworks/models/glm-5p3-flash",
-      "https://api.fireworks.ai/inference/v1",
-    ),
-    expected,
-  );
-  assert.equal(
-    resolveOpenCodeModelCost("glm-5p3-flash", "https://openrouter.ai/api/v1"),
-    undefined,
-  );
-});
-
-test("Chat and Builder inject shared model cost metadata into OpenCode", () => {
-  const chatWorkspace = readFileSync(
-    join(repoRoot, "apps/chat-agent/src/workspace.ts"),
+test("Chat Agent keeps talk_to_build_agent and sends a game-design brief", () => {
+  const instructions = readFileSync(
+    join(repoRoot, "apps/chat-agent/prompts/chat-agent.md"),
     "utf8",
   );
-  const builderOpenCode = readFileSync(
-    join(repoRoot, "apps/worker/src/opencode.ts"),
+  const tool = readFileSync(
+    join(repoRoot, "apps/chat-agent/assets/tools/talk_to_build_agent.ts"),
     "utf8",
   );
-  assert.match(chatWorkspace, /resolveOpenCodeModelCost/);
-  assert.match(chatWorkspace, /modelCost \? \{ cost: modelCost \} : \{\}/);
-  assert.match(builderOpenCode, /resolveOpenCodeModelCost/);
-  assert.match(builderOpenCode, /modelCost \? \{ cost: modelCost \} : \{\}/);
+  const runtime = readFileSync(
+    join(repoRoot, "apps/chat-agent/src/opencode.ts"),
+    "utf8",
+  );
+  assert.match(instructions, /player fantasy/);
+  assert.match(instructions, /core gameplay loop/);
+  assert.match(instructions, /Acceptance criteria/);
+  assert.match(instructions, /list_project_files/);
+  assert.match(instructions, /Implementation sequence/);
+  assert.match(instructions, /File plan/);
+  assert.match(instructions, /src\/game\/state\.ts/);
+  assert.match(tool, /talk-to-build-agent/);
+  assert.match(tool, /detailed, self-contained game-design and implementation plan/);
+  assert.match(tool, /concrete file paths and responsibilities/);
+  assert.match(runtime, /agent: "chat"/);
+  assert.match(runtime, /providerID: "openrouter"/);
 });
 
 test("Builder session export uses a private stable object key", () => {
@@ -128,7 +113,7 @@ test("Telegram text enters the durable Chat Agent pipeline", () => {
 
 test("Builder restores and exports the native OpenCode session", () => {
   const source = readFileSync(
-    join(repoRoot, "apps/worker/src/opencode.ts"),
+    join(repoRoot, "apps/worker/src/opencode/client.ts"),
     "utf8",
   );
   const runtimeSource = readFileSync(
@@ -214,7 +199,7 @@ test("large Builder payloads use the binary sandbox file API", () => {
 
 test("OpenCode request bodies are streamed from E2B files instead of shell arguments", () => {
   const source = readFileSync(
-    join(repoRoot, "apps/worker/src/opencode.ts"),
+    join(repoRoot, "apps/worker/src/opencode/client.ts"),
     "utf8",
   );
   assert.match(source, /sandbox\.files\.write\(/);
@@ -325,7 +310,7 @@ test("Chat and Builder OpenCode runs are traced to LangSmith with agent metadata
     "utf8",
   );
   const builderRuntime = readFileSync(
-    join(repoRoot, "apps/worker/src/opencode.ts"),
+    join(repoRoot, "apps/worker/src/opencode/client.ts"),
     "utf8",
   );
   const chatRun = readFileSync(

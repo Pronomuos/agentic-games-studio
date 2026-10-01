@@ -1,8 +1,7 @@
 import {
+  DEFAULT_FIREWORKS_BASE_URL,
   DEFAULT_LLM_MODEL,
   optionalEnv,
-  resolveLlmProviderApiKey,
-  resolveLlmProviderBaseUrl,
   resolveOpenCodeModelCost,
 } from "@flumen/shared";
 
@@ -67,9 +66,24 @@ export const env = {
   gitAuthorEmail: optionalEnv("GIT_AUTHOR_EMAIL", "builder@flumen.internal"),
   skipOpenCode: optionalEnv("FLUMEN_SKIP_OPENCODE", "0") === "1",
   llmDefaultModel: optionalEnv("LLM_DEFAULT_MODEL", DEFAULT_LLM_MODEL),
-  llmProviderApiKey: resolveLlmProviderApiKey(),
-  llmProviderBaseUrl: resolveLlmProviderBaseUrl(),
-  llmProviderConfigured: Boolean(resolveLlmProviderApiKey()),
+  llmProviderApiKey: process.env.LLM_PROVIDER_API_KEY?.trim() ?? "",
+  llmProviderBaseUrl: optionalEnv(
+    "LLM_PROVIDER_BASE_URL",
+    DEFAULT_FIREWORKS_BASE_URL,
+  ),
+  llmProviderConfigured: Boolean(process.env.LLM_PROVIDER_API_KEY?.trim()),
+  openRouterApiKey: process.env.OPENROUTER_API_KEY?.trim() ?? "",
+  visualAgentEnabled:
+    optionalEnv("VISUAL_AGENT_ENABLED", "false").toLowerCase() === "true" ||
+    optionalEnv("VISUAL_AGENT_ENABLED", "0") === "1",
+  visualAgentModel: optionalEnv(
+    "VISUAL_AGENT_MODEL",
+    "openai/gpt-6.1-sol",
+  ),
+  visualAgentReasoningEffort: optionalEnv(
+    "VISUAL_AGENT_REASONING_EFFORT",
+    "medium",
+  ) as "low" | "medium" | "high",
   usdPerAgentCredit: Number(optionalEnv("USD_PER_AGENT_CREDIT", "0.01")),
   /** E2B `opencode` template layout; legacy Dockerfile used /workspace. */
   sandboxWorkspaceDir: optionalEnv(
@@ -99,13 +113,24 @@ export function assertWorkerProductionConfigured() {
     missing.push("LLM_GATEWAY_JWT_SECRET (non-default)");
   }
   if (!env.llmProviderApiKey) {
-    missing.push("OPENROUTER_API_KEY or LLM_PROVIDER_API_KEY");
+    missing.push("LLM_PROVIDER_API_KEY");
+  }
+  if (!env.llmProviderBaseUrl.includes("fireworks.ai")) {
+    missing.push("LLM_PROVIDER_BASE_URL (Fireworks)");
   }
   if (
     env.llmProviderBaseUrl.includes("fireworks.ai") &&
     !resolveOpenCodeModelCost(env.llmDefaultModel, env.llmProviderBaseUrl)
   ) {
     missing.push(`OpenCode pricing for Fireworks model ${env.llmDefaultModel}`);
+  }
+  if (env.visualAgentEnabled && !env.openRouterApiKey) {
+    missing.push("OPENROUTER_API_KEY for the visual agent");
+  }
+  if (
+    !["low", "medium", "high"].includes(env.visualAgentReasoningEffort)
+  ) {
+    missing.push("VISUAL_AGENT_REASONING_EFFORT (low, medium or high)");
   }
   if (!["archive", "dual", "forgejo"].includes(env.repositoryBackend)) {
     missing.push("REPOSITORY_BACKEND (archive, dual or forgejo)");

@@ -41,9 +41,7 @@ export async function ensureOpenCodeServer() {
         stdio: ["ignore", "inherit", "inherit"],
         env: {
           ...process.env,
-          OPENAI_API_KEY: env.llmProviderApiKey,
-          OPENAI_BASE_URL: env.llmProviderBaseUrl,
-          OPENAI_MODEL: env.llmDefaultModel,
+          OPENROUTER_API_KEY: env.openRouterApiKey,
           CHAT_TOOL_TOKEN: env.toolToken,
           CHAT_TOOL_URL: `http://127.0.0.1:${env.toolServerPort}`,
           XDG_DATA_HOME: env.opencodeDataDir,
@@ -109,6 +107,11 @@ export async function sendPrompt(
     method: "POST",
     headers: headers(),
     body: JSON.stringify({
+      agent: "chat",
+      model: {
+        providerID: "openrouter",
+        modelID: env.llmDefaultModel,
+      },
       parts: [{
         type: "text",
         text,

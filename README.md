@@ -56,24 +56,27 @@ curl http://localhost:3000/dev/games/<gameId>
 
 ### LLM (OpenCode in sandbox)
 
-OpenCode uses an OpenAI-compatible API. Configure **one** of:
+The persistent Chat Agent and the sandboxed Builder use separate providers:
 
 ```bash
-# Fireworks (typical prod)
+# Primary Builder: Fireworks + DeepSeek V4.1 Flash
 LLM_PROVIDER_API_KEY=fw_...
 LLM_PROVIDER_BASE_URL=https://api.fireworks.ai/inference/v1
-LLM_DEFAULT_MODEL=glm-5p3-flash
+LLM_DEFAULT_MODEL=deepseek-v4p1-flash
 
-# Optional Chat Agent override (falls back to the shared settings above)
-CHAT_AGENT_PROVIDER_API_KEY=fw_...
-CHAT_AGENT_PROVIDER_BASE_URL=https://api.fireworks.ai/inference/v1
-CHAT_AGENT_MODEL=glm-5p3-flash
-
-# Or OpenRouter
+# Chat Agent: OpenRouter + Gemini
 OPENROUTER_API_KEY=sk-or-...
-LLM_PROVIDER_BASE_URL=https://openrouter.ai/api/v1
-LLM_DEFAULT_MODEL=google/gemini-3.8-flash
+CHAT_AGENT_MODEL=google/gemini-3.8-flash
+
+# Optional visual subagent: OpenRouter + GPT-6.1 Sol. Disabled by default.
+VISUAL_AGENT_ENABLED=false
+VISUAL_AGENT_MODEL=openai/gpt-6.1-sol
+VISUAL_AGENT_REASONING_EFFORT=medium
 ```
+
+When enabled, the primary Builder decides whether a task needs the visual
+subagent. The subagent can read the project but can only edit
+`src/visual/**`; DeepSeek owns gameplay, integration, and the final build.
 
 For direct Fireworks usage, Flumen injects the official Standard serverless
 price of supported models into OpenCode. OpenCode combines that price with the

@@ -1,18 +1,23 @@
 import assert from "node:assert/strict";
-import { execSync } from "node:child_process";
+import { execFileSync, execSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { buildOpenCodePromptPayload } from "../apps/worker/src/opencode-prompt.js";
+import { buildOpenCodePromptPayload } from "../apps/worker/src/opencode/prompt.js";
 
 const repoRoot = join(fileURLToPath(import.meta.url), "..", "..");
 const templateDir = join(repoRoot, "templates/threejs");
 
 test("Three.js template typechecks and builds (no LLM)", { timeout: 180_000 }, () => {
-  execSync("pnpm install", { cwd: templateDir, stdio: "pipe" });
-  execSync("pnpm exec tsc --noEmit", { cwd: templateDir, stdio: "pipe" });
-  execSync("pnpm build", { cwd: templateDir, stdio: "pipe" });
+  execFileSync(join(templateDir, "node_modules/.bin/tsc"), ["--noEmit"], {
+    cwd: templateDir,
+    stdio: "pipe",
+  });
+  execFileSync(join(templateDir, "node_modules/.bin/vite"), ["build"], {
+    cwd: templateDir,
+    stdio: "pipe",
+  });
   assert.ok(existsSync(join(templateDir, "dist", "index.html")));
 });
 

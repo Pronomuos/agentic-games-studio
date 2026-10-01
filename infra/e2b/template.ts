@@ -29,6 +29,6 @@ export const template = Template({ fileContextPath: repoRoot })
   .copy("templates/threejs/opencode.json", "/home/user/template/threejs/opencode.json")
   .copy("templates/threejs/.opencode", "/home/user/template/threejs/.opencode")
   .copy("templates/threejs/src", "/home/user/template/threejs/src")
-  .copy("infra/e2b/AGENTS.md", "/home/user/workspace/AGENTS.md")
+  .copy("apps/worker/prompts/builder.md", "/home/user/workspace/AGENTS.md")
   .runCmd("npm install -g pnpm@9.15.0")
   .runCmd("cd /home/user/template/threejs && pnpm install");

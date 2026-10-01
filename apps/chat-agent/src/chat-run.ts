@@ -286,7 +286,7 @@ function buildActivationPrompt(
         createdAt: item.createdAt.toISOString(),
       })),
     )}`,
-    "Decide whether to answer, delegate to Builder, or wait. Use the provided custom tools.",
+    "Decide whether to answer naturally, start implementation with talk_to_build_agent, or wait. Before implementation, inspect the available project context and repository, then send a detailed private game-design and implementation plan with an ordered sequence, concrete file paths, integration points, invariants, and acceptance criteria. Treat builder_* event names as private implementation status and never expose internal architecture to the user.",
   ].join("\n\n");
 }
 

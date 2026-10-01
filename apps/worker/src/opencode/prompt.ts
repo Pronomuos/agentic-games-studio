@@ -5,11 +5,21 @@ export interface OpenCodePromptTraceContext {
   metadata: Record<string, unknown>;
 }
 
+export interface OpenCodeAgentSelection {
+  agent: string;
+  model: {
+    providerID: string;
+    modelID: string;
+  };
+}
+
 export function buildOpenCodePromptPayload(
   prompt: string,
   traceContext?: OpenCodePromptTraceContext,
+  selection?: OpenCodeAgentSelection,
 ) {
   return {
+    ...(selection ?? {}),
     parts: [{
       type: "text",
       text: prompt,
@@ -23,6 +33,8 @@ export function buildOpenCodePromptPayload(
 
 export function openCodeMessageBodyVariants(
   prompt: string,
+  traceContext?: OpenCodePromptTraceContext,
+  selection?: OpenCodeAgentSelection,
 ): Record<string, unknown>[] {
-  return [buildOpenCodePromptPayload(prompt)];
+  return [buildOpenCodePromptPayload(prompt, traceContext, selection)];
 }

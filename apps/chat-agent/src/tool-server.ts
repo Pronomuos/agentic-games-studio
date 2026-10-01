@@ -122,7 +122,7 @@ export function startToolServer(db: Db) {
         write(response, 200, {
           accepted: true,
           duplicate: delegated.duplicate,
-          message: "Builder activation queued; do not wait for completion in this turn",
+          message: "Implementation queued; do not wait for completion in this turn",
         });
         return;
       }

@@ -1,13 +1,10 @@
 import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  resolveOpenAiCompatibleModelId,
-  resolveOpenCodeModelCost,
-} from "@flumen/shared";
 import { env } from "./env.js";
 
 const assetsDir = join(dirname(fileURLToPath(import.meta.url)), "../assets");
+const promptsDir = join(dirname(fileURLToPath(import.meta.url)), "../prompts");
 const toolFiles = [
   "send_message.ts",
   "talk_to_build_agent.ts",
@@ -18,14 +15,7 @@ const toolFiles = [
 ];
 
 export function prepareChatWorkspace() {
-  const fullModelId = resolveOpenAiCompatibleModelId(
-    env.llmDefaultModel,
-    env.llmProviderBaseUrl,
-  );
-  const modelCost = resolveOpenCodeModelCost(
-    env.llmDefaultModel,
-    env.llmProviderBaseUrl,
-  );
+  const fullModelId = `openrouter/${env.llmDefaultModel}`;
   const toolsDir = join(env.workspaceDir, ".opencode", "tools");
   const libDir = join(env.workspaceDir, ".opencode", "lib");
   mkdirSync(env.opencodeDataDir, { recursive: true });
@@ -34,7 +24,10 @@ export function prepareChatWorkspace() {
   mkdirSync(env.opencodeCacheDir, { recursive: true });
   mkdirSync(toolsDir, { recursive: true });
   mkdirSync(libDir, { recursive: true });
-  copyFileSync(join(assetsDir, "AGENTS.md"), join(env.workspaceDir, "AGENTS.md"));
+  copyFileSync(
+    join(promptsDir, "chat-agent.md"),
+    join(env.workspaceDir, "AGENTS.md"),
+  );
   copyFileSync(
     join(assetsDir, "rpc.ts"),
     join(libDir, "rpc.ts"),
@@ -50,15 +43,21 @@ export function prepareChatWorkspace() {
     `${JSON.stringify(
       {
         $schema: "https://opencode.ai/config.json",
-        model: `openai/${fullModelId}`,
+        model: fullModelId,
         ...(env.langsmithTracing && env.langsmithApiKey
           ? { plugin: [import.meta.resolve("@langchain/langsmith-opencode")] }
           : {}),
         provider: {
-          openai: {
+          openrouter: {
             models: {
-              [fullModelId]: modelCost ? { cost: modelCost } : {},
+              [env.llmDefaultModel]: {},
             },
+          },
+        },
+        agent: {
+          chat: {
+            mode: "primary",
+            model: fullModelId,
           },
         },
         permission: {

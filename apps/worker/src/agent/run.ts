@@ -32,7 +32,7 @@ import {
   runBuildWithRetry,
   runOpenCodePrompt,
   syncWorkspaceAgentConfig,
-} from "../opencode.js";
+} from "../opencode/client.js";
 import { uploadDistToR2 } from "../storage/releases.js";
 import {
   createRunSandbox,
@@ -274,7 +274,7 @@ export async function processAgentRun(
       if (!env.skipOpenCode && !repositoryRun?.recoveredCommit) {
         if (!env.llmProviderConfigured) {
           throw new Error(
-            "OPENROUTER_API_KEY or LLM_PROVIDER_API_KEY is required for OpenCode",
+            "LLM_PROVIDER_API_KEY is required for the Builder OpenCode agent",
           );
         }
         const runCtx = openCodeRunContext(
@@ -348,7 +348,7 @@ export async function processAgentRun(
       if (!env.skipOpenCode && !repositoryRun?.recoveredCommit) {
         if (!env.llmProviderConfigured) {
           throw new Error(
-            "OPENROUTER_API_KEY or LLM_PROVIDER_API_KEY is required for OpenCode",
+            "LLM_PROVIDER_API_KEY is required for the Builder OpenCode agent",
           );
         }
         const runCtx = openCodeRunContext(

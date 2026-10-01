@@ -17,7 +17,7 @@ RUN mkdir -p /template/threejs
 
 COPY templates/threejs/package.json templates/threejs/tsconfig.json templates/threejs/vite.config.ts templates/threejs/index.html /template/threejs/
 COPY templates/threejs/src /template/threejs/src
-COPY infra/e2b/AGENTS.md /workspace/AGENTS.md
+COPY apps/worker/prompts/builder.md /workspace/AGENTS.md
 
 RUN cd /template/threejs && pnpm install
 

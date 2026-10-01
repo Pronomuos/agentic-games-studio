@@ -35,6 +35,11 @@ export interface OpenCodeModelCost {
 const FIREWORKS_STANDARD_MODEL_COSTS: Readonly<
   Record<string, OpenCodeModelCost>
 > = {
+  "deepseek-v4p1-flash": {
+    input: 0.22,
+    cache_read: 0.007,
+    output: 0.66,
+  },
   "glm-5p3-flash": {
     input: 0.15,
     cache_read: 0.03,
@@ -76,6 +81,6 @@ export function resolveOpenCodeModelCost(
   return FIREWORKS_STANDARD_MODEL_COSTS[shortModelId];
 }
 /** Platform default LLM id (override with LLM_DEFAULT_MODEL in .env). */
-export const DEFAULT_LLM_MODEL = "google/gemini-3.8-flash";
+export const DEFAULT_LLM_MODEL = "deepseek-v4p1-flash";
 /** @deprecated use DEFAULT_LLM_MODEL */
 export const DEFAULT_LUNA_MODEL = DEFAULT_LLM_MODEL;
