@@ -107,6 +107,7 @@ export async function listGamesByOwner(db: Db, ownerId: string, query?: string) 
     .select({
       gameId: games.id,
       title: games.title,
+      origin: games.origin,
       summary: projectContext.summary,
       builderStatus: agentInstances.status,
       published: games.published,

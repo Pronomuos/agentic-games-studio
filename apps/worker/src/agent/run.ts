@@ -164,12 +164,12 @@ export async function processAgentRun(
   const prompt = inboxPrompt || job.prompt;
 
   const game = await getGameById(db, job.gameId);
-  if (!game) {
+  if (!game || game.origin === "external") {
     await finishAgentRun(db, {
       runId: job.runId,
       agentInstanceId: builderAgent.id,
       status: "failed",
-      error: "game not found",
+      error: game ? "external_game_requires_connected_agent" : "game not found",
     });
     return;
   }

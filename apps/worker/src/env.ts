@@ -18,11 +18,15 @@ export const env = {
   r2AccessKeyId: process.env.R2_ACCESS_KEY_ID ?? "",
   r2SecretAccessKey: process.env.R2_SECRET_ACCESS_KEY ?? "",
   r2Bucket: optionalEnv("R2_BUCKET", "flumen-games-releases"),
+  creatorR2Bucket: optionalEnv("CREATOR_R2_BUCKET", "flumen-games-creator"),
+  creatorUploadBucket: optionalEnv("CREATOR_UPLOAD_BUCKET", "flumen-games-creator-uploads"),
+  creatorDeploymentsEnabled: optionalEnv("CREATOR_DEPLOYMENTS_ENABLED", "false") === "true",
   releaseStorage: optionalEnv("RELEASE_STORAGE", "local"),
   r2PublicBase: optionalEnv(
     "R2_PUBLIC_BASE_URL",
     "http://localhost:3000/static/releases",
   ),
+  creatorPlayBaseUrl: optionalEnv("CREATOR_PLAY_BASE_URL", "http://localhost:3000/static/releases"),
   apiPublicUrl: optionalEnv("API_PUBLIC_URL", "http://localhost:3000"),
   apiInternalUrl: optionalEnv(
     "API_INTERNAL_URL",
@@ -52,6 +56,13 @@ export const env = {
     "LOCAL_RELEASES_ROOT",
     new URL("../../../data/releases", import.meta.url).pathname,
   ),
+  localCreatorUploadsRoot: optionalEnv(
+    "LOCAL_CREATOR_UPLOADS_ROOT",
+    new URL("../../../data/creator-uploads", import.meta.url).pathname,
+  ),
+  creatorMaxArchiveBytes: Number(optionalEnv("CREATOR_MAX_ARCHIVE_BYTES", String(1024 ** 3))),
+  creatorMaxExtractedBytes: Number(optionalEnv("CREATOR_MAX_EXTRACTED_BYTES", String(2 * 1024 ** 3))),
+  creatorMaxFiles: Number(optionalEnv("CREATOR_MAX_FILES", "10000")),
   repositoryBackend: optionalEnv("REPOSITORY_BACKEND", "archive") as
     | "archive"
     | "dual"
@@ -155,6 +166,27 @@ export function assertWorkerProductionConfigured() {
   }
   if (env.releaseStorage === "r2" && configuredR2Values !== r2Values.length) {
     missing.push("R2 credentials for RELEASE_STORAGE=r2");
+  }
+  if (env.creatorDeploymentsEnabled && env.releaseStorage === "r2" && (
+    env.creatorR2Bucket === env.r2Bucket ||
+    env.creatorUploadBucket === env.creatorR2Bucket ||
+    env.creatorUploadBucket === env.r2Bucket
+  )) {
+    missing.push("CREATOR_R2_BUCKET and CREATOR_UPLOAD_BUCKET (dedicated buckets)");
+  }
+  if (env.creatorDeploymentsEnabled && !env.creatorPlayBaseUrl.startsWith("https://")) {
+    missing.push("CREATOR_PLAY_BASE_URL (isolated HTTPS origin)");
+  } else {
+    try {
+      const creatorOrigin = new URL(env.creatorPlayBaseUrl).origin;
+      if ([new URL(env.apiPublicUrl).origin, new URL(env.r2PublicBase).origin].includes(creatorOrigin)) {
+        missing.push("CREATOR_PLAY_BASE_URL (must differ from API and Builder release origins)");
+      }
+    } catch { missing.push("CREATOR_PLAY_BASE_URL (valid URL)"); }
+  }
+  if (env.creatorDeploymentsEnabled && ![env.creatorMaxArchiveBytes, env.creatorMaxExtractedBytes, env.creatorMaxFiles]
+    .every((value) => Number.isSafeInteger(value) && value > 0)) {
+    missing.push("CREATOR_MAX_* (positive integers)");
   }
   if (missing.length > 0) {
     throw new Error(`Missing or unsafe worker production configuration: ${missing.join(", ")}`);

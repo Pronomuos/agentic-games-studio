@@ -7,6 +7,8 @@
 {$GAMES_API_DOMAIN:games-api.flumen.tech} {
 	@private path /internal/telegram/*
 	respond @private 404
+	@externalReleases path /static/releases/rel_ext_*
+	respond @externalReleases 404
 
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
@@ -17,6 +19,8 @@
 }
 
 {$GAMES_APP_DOMAIN:games.flumen.tech} {
+	@externalReleases path /static/releases/rel_ext_*
+	respond @externalReleases 404
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
@@ -33,5 +37,22 @@
 	}
 	handle {
 		reverse_proxy miniapp:5174
+	}
+}
+
+# Isolated origin for user-supplied HTML/WebGL builds in local-storage mode.
+{$GAMES_PLAY_DOMAIN:play.flumen.tech} {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Cross-Origin-Resource-Policy "cross-origin"
+	}
+	@releases path /static/releases/rel_ext_*
+	handle @releases {
+		reverse_proxy api:3000
+	}
+	handle {
+		respond 404
 	}
 }

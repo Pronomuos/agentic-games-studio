@@ -11,6 +11,7 @@
     "lint": "turbo lint",
     "typecheck": "turbo typecheck",
     "test": "tsx --test tests/*.test.ts",
+    "test:creator": "tsc -p packages/shared && tsc -p packages/db && tsc -p packages/queue && tsc -p packages/repository && tsc -p apps/worker && tsc -p packages/creator-tools && node --import tsx --test tests/creator-*.test.mjs",
     "test:agent-pipeline": "tsx --test tests/agent-pipeline.test.ts",
     "db:generate": "pnpm --filter @flumen/db generate",
     "db:migrate": "pnpm --filter @flumen/db migrate",

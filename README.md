@@ -125,6 +125,16 @@ Yandex/GCP details: [infra/yandex/docs/STACK.md](infra/yandex/docs/STACK.md), [i
 
 Forgejo is internal-only in production. Run `pnpm bootstrap:forgejo` once after filling the temporary `FORGEJO_WRITE_PASSWORD` and `FORGEJO_READ_PASSWORD`; store the printed tokens as `FORGEJO_WRITE_TOKEN` and `FORGEJO_READ_TOKEN`, then remove the passwords. Start with `REPOSITORY_BACKEND=dual` so successful runs write Git and retain the legacy archive fallback. After verifying migrated games and backups, switch to `REPOSITORY_BACKEND=forgejo`. Backups include both the Forgejo database and `/data` volume.
 
+### Publish a game built by an external agent
+
+In the Telegram Mini App, **Create → Publish from your agent** creates a game draft and displays a one-time connection code. The user must approve the requesting device in the Mini App. A connected device can list that user's external games and upload a ready browser build, but it cannot make a game public. Only the user can preview and press **Publish**. Revoking the device in the Mini App disables further uploads.
+
+The `packages/creator-tools` package provides both a local stdio MCP server and CLI. Once the package is published to npm as `@romax/creator-tools`, agents can configure MCP to run `npx -y @romax/creator-tools mcp`. The same package exposes `npx -y @romax/creator-tools connect CODE`, `games`, `deploy --game GAME_ID --dir BUILD_DIR`, and `status DEPLOYMENT_ID`. For local package development, build with `pnpm --filter @romax/creator-tools build` and run `node packages/creator-tools/dist/cli.js`. Set `ROMAX_API_URL` to override the production API. Credentials are kept in `~/.config/romax/credentials.json` (or `XDG_CONFIG_HOME/romax`) with mode `0600` and are never passed in the game's ZIP.
+
+Pass the finished Web export directory, with `index.html` at its root. HTML/Three.js, Unity WebGL and Godot Web are supported. The CLI rejects links, secrets and oversized trees; the Worker verifies SHA-256, safely extracts the archive, checks its entrypoint and referenced static assets, and uploads an immutable release. Failures appear as actionable deployment errors; the agent must correct its build and redeploy. The server does not compile source or accept a Git repository in this flow.
+
+Production setup additionally requires a public `CREATOR_R2_BUCKET`, a private `CREATOR_UPLOAD_BUCKET`, and `CREATOR_PLAY_BASE_URL` on a separate HTTPS origin mapped only to the public creator bucket. The R2 credentials must be able to put/get objects in both buckets; the custom domain must serve the `releases/` key prefix. In `RELEASE_STORAGE=local` mode, set `CREATOR_PLAY_BASE_URL=https://play.flumen.tech/static/releases` and point `GAMES_PLAY_DOMAIN` to the Caddy host. The Mini App/API domains must never serve external release HTML. The npm package still needs publication before the copyable `npx` instructions work outside the monorepo.
+
 ## Monorepo layout
 
 ```
@@ -136,6 +146,7 @@ apps/multiplayer  Colyseus server
 packages/db       Drizzle schema + repos; Chat/Builder control plane is grouped in repos/agents/
 packages/queue    Server-only BullMQ queue names, policies and producers
 packages/repository Forgejo API and safe simple-git operations
+packages/creator-tools Local MCP + CLI for external game drafts
 packages/shared   IDs, jobs, R2 keys, LLM env helpers
 packages/telegram Messages + inline keyboards
 templates/threejs Default game template copied into sandbox

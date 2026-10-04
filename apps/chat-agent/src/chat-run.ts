@@ -277,7 +277,7 @@ function buildActivationPrompt(
         createdAt: item.createdAt.toISOString(),
       })),
     )}`,
-    "Decide whether to answer naturally, create one game for a user_message Inbox item using its id as create_game.source_message_id, continue one existing game using its game_id, start implementation with talk_to_build_agent, or wait. Use list_games when the intended existing game is not unambiguous. Before implementation, inspect that same game's project context and repository, then send a detailed private game-design and implementation plan with an ordered sequence, concrete file paths, integration points, invariants, and acceptance criteria. Treat builder_* event names, Inbox ids, and all game_ids as private implementation details and never expose them to the user.",
+    "Decide whether to answer naturally, create one game for a user_message Inbox item using its id as create_game.source_message_id, continue one existing game using its game_id, start implementation with talk_to_build_agent, or wait. Use list_games when the intended existing game is not unambiguous. Games with origin=external are uploaded by the user's connected coding agent through the Mini App; never send them to the internal Builder or claim you can edit their source. Before internal implementation, inspect that same game's project context and repository, then send a detailed private game-design and implementation plan with an ordered sequence, concrete file paths, integration points, invariants, and acceptance criteria. Treat builder_* event names, Inbox ids, and all game_ids as private implementation details and never expose them to the user.",
   ].join("\n\n");
 }
 

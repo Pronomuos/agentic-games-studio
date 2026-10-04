@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { parseStartAppParam, type StartAppMode } from "@flumen/shared/browser";
 import { GamePlayer } from "./components/GamePlayer";
 import { GamesCatalog } from "./components/GamesCatalog";
+import { CreatorStudio } from "./components/CreatorStudio";
 import {
   isSameOriginReleaseUrl,
   sameOriginGameEmbedUrl,
@@ -17,6 +18,8 @@ export function App() {
   const [gameTitle, setGameTitle] = useState<string>("Game");
   const [error, setError] = useState<string | null>(null);
   const [openingGame, setOpeningGame] = useState(false);
+  const [externalGame, setExternalGame] = useState(false);
+  const [showCreator, setShowCreator] = useState(false);
 
   const initData = useMemo(() => getTelegramInitData(), []);
 
@@ -48,11 +51,13 @@ export function App() {
       if (!res.ok) throw new Error("Game not found");
       const data = (await res.json()) as {
         title: string;
+        origin: "builder" | "external";
         draftPlayUrl: string | null;
         livePlayUrl: string | null;
         isOwner: boolean;
       };
       setGameTitle(data.title);
+      setExternalGame(data.origin === "external");
 
       const preview = parsed.type === "game" && parsed.preview;
       let url = preview ? data.draftPlayUrl : data.livePlayUrl;
@@ -71,9 +76,9 @@ export function App() {
         url = u.toString();
       }
 
-      const embedUrl = sameOriginGameEmbedUrl(url);
+      const embedUrl = data.origin === "external" ? url : sameOriginGameEmbedUrl(url);
       // Telegram Desktop (macOS) often blocks WebGL inside cross-origin iframes.
-      if (window.Telegram?.WebApp && isSameOriginReleaseUrl(embedUrl)) {
+      if (data.origin !== "external" && window.Telegram?.WebApp && isSameOriginReleaseUrl(embedUrl)) {
         setOpeningGame(true);
         window.location.replace(embedUrl);
         return;
@@ -85,13 +90,17 @@ export function App() {
   }
 
   if (mode.type === "catalog") {
+    if (showCreator) return <CreatorStudio
+      apiUrl={API_URL}
+      initData={initData}
+      onBack={() => setShowCreator(false)}
+      onBuildWithRomax={() => window.open(`https://t.me/${BOT_USERNAME}`, "_blank")}
+    />;
     return (
       <div className="app">
         <GamesCatalog
           apiUrl={API_URL}
-          onCreate={() => {
-            window.open(`https://t.me/${BOT_USERNAME}`, "_blank");
-          }}
+          onCreate={() => setShowCreator(true)}
           onPlay={(gameId) => {
             const nextMode: StartAppMode = {
               type: "game",
@@ -156,12 +165,10 @@ export function App() {
           <GamePlayer
             url={gameUrl}
             mode={mode.type === "game" && mode.preview ? "draft" : "live"}
+            isolated={externalGame}
           />
         )}
-        <p className="csp-note">
-          Game runs on the same domain as the miniapp (no Telegram initData in the
-          canvas).
-        </p>
+        <p className="csp-note">Games are opened without passing Telegram initData to the canvas.</p>
       </div>
       <footer className="footer">
         Made with Romax Games{" "}

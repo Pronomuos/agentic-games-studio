@@ -14,7 +14,10 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 
-export const engineEnum = pgEnum("game_engine", ["threejs"]);
+export const engineEnum = pgEnum("game_engine", ["threejs", "unity_web", "godot_web", "html5"]);
+export const gameOriginEnum = pgEnum("game_origin", ["builder", "external"]);
+export const creatorPairingStatusEnum = pgEnum("creator_pairing_status", ["pending", "claimed", "approved", "consumed"]);
+export const creatorDeploymentStatusEnum = pgEnum("creator_deployment_status", ["created", "uploaded", "validating", "ready", "failed"]);
 export const categoryEnum = pgEnum("game_category", [
   "arcade",
   "puzzle",
@@ -84,6 +87,7 @@ export const games = pgTable("games", {
     .references(() => users.id),
   title: text("title").notNull().default("Untitled"),
   engine: engineEnum("engine").notNull(),
+  origin: gameOriginEnum("origin").notNull().default("builder"),
   draftReleaseId: text("draft_release_id"),
   liveReleaseId: text("live_release_id"),
   published: boolean("published").notNull().default(false),
@@ -189,6 +193,46 @@ export const gameReleases = pgTable("game_releases", {
     .notNull()
     .defaultNow(),
 });
+
+export const creatorPairings = pgTable("creator_pairings", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => users.id),
+  codeHash: text("code_hash").notNull().unique(),
+  claimTokenHash: text("claim_token_hash").unique(),
+  deviceName: text("device_name"),
+  status: creatorPairingStatusEnum("status").notNull().default("pending"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const creatorDevices = pgTable("creator_devices", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => users.id),
+  name: text("name").notNull(),
+  tokenHash: text("token_hash").notNull().unique(),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const creatorDeployments = pgTable("creator_deployments", {
+  id: text("id").primaryKey(),
+  gameId: text("game_id").notNull().references(() => games.id),
+  deviceId: text("device_id").notNull().references(() => creatorDevices.id),
+  engine: engineEnum("engine").notNull(),
+  idempotencyKey: text("idempotency_key").notNull(),
+  sha256: text("sha256").notNull(),
+  archiveKey: text("archive_key").notNull(),
+  status: creatorDeploymentStatusEnum("status").notNull().default("created"),
+  releaseId: text("release_id").references(() => gameReleases.id),
+  errorCode: text("error_code"),
+  errorMessage: text("error_message"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("creator_deployments_game_idempotency_unique").on(table.gameId, table.idempotencyKey),
+  index("creator_deployments_game_created_idx").on(table.gameId, table.createdAt),
+]);
 
 export const gameRepositories = pgTable(
   "game_repositories",

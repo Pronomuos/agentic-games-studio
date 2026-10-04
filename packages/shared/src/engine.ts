@@ -1,4 +1,4 @@
-export const GAME_ENGINES = ["threejs"] as const;
+export const GAME_ENGINES = ["threejs", "unity_web", "godot_web", "html5"] as const;
 export type GameEngine = (typeof GAME_ENGINES)[number];
 
 export function isGameEngine(value: string): value is GameEngine {

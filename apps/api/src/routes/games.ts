@@ -72,6 +72,7 @@ export function registerGameRoutes(app: FastifyInstance, db: Db) {
         id: game.id,
         title: game.title,
         engine: game.engine,
+        origin: game.origin,
         published: game.published,
         category: game.category,
         thumbnailUrl: game.thumbnailUrl,
@@ -118,6 +119,9 @@ export function registerGameRoutes(app: FastifyInstance, db: Db) {
       if (!existing) return reply.code(404).send({ error: "not found" });
       if (existing.ownerId !== currentUser.id) {
         return reply.code(403).send({ error: "forbidden" });
+      }
+      if (existing.origin === "external") {
+        return reply.code(409).send({ error: "external_game_undo_unsupported" });
       }
       if (env.repositoryBackend === "archive") {
         const result = await undoDraft(db, request.params.gameId);

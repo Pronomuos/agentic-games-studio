@@ -92,6 +92,7 @@ services:
       FORGEJO_READ_PASSWORD: ""
     volumes:
       - flumen_releases:/app/data/releases
+      - flumen_creator_uploads:/app/data/creator-uploads
     expose:
       - "3000"
     depends_on:
@@ -119,6 +120,7 @@ services:
       REDIS_URL: redis://redis:6379
       API_INTERNAL_URL: http://api:3000
       LOCAL_RELEASES_ROOT: /app/data/releases
+      LOCAL_CREATOR_UPLOADS_ROOT: /app/data/creator-uploads
       TEMPLATES_ROOT: /app/templates
       FORGEJO_INTERNAL_URL: http://forgejo:3000
       REPO_CACHE_ROOT: /data/repositories
@@ -127,6 +129,7 @@ services:
       FORGEJO_READ_PASSWORD: ""
     volumes:
       - flumen_releases:/app/data/releases
+      - flumen_creator_uploads:/app/data/creator-uploads
       - flumen_repo_cache:/data/repositories
     depends_on:
       postgres:
@@ -228,6 +231,7 @@ services:
       ACME_EMAIL: ${ACME_EMAIL:-admin@flumen.tech}
       GAMES_API_DOMAIN: ${GAMES_API_DOMAIN:-games-api.flumen.tech}
       GAMES_APP_DOMAIN: ${GAMES_APP_DOMAIN:-games.flumen.tech}
+      GAMES_PLAY_DOMAIN: ${GAMES_PLAY_DOMAIN:-play.flumen.tech}
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
@@ -245,6 +249,7 @@ volumes:
   flumen_pg:
   flumen_redis:
   flumen_releases:
+  flumen_creator_uploads:
   flumen_chat_agent:
   flumen_forgejo:
   flumen_repo_cache:

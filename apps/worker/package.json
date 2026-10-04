@@ -18,10 +18,12 @@
     "@flumen/shared": "workspace:*",
     "@langchain/langsmith-opencode": "^0.1.0",
     "bullmq": "^5.34.5",
-    "ioredis": "^5.4.2"
+    "ioredis": "^5.4.2",
+    "yauzl": "^3.4.0"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
+    "@types/yauzl": "^3.4.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2"
   }

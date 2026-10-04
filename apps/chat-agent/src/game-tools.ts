@@ -59,6 +59,7 @@ export async function handleGameTool(db: Db, request: GameToolRequest) {
         games: games.map((game) => ({
           game_id: game.gameId,
           title: game.title,
+          origin: game.origin,
           summary: game.summary ?? "",
           builder_status: game.builderStatus ?? "idle",
           published: game.published,
@@ -79,6 +80,7 @@ export async function handleGameTool(db: Db, request: GameToolRequest) {
     }
     const game = await getOwnedGameById(db, gameId.trim(), request.userId);
     if (!game) return { status: 404, body: { error: "game_not_found" } };
+    if (game.origin === "external") return { status: 409, body: { error: "external_game_requires_connected_agent" } };
 
     const delegated = await createBuilderDelegation(db, {
       chatAgentId: request.chatAgentId,

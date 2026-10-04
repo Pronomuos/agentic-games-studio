@@ -28,6 +28,19 @@ export const env = {
     "R2_PUBLIC_BASE_URL",
     "http://localhost:3000/static/releases",
   ),
+  releaseStorage: optionalEnv("RELEASE_STORAGE", "local"),
+  r2AccountId: process.env.R2_ACCOUNT_ID ?? "",
+  r2AccessKeyId: process.env.R2_ACCESS_KEY_ID ?? "",
+  r2SecretAccessKey: process.env.R2_SECRET_ACCESS_KEY ?? "",
+  r2Bucket: optionalEnv("R2_BUCKET", "flumen-games-releases"),
+  creatorR2Bucket: optionalEnv("CREATOR_R2_BUCKET", "flumen-games-creator"),
+  creatorUploadBucket: optionalEnv("CREATOR_UPLOAD_BUCKET", "flumen-games-creator-uploads"),
+  creatorDeploymentsEnabled: optionalEnv("CREATOR_DEPLOYMENTS_ENABLED", "false") === "true",
+  localCreatorUploadsRoot: optionalEnv(
+    "LOCAL_CREATOR_UPLOADS_ROOT",
+    new URL("../../../data/creator-uploads", import.meta.url).pathname,
+  ),
+  creatorMaxArchiveBytes: Number(optionalEnv("CREATOR_MAX_ARCHIVE_BYTES", String(1024 ** 3))),
   llmGatewayJwtSecret: optionalEnv(
     "LLM_GATEWAY_JWT_SECRET",
     "dev-secret-change-me",
@@ -64,6 +77,17 @@ export function assertProductionConfigured() {
   }
   if (env.agentCallbackToken === "dev-agent-callback-token") {
     missing.push("AGENT_CALLBACK_TOKEN (non-default)");
+  }
+  if (env.creatorDeploymentsEnabled && env.releaseStorage === "r2" && (
+    !env.r2AccountId || !env.r2AccessKeyId || !env.r2SecretAccessKey ||
+    env.creatorR2Bucket === env.r2Bucket ||
+    env.creatorUploadBucket === env.creatorR2Bucket ||
+    env.creatorUploadBucket === env.r2Bucket
+  )) {
+    missing.push("R2 credentials and dedicated CREATOR_R2_BUCKET");
+  }
+  if (env.creatorDeploymentsEnabled && (!Number.isSafeInteger(env.creatorMaxArchiveBytes) || env.creatorMaxArchiveBytes <= 0)) {
+    missing.push("CREATOR_MAX_ARCHIVE_BYTES (positive integer)");
   }
   if (missing.length > 0) {
     throw new Error(`Missing or unsafe production configuration: ${missing.join(", ")}`);

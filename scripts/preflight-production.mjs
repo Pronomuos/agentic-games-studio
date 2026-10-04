@@ -42,12 +42,17 @@ const required = [
   "RELEASE_STORAGE",
   "R2_PUBLIC_BASE_URL",
 ];
-if (values.RELEASE_STORAGE === "r2") {
+if (values.CREATOR_DEPLOYMENTS_ENABLED === "true") {
+  required.push("CREATOR_PLAY_BASE_URL");
+}
+if (values.CREATOR_DEPLOYMENTS_ENABLED === "true" && values.RELEASE_STORAGE === "r2") {
   required.push(
     "R2_ACCOUNT_ID",
     "R2_ACCESS_KEY_ID",
     "R2_SECRET_ACCESS_KEY",
     "R2_BUCKET",
+    "CREATOR_R2_BUCKET",
+    "CREATOR_UPLOAD_BUCKET",
   );
 }
 if (["dual", "forgejo"].includes(values.REPOSITORY_BACKEND)) {
@@ -134,6 +139,22 @@ for (const key of ["API_PUBLIC_URL", "MINIAPP_PUBLIC_URL"]) {
 }
 if (!values.MULTIPLAYER_PUBLIC_URL.startsWith("wss://")) {
   console.error("MULTIPLAYER_PUBLIC_URL must use wss://");
+  process.exit(1);
+}
+if (values.CREATOR_DEPLOYMENTS_ENABLED === "true") try {
+  const creator = new URL(values.CREATOR_PLAY_BASE_URL);
+  if (creator.protocol !== "https:" || [values.API_PUBLIC_URL, values.MINIAPP_PUBLIC_URL, values.R2_PUBLIC_BASE_URL]
+    .map((value) => new URL(value).origin).includes(creator.origin)) {
+    throw new Error("not an isolated HTTPS origin");
+  }
+} catch {
+  console.error("CREATOR_PLAY_BASE_URL must use an isolated HTTPS origin");
+  process.exit(1);
+}
+if (values.CREATOR_DEPLOYMENTS_ENABLED === "true" && values.RELEASE_STORAGE === "r2" && new Set([
+  values.R2_BUCKET, values.CREATOR_R2_BUCKET, values.CREATOR_UPLOAD_BUCKET,
+]).size !== 3) {
+  console.error("R2_BUCKET, CREATOR_R2_BUCKET and CREATOR_UPLOAD_BUCKET must be separate");
   process.exit(1);
 }
 

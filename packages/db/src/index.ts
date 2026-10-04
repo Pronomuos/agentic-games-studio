@@ -6,3 +6,4 @@ export * from "./repos/releases.js";
 export * from "./repos/invites.js";
 export * from "./repos/agents/index.js";
 export * from "./repos/repositories.js";
+export * from "./repos/creator.js";

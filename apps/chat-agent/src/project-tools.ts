@@ -28,6 +28,10 @@ export async function handleProjectTool(db: Db, request: ProjectToolRequest) {
   }
   const game = await getOwnedGameById(db, gameId.trim(), request.userId);
   if (!game) return { status: 404, body: { error: "game_not_found" } };
+  if (game.origin === "external") return { status: 200, body: {
+    available: false, error: "external_game_requires_connected_agent", game_id: game.id,
+    title: game.title, draft_url: game.draftPreviewUrl,
+  } };
 
   if (request.path === "/tools/read-project-context") {
     const context = await getProjectContext(db, game.id);

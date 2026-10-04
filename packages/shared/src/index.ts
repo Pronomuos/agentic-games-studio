@@ -5,6 +5,7 @@ export * from "./deeplinks.js";
 export * from "./startapp.js";
 export * from "./api-types.js";
 export * from "./r2.js";
+export * from "./release-mime.js";
 export * from "./config.js";
 export * from "./jobs.js";
 export * from "./llm-env.js";

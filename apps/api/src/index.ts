@@ -11,6 +11,7 @@ import { registerGameRoutes } from "./routes/games.js";
 import { registerTelegramRoutes } from "./routes/telegram.js";
 import { registerAgentRoutes } from "./routes/agents.js";
 import { registerDevRoutes } from "./routes/dev.js";
+import { registerCreatorRoutes } from "./routes/creator.js";
 import { registerHardeningRoutes } from "./hardening.js";
 import { registerStaticReleases } from "./static-releases.js";
 import { startTelegramPolling } from "./telegram/polling.js";
@@ -45,6 +46,7 @@ async function main() {
   registerTelegramRoutes(app, db);
   registerAgentRoutes(app, db);
   registerDevRoutes(app, db);
+  registerCreatorRoutes(app, db);
   registerHardeningRoutes(app);
 
   await app.listen({ host: env.host, port: env.port });

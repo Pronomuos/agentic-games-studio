@@ -17,6 +17,37 @@
   --shadow: 4px 4px 0 var(--ink);
 }
 
+.creator-studio { min-height: 100dvh; max-width: 760px; margin: auto; background: var(--cream); color: var(--ink); }
+.creator-header { display: flex; justify-content: space-between; align-items: center; padding: 18px; border-bottom: 4px solid var(--ink); background: var(--yellow); }
+.creator-back { border: 0; background: transparent; color: var(--ink); cursor: pointer; font-weight: 800; }
+.creator-panel { display: grid; gap: 18px; padding: 28px 20px 64px; }
+.creator-panel h1 { font-size: clamp(2rem, 7vw, 3.5rem); line-height: 1.05; margin: 0; }
+.creator-panel h2 { margin: 0; }
+.creator-kicker { font: 800 .7rem ui-monospace, monospace; letter-spacing: .18em; color: var(--pink-hot); }
+.creator-option, .creator-steps, .creator-code, .creator-devices { border: 3px solid var(--ink); background: var(--paper); padding: 17px; box-shadow: var(--shadow); }
+.creator-option { display: grid; gap: 9px; text-align: left; cursor: pointer; }
+.creator-option strong { font-size: 1.2rem; }
+.creator-option span { color: var(--ink-soft); font-family: "Trebuchet MS", sans-serif; }
+.creator-option:hover { background: var(--mint); }
+.creator-new { display: flex; gap: 8px; }
+.creator-new input { min-width: 0; flex: 1; border: 3px solid var(--ink); padding: 11px; background: #fff; }
+.creator-studio button:not(.creator-back), .creator-steps a { border: 2px solid var(--ink); border-radius: 2px; background: var(--yellow); color: var(--ink); padding: 10px; font-weight: 800; cursor: pointer; text-decoration: none; }
+.creator-studio .creator-option { border-width: 3px; background: var(--paper); }
+.creator-studio .creator-option:hover { background: var(--mint); }
+.creator-studio button:disabled { opacity: .55; cursor: not-allowed; }
+.creator-games { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 8px; }
+.creator-games button { display: grid; gap: 5px; min-width: 130px; text-align: left; background: var(--paper) !important; }
+.creator-games button.selected { background: var(--mint) !important; }
+.creator-games small { font: .7rem ui-monospace, monospace; }
+.creator-steps { display: grid; gap: 15px; }
+.creator-steps p { margin: 0; line-height: 1.45; font-family: "Trebuchet MS", sans-serif; }
+.creator-steps code { overflow-wrap: anywhere; }
+.creator-code { display: grid; gap: 8px; background: var(--mint); }
+.creator-code strong { font: 900 1.8rem ui-monospace, monospace; letter-spacing: .08em; }
+.creator-error { border: 2px solid #bc2550; background: #ffe3e8; padding: 12px; overflow-wrap: anywhere; }
+.creator-instructions { overflow-wrap: anywhere; }
+.creator-devices > div { display: flex; justify-content: space-between; gap: 10px; padding-top: 12px; align-items: center; }
+
 * {
   box-sizing: border-box;
 }

@@ -197,6 +197,7 @@ export async function createBuilderDelegation(
       ),
     });
     if (!game) throw new Error("game_not_found");
+    if (game.origin === "external") throw new Error("external_game_requires_connected_agent");
 
     const [createdBuilder] = await tx
       .insert(agentInstances)

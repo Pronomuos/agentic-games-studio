@@ -36,8 +36,9 @@ export async function findOrCreateUserByTelegram(
       firstName: profile.firstName,
       username: profile.username,
     })
+    .onConflictDoNothing({ target: users.telegramId })
     .returning();
-  return created!;
+  return created ?? (await db.query.users.findFirst({ where: eq(users.telegramId, telegramId) }))!;
 }
 
 export async function deductCredits(db: Db, userId: string, amount: number) {
