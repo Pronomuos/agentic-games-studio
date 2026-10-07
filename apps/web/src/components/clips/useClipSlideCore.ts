@@ -8,8 +8,8 @@ export function useClipSlideCore({
   game,
   active,
   prefetch,
-  volume,
-  muted,
+  volume: _volume,
+  muted: _muted,
 }: {
   game: Game;
   active: boolean;
@@ -22,32 +22,56 @@ export function useClipSlideCore({
   const [playing, setPlaying] = useState(false);
   const [paused, setPaused] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const [iframeSrc, setIframeSrc] = useState<string | null>(null);
   const slideRef = useRef<HTMLElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
-  const syncAudio = useCallback(() => {
-    iframeRef.current?.contentWindow?.postMessage({ type: "flumen:audio", muted, volume }, "*");
-  }, [muted, volume]);
-
-  const syncPlayback = useCallback(() => {
-    iframeRef.current?.contentWindow?.postMessage({ type: "flumen:playback", paused }, "*");
-  }, [paused]);
+  useEffect(() => {
+    setIframeSrc(null);
+  }, [game.id]);
 
   useEffect(() => {
-    if (playing) syncAudio();
-  }, [playing, syncAudio]);
+    if (!active) {
+      setIframeSrc(null);
+      return;
+    }
+    if (!detail?.playUrl) return;
+    setIframeSrc((current) => current ?? detail.playUrl);
+  }, [active, detail?.playUrl]);
 
-  useEffect(() => {
-    if (playing) syncPlayback();
-  }, [playing, syncPlayback]);
+  // TEMP: feed master volume + pause sync disabled — re-enable when games use flumen:audio / flumen:playback.
+  // const syncAudio = useCallback(() => {
+  //   iframeRef.current?.contentWindow?.postMessage({ type: "flumen:audio", muted, volume }, "*");
+  // }, [muted, volume]);
+  // const syncPlayback = useCallback(() => {
+  //   iframeRef.current?.contentWindow?.postMessage({ type: "flumen:playback", paused }, "*");
+  // }, [paused]);
+  // useEffect(() => {
+  //   if (playing) syncAudio();
+  // }, [playing, syncAudio]);
+  // useEffect(() => {
+  //   if (playing) syncPlayback();
+  // }, [playing, syncPlayback]);
+  const syncAudio = useCallback(() => {}, []);
+  const syncPlayback = useCallback(() => {}, []);
 
   useEffect(() => {
     if (!active) {
       setPlaying(false);
       setPaused(false);
       setFullscreen(false);
+      return;
     }
-  }, [active]);
+    if (!detail?.playUrl || playing) return;
+    void (async () => {
+      setPlaying(true);
+      setPaused(false);
+      const result = await recordPlay(game.id).catch(() => null);
+      if (result?.counted) {
+        setDetail((current) => (current ? { ...current, playCount: current.playCount + 1 } : current));
+      }
+    })();
+  }, [active, detail?.playUrl, game.id, playing]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -117,7 +141,8 @@ export function useClipSlideCore({
   };
 
   const toggleFullscreen = () => setFullscreen((current) => !current);
-  const togglePaused = () => setPaused((current) => !current);
+  // TEMP: pause toggle disabled
+  const togglePaused = () => {};
 
   const liked = detail?.liked ?? false;
   const likeCount = detail?.likeCount ?? game.likeCount;
@@ -127,6 +152,7 @@ export function useClipSlideCore({
     slideRef,
     iframeRef,
     detail,
+    iframeSrc,
     playing,
     paused,
     fullscreen,

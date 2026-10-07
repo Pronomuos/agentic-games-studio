@@ -12,11 +12,6 @@ function feedSearchParams(tab: string, gameId: string) {
   return next;
 }
 
-function savedVolume() {
-  const value = Number(localStorage.getItem("flumen-player-volume") ?? "0.7");
-  return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0.7;
-}
-
 export function ClipFeed({
   games,
   tab,
@@ -45,15 +40,16 @@ export function ClipFeed({
   const [activeIndex, setActiveIndex] = useState(initialIndex);
   const [commentsGame, setCommentsGame] = useState<Game | null>(null);
   const [detailsGame, setDetailsGame] = useState<Game | null>(null);
-  const [volume, setVolume] = useState(savedVolume);
-  const [muted, setMuted] = useState(() => localStorage.getItem("flumen-player-muted") !== "false");
+  // TEMP: feed-wide volume/mute disabled
+  const volume = 0.7;
+  const muted = false;
 
   const isOverlay = variant === "overlay";
 
-  useEffect(() => {
-    localStorage.setItem("flumen-player-volume", String(volume));
-    localStorage.setItem("flumen-player-muted", String(muted));
-  }, [muted, volume]);
+  // useEffect(() => {
+  //   localStorage.setItem("flumen-player-volume", String(volume));
+  //   localStorage.setItem("flumen-player-muted", String(muted));
+  // }, [muted, volume]);
 
   const close = useCallback(() => {
     navigate(tab === "trending" ? "/" : `/?tab=${tab}`, { replace: true });
@@ -192,11 +188,8 @@ export function ClipFeed({
               detailsOpen={detailsGame?.id === game.id}
               volume={volume}
               muted={muted}
-              onVolumeChange={(nextVolume) => {
-                setVolume(nextVolume);
-                setMuted(nextVolume === 0);
-              }}
-              onMutedChange={setMuted}
+              onVolumeChange={() => {}}
+              onMutedChange={() => {}}
               onOpenComments={() => toggleComments(game)}
               onCloseComments={() => setCommentsGame(null)}
               onOpenDetails={() => toggleDetails(game)}

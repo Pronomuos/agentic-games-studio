@@ -54,7 +54,7 @@ export function ClipSlideOuterWrap({
   onOpenDetails,
   onCloseComments,
   onCloseDetails,
-  slide,
+  children,
 }: {
   wideLayout: boolean;
   active: boolean;
@@ -68,45 +68,59 @@ export function ClipSlideOuterWrap({
   onOpenDetails: () => void;
   onCloseComments: () => void;
   onCloseDetails: () => void;
-  slide: ReactNode;
+  children: ReactNode;
 }) {
-  const desktopCluster = wideLayout && active && !fullscreen;
+  // Keep cluster mounted while expanded — toggling layout used to remount the slide iframe.
+  const desktopCluster = wideLayout && active;
 
   if (desktopCluster) {
     return (
-      <div className="feed-slide-cluster feed-slide-cluster-tiktok feed-slide-cluster-player-outside">
-        {slide}
-        <div className="feed-slide-right-chrome">
-          <FeedPlayerControlsOutsideColumn {...playerProps} />
-          <FeedTikTokRailActions
-            game={game}
-            core={core}
-            commentsOpen={commentsOpen}
-            detailsOpen={detailsOpen}
-            onOpenComments={onOpenComments}
-            onOpenDetails={onOpenDetails}
-            placement="aside"
-            profileOpensDetails
-          />
-        </div>
-        {commentsOpen && (
-          <aside className="clip-comments-dock" aria-label={`Comments: ${game.title}`}>
-            <CommentsPanelBody
-              gameId={game.id}
-              gameTitle={game.title}
-              commentCount={game.commentCount}
-              onClose={onCloseComments}
-            />
-          </aside>
-        )}
-        {detailsOpen && (
-          <aside className="clip-details-dock clip-comments-dock" aria-label={`About: ${game.title}`}>
-            <FeedGameDetailsPanel game={game} core={core} onClose={onCloseDetails} layout="dock" />
-          </aside>
+      <div
+        className={[
+          "feed-slide-cluster",
+          "feed-slide-cluster-tiktok",
+          "feed-slide-cluster-player-outside",
+          fullscreen ? "feed-slide-cluster-fullscreen" : "",
+        ]
+          .filter(Boolean)
+          .join(" ")}
+      >
+        {children}
+        {!fullscreen && (
+          <>
+            <div className="feed-slide-right-chrome">
+              <FeedPlayerControlsOutsideColumn {...playerProps} />
+              <FeedTikTokRailActions
+                game={game}
+                core={core}
+                commentsOpen={commentsOpen}
+                detailsOpen={detailsOpen}
+                onOpenComments={onOpenComments}
+                onOpenDetails={onOpenDetails}
+                placement="aside"
+                profileOpensDetails
+              />
+            </div>
+            {commentsOpen && (
+              <aside className="clip-comments-dock" aria-label={`Comments: ${game.title}`}>
+                <CommentsPanelBody
+                  gameId={game.id}
+                  gameTitle={game.title}
+                  commentCount={game.commentCount}
+                  onClose={onCloseComments}
+                />
+              </aside>
+            )}
+            {detailsOpen && (
+              <aside className="clip-details-dock clip-comments-dock" aria-label={`About: ${game.title}`}>
+                <FeedGameDetailsPanel game={game} core={core} onClose={onCloseDetails} layout="dock" />
+              </aside>
+            )}
+          </>
         )}
       </div>
     );
   }
 
-  return slide;
+  return children;
 }

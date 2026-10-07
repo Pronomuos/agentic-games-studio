@@ -89,7 +89,7 @@ export function FeedVolumeControl({
 function PlayerControlsColumn({ props, className }: { props: PlayerControlProps; className: string }) {
   return (
     <div className={className} aria-label="Player">
-      <PlayerRailAction>
+      <PlayerRailAction last>
         <button
           type="button"
           className={`feed-rail-icon-btn ${props.fullscreen ? "active" : ""}`}
@@ -101,27 +101,32 @@ function PlayerControlsColumn({ props, className }: { props: PlayerControlProps;
         </button>
       </PlayerRailAction>
 
-      <PlayerRailAction>
-        <button
-          type="button"
-          className={`feed-rail-icon-btn ${props.paused ? "active" : ""}`}
-          onClick={props.onTogglePaused}
-          aria-label={props.paused ? "Resume game" : "Pause game"}
-          aria-pressed={props.paused}
-        >
-          <Icon name={props.paused ? "play" : "pause"} />
-        </button>
-      </PlayerRailAction>
+      {/* TEMP: pause + volume disabled */}
+      {false && (
+        <>
+          <PlayerRailAction>
+            <button
+              type="button"
+              className={`feed-rail-icon-btn ${props.paused ? "active" : ""}`}
+              onClick={props.onTogglePaused}
+              aria-label={props.paused ? "Resume game" : "Pause game"}
+              aria-pressed={props.paused}
+            >
+              <Icon name={props.paused ? "play" : "pause"} />
+            </button>
+          </PlayerRailAction>
 
-      <PlayerRailAction last>
-        <FeedVolumeControl
-          muted={props.muted}
-          volume={props.volume}
-          onMutedChange={props.onMutedChange}
-          onVolumeChange={props.onVolumeChange}
-          surface={className.includes("strip") ? "strip" : "outside"}
-        />
-      </PlayerRailAction>
+          <PlayerRailAction last>
+            <FeedVolumeControl
+              muted={props.muted}
+              volume={props.volume}
+              onMutedChange={props.onMutedChange}
+              onVolumeChange={props.onVolumeChange}
+              surface={className.includes("strip") ? "strip" : "outside"}
+            />
+          </PlayerRailAction>
+        </>
+      )}
     </div>
   );
 }
