@@ -9,12 +9,14 @@ export function CommentsSheet({
   commentCount,
   open,
   onClose,
+  onCountChange,
 }: {
   gameId: string;
   gameTitle: string;
   commentCount: number;
   open: boolean;
   onClose: () => void;
+  onCountChange?: (count: number) => void;
 }) {
   const [dragOffset, setDragOffset] = useState(0);
   const [visible, setVisible] = useState(false);
@@ -86,7 +88,13 @@ export function CommentsSheet({
           <span className="clip-comments-handle" aria-hidden="true" />
         </div>
         <div className="clip-comments-panel">
-          <CommentsPanelBody gameId={gameId} gameTitle={gameTitle} commentCount={commentCount} onClose={onClose} />
+          <CommentsPanelBody
+            gameId={gameId}
+            gameTitle={gameTitle}
+            commentCount={commentCount}
+            onClose={onClose}
+            onCountChange={onCountChange}
+          />
         </div>
       </div>
     </div>

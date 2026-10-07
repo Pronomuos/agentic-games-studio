@@ -118,8 +118,10 @@ a{text-decoration:none}
 .comments-head h2{font:21px 'Archivo Black',sans-serif}
 .comments-head select{border:0;background:transparent;font-weight:700}
 .comment-form,.reply-form{display:flex;gap:10px;margin:12px 0 24px}
-.comment-form input,.reply-form input{flex:1;border:0;border-bottom:2px solid var(--ink);background:transparent;padding:10px;outline:0}
-.comment-form button,.reply-form button{border:2px solid var(--ink);background:var(--yellow);font-weight:750;padding:8px 12px}
+.comment-form input,.reply-form input,.comment-edit-form input{flex:1;border:0;border-bottom:2px solid var(--ink);background:transparent;padding:10px;outline:0;min-width:0}
+.comment-form button,.reply-form button,.comment-edit-form button{border:2px solid var(--ink);background:var(--yellow);font-weight:750;padding:8px 12px}
+.reply-form,.comment-edit-form{display:flex;align-items:center;gap:7px;margin:9px 0;flex-wrap:wrap}
+.comment-edit-form{padding:8px 0}
 .comment{display:flex;gap:12px;margin:22px 0}
 .comment.reply{margin:19px 0 0}
 .comment-body{flex:1}
@@ -129,6 +131,9 @@ a{text-decoration:none}
 .comment-actions{display:flex!important;gap:16px!important}
 .comment-actions button{border:0;background:transparent;font-weight:700;padding:3px}
 .comment-actions button.active{color:var(--red)}
+.comment-actions button:disabled,.reply-form button:disabled,.comment-edit-form button:disabled{opacity:.45;cursor:not-allowed}
+.comment-actions .comment-delete{color:#a62b20}
+.comment-error{margin:7px 0!important;color:#a62b20!important;font-size:12px;font-weight:700}
 .profile-page{padding-top:28px}
 .profile-header{padding:0 0 26px;margin-bottom:4px;border-bottom:2px solid var(--ink)}
 .profile-header.skeleton{min-height:140px;border-radius:8px;border:0;margin-bottom:24px}

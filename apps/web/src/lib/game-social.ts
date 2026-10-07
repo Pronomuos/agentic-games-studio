@@ -28,15 +28,23 @@ export function fetchComments(gameId: string, sort: string) {
   return api<Comment[]>(`/api/games/${gameId}/comments?sort=${sort}`);
 }
 
-export function postComment(gameId: string, body: string, parentId?: string) {
+export function postComment(gameId: string, body: string, parentId?: string, clientRequestId: string = crypto.randomUUID()) {
   return api(`/api/games/${gameId}/comments`, {
     method: "POST",
-    body: JSON.stringify({ body, clientRequestId: crypto.randomUUID(), ...(parentId ? { parentId } : {}) }),
+    body: JSON.stringify({ body, clientRequestId, ...(parentId ? { parentId } : {}) }),
   });
 }
 
 export function toggleCommentLike(commentId: string, liked: boolean) {
-  return api(`/api/comments/${commentId}/like`, { method: liked ? "DELETE" : "PUT", body: "{}" });
+  return api<{ liked: boolean; likeCount: number }>(`/api/comments/${commentId}/like`, { method: liked ? "DELETE" : "PUT", body: "{}" });
+}
+
+export function editComment(commentId: string, body: string) {
+  return api(`/api/comments/${commentId}`, { method: "PATCH", body: JSON.stringify({ body }) });
+}
+
+export function deleteComment(commentId: string) {
+  return api<{ deleted: true }>(`/api/comments/${commentId}`, { method: "DELETE" });
 }
 
 async function copyText(url: string) {

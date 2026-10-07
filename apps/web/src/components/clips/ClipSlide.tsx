@@ -14,6 +14,7 @@ export function ClipSlide({
   onCloseComments,
   onOpenDetails,
   onCloseDetails,
+  onCommentCountChange,
   commentsOpen = false,
   detailsOpen = false,
   wideLayout = false,
@@ -29,6 +30,7 @@ export function ClipSlide({
   onCloseComments: () => void;
   onOpenDetails: () => void;
   onCloseDetails: () => void;
+  onCommentCountChange: (count: number) => void;
   commentsOpen?: boolean;
   detailsOpen?: boolean;
   wideLayout?: boolean;
@@ -69,6 +71,7 @@ export function ClipSlide({
         onOpenDetails={onOpenDetails}
         onCloseComments={onCloseComments}
         onCloseDetails={onCloseDetails}
+        onCommentCountChange={onCommentCountChange}
       >
         <section
           ref={core.slideRef}

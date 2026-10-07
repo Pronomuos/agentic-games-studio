@@ -40,6 +40,7 @@ export function ClipFeed({
   const [activeIndex, setActiveIndex] = useState(initialIndex);
   const [commentsGame, setCommentsGame] = useState<Game | null>(null);
   const [detailsGame, setDetailsGame] = useState<Game | null>(null);
+  const [commentCounts, setCommentCounts] = useState<Record<string, number>>({});
   // TEMP: feed-wide volume/mute disabled
   const volume = 0.7;
   const muted = false;
@@ -63,6 +64,11 @@ export function ClipFeed({
   const toggleDetails = useCallback((game: Game) => {
     setDetailsGame((current) => (current?.id === game.id ? null : game));
     setCommentsGame(null);
+  }, []);
+
+  const updateCommentCount = useCallback((gameId: string, count: number) => {
+    setCommentCounts((current) => ({ ...current, [gameId]: count }));
+    setCommentsGame((current) => (current?.id === gameId ? { ...current, commentCount: count } : current));
   }, []);
 
   useEffect(() => {
@@ -170,33 +176,39 @@ export function ClipFeed({
         </button>
       )}
       <div className={scrollClass} ref={feedRef}>
-        {games.map((game, index) => (
-          <div
-            key={game.id}
-            className={slideWrapClass(index)}
-            data-index={index}
-            ref={(el) => {
-              slideRefs.current[index] = el;
-            }}
-          >
-            <ClipSlide
-              game={game}
-              active={index === activeIndex}
-              prefetch={Math.abs(index - activeIndex) <= 1}
-              wideLayout={wideDock}
-              commentsOpen={commentsGame?.id === game.id}
-              detailsOpen={detailsGame?.id === game.id}
-              volume={volume}
-              muted={muted}
-              onVolumeChange={() => {}}
-              onMutedChange={() => {}}
-              onOpenComments={() => toggleComments(game)}
-              onCloseComments={() => setCommentsGame(null)}
-              onOpenDetails={() => toggleDetails(game)}
-              onCloseDetails={() => setDetailsGame(null)}
-            />
-          </div>
-        ))}
+        {games.map((game, index) => {
+          const displayGame = commentCounts[game.id] === undefined
+            ? game
+            : { ...game, commentCount: commentCounts[game.id] };
+          return (
+            <div
+              key={game.id}
+              className={slideWrapClass(index)}
+              data-index={index}
+              ref={(el) => {
+                slideRefs.current[index] = el;
+              }}
+            >
+              <ClipSlide
+                game={displayGame}
+                active={index === activeIndex}
+                prefetch={Math.abs(index - activeIndex) <= 1}
+                wideLayout={wideDock}
+                commentsOpen={commentsGame?.id === game.id}
+                detailsOpen={detailsGame?.id === game.id}
+                volume={volume}
+                muted={muted}
+                onVolumeChange={() => {}}
+                onMutedChange={() => {}}
+                onOpenComments={() => toggleComments(game)}
+                onCloseComments={() => setCommentsGame(null)}
+                onOpenDetails={() => toggleDetails(game)}
+                onCloseDetails={() => setDetailsGame(null)}
+                onCommentCountChange={(count) => updateCommentCount(game.id, count)}
+              />
+            </div>
+          );
+        })}
         {loadMore && (
           <div ref={loadMoreRef} className="feed-loading-more">
             {loadingMore ? "Loading more…" : loadMoreSlot ?? ""}
@@ -210,6 +222,7 @@ export function ClipFeed({
           commentCount={commentsGame.commentCount}
           open
           onClose={() => setCommentsGame(null)}
+          onCountChange={(count) => updateCommentCount(commentsGame.id, count)}
         />
       )}
     </div>

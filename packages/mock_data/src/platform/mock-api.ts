@@ -213,7 +213,55 @@ const MOCK_COMMENTS: Comment[] = [
   },
 ];
 
-const extraComments: Comment[] = [];
+const commentThreads = new Map<string, Comment[]>();
+const commentRequests = new Map<string, Comment>();
+let nextCommentId = 1;
+
+function commentsForGame(gameId: string) {
+  const existing = commentThreads.get(gameId);
+  if (existing) return existing;
+  const seeded = MOCK_COMMENTS.map((comment) => {
+    const rootId = `${comment.id}_${gameId}`;
+    return {
+      ...comment,
+      gameId,
+      id: rootId,
+      author: { ...comment.author },
+      replies: comment.replies.map((reply) => ({
+        ...reply,
+        gameId,
+        id: `${reply.id}_${gameId}`,
+        parentId: rootId,
+        author: { ...reply.author },
+        replies: [],
+      })),
+    };
+  });
+  commentThreads.set(gameId, seeded);
+  return seeded;
+}
+
+function findComment(commentId: string) {
+  for (const [gameId, roots] of commentThreads) {
+    for (const root of roots) {
+      if (root.id === commentId) return { comment: root, gameId, root: null as Comment | null };
+      const reply = root.replies.find((item) => item.id === commentId);
+      if (reply) return { comment: reply, gameId, root };
+    }
+  }
+  return null;
+}
+
+function mockCommentAuthor(): Profile {
+  const base = PROFILES["demo-player"];
+  return {
+    ...base,
+    id: mockSession?.user.id ?? base.id,
+    userId: mockSession?.user.id ?? base.userId,
+    displayName: mockSession?.user.name ?? base.displayName,
+    games: [],
+  };
+}
 
 type Notice = {
   notification: { id: string; type: string; gameId: string | null; readAt: string | null; createdAt: string };
@@ -417,26 +465,37 @@ export function mockPlatformApi<T>(path: string, init?: RequestInit): T | undefi
   const commentsMatch = pathname.match(/^\/api\/games\/([^/]+)\/comments$/);
   if (commentsMatch && method === "GET") {
     const gameId = commentsMatch[1];
-    const seeded = MOCK_COMMENTS.map((c) => ({
-      ...c,
-      gameId,
-      id: `${c.id}_${gameId}`,
-      replies: c.replies.map((r) => ({ ...r, gameId, id: `${r.id}_${gameId}` })),
-    }));
-    const base = [...seeded, ...extraComments.filter((c) => c.gameId === gameId)];
-    if (!base.length) return seeded.slice(0, 1) as T;
-    return base as T;
+    if (!gameById(gameId)) throw new Error("not_found");
+    const roots = [...commentsForGame(gameId)];
+    roots.sort((left, right) => searchParams.get("sort") === "new"
+      ? right.createdAt.localeCompare(left.createdAt)
+      : right.likeCount - left.likeCount || right.createdAt.localeCompare(left.createdAt));
+    return roots as T;
   }
   if (commentsMatch && method === "POST") {
     const gameId = commentsMatch[1];
-    const body = init?.body ? (JSON.parse(String(init.body)) as { body?: string; parentId?: string }) : {};
+    if (!mockSession) throw new Error("unauthorized");
+    const game = gameById(gameId);
+    if (!game) throw new Error("not_found");
+    const body = init?.body ? (JSON.parse(String(init.body)) as { body?: string; parentId?: string; clientRequestId?: string }) : {};
     const text = body.body?.trim();
-    if (!text) return undefined;
+    if (!text || text.length > 2_000) throw new Error("invalid_comment");
+    const requestKey = body.clientRequestId ? `${mockSession.user.id}:${body.clientRequestId}` : null;
+    const replay = requestKey ? commentRequests.get(requestKey) : null;
+    if (replay) {
+      if (replay.gameId !== gameId || replay.parentId !== (body.parentId ?? null) || replay.body !== text) {
+        throw new Error("idempotency_conflict");
+      }
+      return replay as T;
+    }
+    const roots = commentsForGame(gameId);
+    const parent = body.parentId ? roots.find((comment) => comment.id === body.parentId) : null;
+    if (body.parentId && (!parent || parent.deletedAt)) throw new Error("invalid_parent");
     const row: Comment = {
-      id: `comment_mock_${Date.now()}`,
+      id: `comment_mock_created_${nextCommentId++}`,
       gameId,
-      userId: mockSession?.user.id ?? "user_you",
-      parentId: body.parentId ?? null,
+      userId: mockSession.user.id,
+      parentId: parent?.id ?? null,
       body: text,
       likeCount: 0,
       replyCount: 0,
@@ -444,26 +503,55 @@ export function mockPlatformApi<T>(path: string, init?: RequestInit): T | undefi
       deletedAt: null,
       createdAt: new Date().toISOString(),
       liked: false,
-      author: {
-        id: mockSession?.user.id ?? "user_you",
-        handle: "demo-player",
-        displayName: mockSession?.user.name ?? "You",
-        avatarUrl: null,
-        userId: mockSession?.user.id ?? "user_you",
-        bio: PROFILES["demo-player"].bio,
-        followerCount: PROFILES["demo-player"].followerCount,
-        following: false,
-        games: [],
-      },
+      author: mockCommentAuthor(),
       replies: [],
     };
-    extraComments.push(row);
+    if (parent) {
+      parent.replies.push(row);
+      parent.replyCount += 1;
+    } else {
+      roots.unshift(row);
+    }
+    game.commentCount += 1;
+    if (requestKey) commentRequests.set(requestKey, row);
     return row as T;
   }
 
   const commentLikeMatch = pathname.match(/^\/api\/comments\/([^/]+)\/like$/);
   if (commentLikeMatch && (method === "PUT" || method === "DELETE")) {
-    return {} as T;
+    if (!mockSession) throw new Error("unauthorized");
+    const found = findComment(commentLikeMatch[1]);
+    if (!found || found.comment.deletedAt) throw new Error("not_found");
+    if (method === "PUT" && !found.comment.liked) {
+      found.comment.liked = true;
+      found.comment.likeCount += 1;
+    }
+    if (method === "DELETE" && found.comment.liked) {
+      found.comment.liked = false;
+      found.comment.likeCount = Math.max(0, found.comment.likeCount - 1);
+    }
+    return { liked: found.comment.liked, likeCount: found.comment.likeCount } as T;
+  }
+
+  const commentMatch = pathname.match(/^\/api\/comments\/([^/]+)$/);
+  if (commentMatch && method === "PATCH") {
+    if (!mockSession) throw new Error("unauthorized");
+    const found = findComment(commentMatch[1]);
+    const body = init?.body ? (JSON.parse(String(init.body)) as { body?: string }) : {};
+    const text = body.body?.trim();
+    if (!text || text.length > 2_000) throw new Error("invalid_comment");
+    if (!found || found.comment.userId !== mockSession.user.id || found.comment.deletedAt) throw new Error("not_found");
+    found.comment.body = text;
+    found.comment.editedAt = new Date().toISOString();
+    return found.comment as T;
+  }
+  if (commentMatch && method === "DELETE") {
+    if (!mockSession) throw new Error("unauthorized");
+    const found = findComment(commentMatch[1]);
+    if (!found || found.comment.userId !== mockSession.user.id || found.comment.deletedAt) throw new Error("not_found");
+    found.comment.body = null;
+    found.comment.deletedAt = new Date().toISOString();
+    return { deleted: true } as T;
   }
 
   const followMatch = pathname.match(/^\/api\/creators\/([^/]+)\/follow$/);

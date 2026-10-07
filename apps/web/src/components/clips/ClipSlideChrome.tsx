@@ -54,6 +54,7 @@ export function ClipSlideOuterWrap({
   onOpenDetails,
   onCloseComments,
   onCloseDetails,
+  onCommentCountChange,
   children,
 }: {
   wideLayout: boolean;
@@ -68,6 +69,7 @@ export function ClipSlideOuterWrap({
   onOpenDetails: () => void;
   onCloseComments: () => void;
   onCloseDetails: () => void;
+  onCommentCountChange: (count: number) => void;
   children: ReactNode;
 }) {
   // Reserve the same right-column width for every desktop slide so inactive
@@ -113,6 +115,7 @@ export function ClipSlideOuterWrap({
                   gameTitle={game.title}
                   commentCount={game.commentCount}
                   onClose={onCloseComments}
+                  onCountChange={onCommentCountChange}
                 />
               </aside>
             )}
