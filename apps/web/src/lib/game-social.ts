@@ -65,3 +65,29 @@ export async function shareGame(_title: string, url: string) {
     showToast("Could not copy link", "error");
   }
 }
+
+export const SAVED_GAMES_KEY = "flumen:saved-games";
+export const SAVED_GAMES_CHANGED = "flumen:saved-games-changed";
+
+export function getSavedGameIds(): string[] {
+  try {
+    const raw = localStorage.getItem(SAVED_GAMES_KEY);
+    const ids = raw ? (JSON.parse(raw) as string[]) : [];
+    return [...new Set(ids.filter(Boolean))];
+  } catch {
+    return [];
+  }
+}
+
+/** Bookmarks the game locally and shows confirmation (API bookmark TBD). */
+export function saveGame(gameId: string) {
+  try {
+    const ids = new Set(getSavedGameIds());
+    ids.add(gameId);
+    localStorage.setItem(SAVED_GAMES_KEY, JSON.stringify([...ids]));
+    window.dispatchEvent(new Event(SAVED_GAMES_CHANGED));
+    showToast("Saved");
+  } catch {
+    showToast("Could not save", "error");
+  }
+}

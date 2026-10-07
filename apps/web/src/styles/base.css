@@ -29,7 +29,9 @@ a{text-decoration:none}
 .sidebar nav a,.sidebar nav button{border:0;background:transparent;display:flex;align-items:center;gap:13px;padding:11px 12px;text-align:left;font-weight:650}
 .sidebar nav a:hover,.sidebar nav button:hover{background:#f1e8d5}
 .sidebar nav a.active{background:var(--yellow);border:2px solid var(--ink);padding:9px 10px;box-shadow:2px 2px 0 var(--ink)}
-.side-rule{height:2px;background:var(--ink);margin:18px 8px}
+.side-rule{height:2px;background:var(--ink);margin:18px 0;flex:none;border:0}
+.sidebar-clips .sidebar-secondary{margin-top:18px;padding-top:18px;border-top:2px solid var(--ink)}
+.sidebar-clips .side-footer{margin-top:auto;padding-top:18px;border-top:2px solid var(--ink)}
 .side-footer{margin-top:auto;padding:12px 8px;color:#726b61;font-size:11px;line-height:1.55}
 .side-footer b{color:var(--ink);font-family:'Archivo Black',sans-serif;font-size:15px}
 .app-shell>main{margin-left:216px;padding-top:72px;min-height:100vh}

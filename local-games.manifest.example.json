@@ -1,0 +1,4 @@
+{
+  "my-three-game": "/absolute/path/to/my-three-game/dist",
+  "my-unity-game": "/absolute/path/to/my-unity-webgl-build"
+}

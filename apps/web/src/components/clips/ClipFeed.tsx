@@ -12,6 +12,11 @@ function feedSearchParams(tab: string, gameId: string) {
   return next;
 }
 
+function savedVolume() {
+  const value = Number(localStorage.getItem("flumen-player-volume") ?? "0.7");
+  return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0.7;
+}
+
 export function ClipFeed({
   games,
   tab,
@@ -39,8 +44,16 @@ export function ClipFeed({
   const initialIndex = initialGameId ? Math.max(0, games.findIndex((g) => g.id === initialGameId)) : 0;
   const [activeIndex, setActiveIndex] = useState(initialIndex);
   const [commentsGame, setCommentsGame] = useState<Game | null>(null);
+  const [detailsGame, setDetailsGame] = useState<Game | null>(null);
+  const [volume, setVolume] = useState(savedVolume);
+  const [muted, setMuted] = useState(() => localStorage.getItem("flumen-player-muted") !== "false");
 
   const isOverlay = variant === "overlay";
+
+  useEffect(() => {
+    localStorage.setItem("flumen-player-volume", String(volume));
+    localStorage.setItem("flumen-player-muted", String(muted));
+  }, [muted, volume]);
 
   const close = useCallback(() => {
     navigate(tab === "trending" ? "/" : `/?tab=${tab}`, { replace: true });
@@ -48,6 +61,12 @@ export function ClipFeed({
 
   const toggleComments = useCallback((game: Game) => {
     setCommentsGame((current) => (current?.id === game.id ? null : game));
+    setDetailsGame(null);
+  }, []);
+
+  const toggleDetails = useCallback((game: Game) => {
+    setDetailsGame((current) => (current?.id === game.id ? null : game));
+    setCommentsGame(null);
   }, []);
 
   useEffect(() => {
@@ -82,6 +101,12 @@ export function ClipFeed({
     const active = games[activeIndex];
     if (active && active.id !== commentsGame.id) setCommentsGame(active);
   }, [activeIndex, games, wideDock, commentsGame]);
+
+  useEffect(() => {
+    if (!wideDock || !detailsGame) return;
+    const active = games[activeIndex];
+    if (active && active.id !== detailsGame.id) setDetailsGame(active);
+  }, [activeIndex, games, wideDock, detailsGame]);
 
   useEffect(() => {
     const root = feedRef.current;
@@ -121,20 +146,20 @@ export function ClipFeed({
     return () => observer.disconnect();
   }, [loadMore, games.length]);
 
-  const dockOpen = Boolean(wideDock && commentsGame);
-
+  const feedWide = wideDock;
+  const sidePanelOpen = feedWide && (!!commentsGame || !!detailsGame);
   const scrollClass = isOverlay ? "clip-feed-scroll" : "discover-feed";
   const wrapClass = isOverlay
-    ? `clip-feed-overlay ${dockOpen ? "clip-feed-docked" : ""}`
-    : `discover-shell discover-feed-page ${dockOpen ? "discover-feed-docked" : ""}`;
+    ? `clip-feed-overlay ${feedWide ? "clip-feed-docked" : ""} ${sidePanelOpen ? "discover-feed-side-open" : ""}`
+    : `discover-shell discover-feed-page ${feedWide ? "discover-feed-docked" : ""} ${sidePanelOpen ? "discover-feed-side-open" : ""}`;
 
-  const slideWrapClass = (game: Game) => {
-    const docked = dockOpen && commentsGame?.id === game.id;
-    if (isOverlay) {
-      return `feed-slide-wrap clip-feed-slide ${docked ? "feed-slide-wrap-dock" : ""}`;
-    }
-    return `feed-slide-wrap ${docked ? "feed-slide-wrap-dock" : ""}`;
+  const slideWrapClass = (index: number) => {
+    const dockActive = wideDock && index === activeIndex;
+    const base = isOverlay ? "feed-slide-wrap clip-feed-slide" : "feed-slide-wrap";
+    return `${base} ${dockActive ? "feed-slide-wrap-dock" : ""}`;
   };
+
+  const useCommentsSheet = commentsGame && !wideDock;
 
   return (
     <div
@@ -152,7 +177,7 @@ export function ClipFeed({
         {games.map((game, index) => (
           <div
             key={game.id}
-            className={slideWrapClass(game)}
+            className={slideWrapClass(index)}
             data-index={index}
             ref={(el) => {
               slideRefs.current[index] = el;
@@ -164,9 +189,18 @@ export function ClipFeed({
               prefetch={Math.abs(index - activeIndex) <= 1}
               wideLayout={wideDock}
               commentsOpen={commentsGame?.id === game.id}
-              hideCommentsTeaser={wideDock}
+              detailsOpen={detailsGame?.id === game.id}
+              volume={volume}
+              muted={muted}
+              onVolumeChange={(nextVolume) => {
+                setVolume(nextVolume);
+                setMuted(nextVolume === 0);
+              }}
+              onMutedChange={setMuted}
               onOpenComments={() => toggleComments(game)}
               onCloseComments={() => setCommentsGame(null)}
+              onOpenDetails={() => toggleDetails(game)}
+              onCloseDetails={() => setDetailsGame(null)}
             />
           </div>
         ))}
@@ -176,7 +210,7 @@ export function ClipFeed({
           </div>
         )}
       </div>
-      {!wideDock && commentsGame && (
+      {useCommentsSheet && (
         <CommentsSheet
           gameId={commentsGame.id}
           gameTitle={commentsGame.title}

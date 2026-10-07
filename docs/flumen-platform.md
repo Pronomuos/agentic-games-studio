@@ -8,6 +8,16 @@
 - `packages/platform-db` — схема отдельной БД `flumen_platform`;
 - `packages/creator-tools` — локальный stdio MCP и CLI, единственный канал загрузки build-файлов.
 
+## Реальные игры в mock-ленте (dev)
+
+Скопируй `local-games.manifest.example.json` → `local-games.manifest.json` в корне репо и замени примеры абсолютными путями к локальным `dist/` (сборки с `index.html`). Example-файл служит только шаблоном и не подключается Vite автоматически.
+
+Запуск: `pnpm dev:platform:mock`. Карточки mock-каталога открывают `/local-play/<slug>/index.html` через Vite; без manifest остаётся заглушка `mock-play.html`.
+
+Ключ объекта — slug, используемый в `/local-play/<slug>/`, значение — абсолютный путь к каталогу сборки.
+
+Для **настоящего** API: положи build в `data/platform-releases/releases/<releaseId>/`, `PLATFORM_RELEASE_STORAGE=local`, миграции platform DB, либо `pnpm import:platform:legacy <game-id>` из legacy `@flumen/db`.
+
 ## Локальный запуск
 
 1. Создайте БД `flumen_platform` и Redis либо запустите инфраструктуру из `infra/docker-compose.platform.yml`.
@@ -16,6 +26,20 @@
 4. Запустите `pnpm dev:platform`.
 
 Web открывается на `http://localhost:5175`, API — на `http://localhost:3200`. Build-файлы находятся на отдельном origin в production и всегда открываются внутри sandboxed iframe без auth cookies.
+
+### Звук в playable feed
+
+Поскольку игра работает в изолированном iframe, она принимает состояние общей громкости через безопасный `postMessage`-контракт:
+
+```js
+window.addEventListener("message", (event) => {
+  if (event.data?.type !== "flumen:audio") return;
+  const { muted, volume } = event.data;
+  // Применить muted и volume (0..1) к master audio mixer игры.
+});
+```
+
+Выбранные пользователем mute и volume сохраняются между играми в ленте. Платформа не передаёт через это сообщение токены или пользовательские данные.
 
 ## Публикация из агента
 

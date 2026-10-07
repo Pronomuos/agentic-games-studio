@@ -47,6 +47,30 @@
       const scoreEl = document.getElementById("score");
       const targets = [];
       const colors = ["#ff4b37", "#ffd43b", "#65dda6", "#6c44dd", "#ff4fa7"];
+      let muted = true;
+      let volume = 0.7;
+      let paused = false;
+      let audioContext;
+
+      window.addEventListener("message", (event) => {
+        if (event.data?.type === "flumen:audio") {
+          muted = Boolean(event.data.muted);
+          volume = Math.max(0, Math.min(1, Number(event.data.volume) || 0));
+        }
+        if (event.data?.type === "flumen:playback") paused = Boolean(event.data.paused);
+      });
+
+      function playHitSound() {
+        audioContext ||= new AudioContext();
+        const oscillator = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        oscillator.frequency.value = 320 + score * 2;
+        gain.gain.value = muted ? 0 : volume * 0.14;
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + 0.12);
+        oscillator.connect(gain).connect(audioContext.destination);
+        oscillator.start();
+        oscillator.stop(audioContext.currentTime + 0.12);
+      }
 
       function spawn() {
         const r = 18 + Math.random() * 22;
@@ -75,6 +99,7 @@
             targets.splice(i, 1);
             score += Math.ceil(t.r);
             scoreEl.textContent = String(score);
+            playHitSound();
             spawn();
             break;
           }
@@ -86,11 +111,13 @@
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         for (let i = targets.length - 1; i >= 0; i--) {
           const t = targets[i];
-          t.ttl -= 1;
-          if (t.ttl <= 0) {
-            targets.splice(i, 1);
-            spawn();
-            continue;
+          if (!paused) {
+            t.ttl -= 1;
+            if (t.ttl <= 0) {
+              targets.splice(i, 1);
+              spawn();
+              continue;
+            }
           }
           ctx.beginPath();
           ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2);

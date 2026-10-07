@@ -5,6 +5,8 @@ import {
   MOCK_DEMO_SESSION_USER,
   MOCK_DEMO_USER_ID,
   MOCK_GAME_DESCRIPTIONS,
+  MOCK_LOCAL_DISPLAY,
+  MOCK_LOCAL_PLAY_URLS,
   MOCK_SYNTHETIC_GAMES,
 } from "./fixtures.js";
 import type { Comment, Creator, Game, GameDetail, Profile, Session } from "./types.js";
@@ -27,6 +29,21 @@ function isoDaysAgo(days: number) {
   return d.toISOString();
 }
 
+function applyLocalBuildPresentation(game: Game): Game {
+  const playUrl = MOCK_LOCAL_PLAY_URLS[game.id];
+  const display = MOCK_LOCAL_DISPLAY[game.id];
+  if (!playUrl && !display) return game;
+  const title = display?.title ?? game.title;
+  return {
+    ...game,
+    title,
+    slug: slugify(title),
+    description: display?.description ?? MOCK_GAME_DESCRIPTIONS[game.id] ?? game.description,
+    thumbnailUrl: playUrl ? null : game.thumbnailUrl,
+    tags: [game.category, ...(playUrl ? ["local-build"] : ["demo", "mock"])],
+  };
+}
+
 function buildGame(
   spec: {
     id: string;
@@ -39,7 +56,7 @@ function buildGame(
   index: number,
 ): Game {
   const owner = creatorRef(spec.ownerId);
-  return {
+  return applyLocalBuildPresentation({
     id: spec.id,
     title: spec.title,
     slug: slugify(spec.title),
@@ -55,7 +72,7 @@ function buildGame(
     publishedAt: isoDaysAgo(1 + (index % 12)),
     updatedAt: isoDaysAgo(index % 8),
     creator: owner,
-  };
+  });
 }
 
 const catalogGames: Game[] = MOCK_CATALOG_GAMES.map((item, index) => {
@@ -228,7 +245,7 @@ function gameById(id: string) {
 }
 
 function playUrlFor(game: Game) {
-  return `/mock-play.html?title=${encodeURIComponent(game.title)}`;
+  return MOCK_LOCAL_PLAY_URLS[game.id] ?? `/mock-play.html?title=${encodeURIComponent(game.title)}`;
 }
 
 function toDetail(game: Game): GameDetail {

@@ -8,6 +8,7 @@ dist
 .DS_Store
 coverage
 *.tsbuildinfo
+local-games.manifest.json
 data/releases
 data/sources
 data/chat-agent

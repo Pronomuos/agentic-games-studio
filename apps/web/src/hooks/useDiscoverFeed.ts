@@ -1,8 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../lib/api";
+import { fetchGameDetail, getSavedGameIds, SAVED_GAMES_CHANGED } from "../lib/game-social";
 import type { Game } from "../types";
 
 type FeedResponse = { items: Game[]; nextCursor: string | null };
+
+const FEED_TABS = new Set(["trending", "new", "saved"]);
+
+export function normalizeFeedTab(tab: string | null | undefined): string {
+  if (tab === "following") return "saved";
+  return tab && FEED_TABS.has(tab) ? tab : "trending";
+}
 
 export function useDiscoverFeed(tab: string) {
   const [games, setGames] = useState<Game[]>([]);
@@ -23,7 +31,41 @@ export function useDiscoverFeed(tab: string) {
     return data;
   }, [tab]);
 
+  const fetchSaved = useCallback(async () => {
+    const ids = getSavedGameIds();
+    if (!ids.length) {
+      setGames([]);
+      cursorRef.current = null;
+      setCursor(null);
+      setError("");
+      return;
+    }
+    const details = await Promise.all(ids.map((id) => fetchGameDetail(id).catch(() => null)));
+    const byId = new Map(details.filter(Boolean).map((game) => [game!.id, game!]));
+    const ordered = [...ids].reverse().map((id) => byId.get(id)).filter(Boolean) as Game[];
+    setGames(ordered);
+    cursorRef.current = null;
+    setCursor(null);
+    setError("");
+  }, []);
+
   useEffect(() => {
+    if (tab === "saved") {
+      setLoading(true);
+      setGames([]);
+      cursorRef.current = null;
+      setCursor(null);
+      void fetchSaved()
+        .catch(() => setError("Could not load saved games"))
+        .finally(() => setLoading(false));
+
+      const refresh = () => {
+        void fetchSaved().catch(() => setError("Could not load saved games"));
+      };
+      window.addEventListener(SAVED_GAMES_CHANGED, refresh);
+      return () => window.removeEventListener(SAVED_GAMES_CHANGED, refresh);
+    }
+
     setLoading(true);
     setGames([]);
     cursorRef.current = null;
@@ -34,9 +76,10 @@ export function useDiscoverFeed(tab: string) {
         else setError("Could not load feed");
       })
       .finally(() => setLoading(false));
-  }, [fetchPage]);
+  }, [tab, fetchPage, fetchSaved]);
 
   const loadMore = useCallback(async () => {
+    if (tab === "saved") return;
     if (!cursorRef.current || loadingMore) return;
     setLoadingMore(true);
     try {
@@ -46,7 +89,7 @@ export function useDiscoverFeed(tab: string) {
     } finally {
       setLoadingMore(false);
     }
-  }, [fetchPage, loadingMore]);
+  }, [fetchPage, loadingMore, tab]);
 
   return { games, loading, loadingMore, error, cursor, loadMore };
 }

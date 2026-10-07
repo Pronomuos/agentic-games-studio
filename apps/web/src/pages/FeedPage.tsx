@@ -2,26 +2,35 @@ import { useEffect, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ClipCard } from "../components/clips/ClipCard";
 import { ClipFeed } from "../components/clips/ClipFeed";
-import { useDiscoverFeed } from "../hooks/useDiscoverFeed";
+import { normalizeFeedTab, useDiscoverFeed } from "../hooks/useDiscoverFeed";
 import { useAuth } from "../state/auth";
 import { PRODUCT_NAME } from "../lib/brand";
+import { isMockDataEnabled } from "../lib/mock-mode";
 
 const TAB_LABELS: Record<string, string> = {
   trending: "Feed",
   new: "Explore",
-  following: "Following",
+  saved: "Saved",
 };
 
 export function FeedPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const tab = ["trending", "new", "following"].includes(params.get("tab") ?? "") ? params.get("tab")! : "trending";
+  const tab = normalizeFeedTab(params.get("tab"));
   const focusGameId = params.get("game");
-  /** Explore is the only grid; opening a game switches to the same clip feed as For You. */
-  const exploreGrid = tab === "new" && !focusGameId;
-  const showClipFeed = !exploreGrid;
 
-  const { session, showAuth } = useAuth();
+  useEffect(() => {
+    if (params.get("tab") === "following") {
+      const next = new URLSearchParams(params);
+      next.set("tab", "saved");
+      navigate({ search: next.toString() }, { replace: true });
+    }
+  }, [navigate, params]);
+  /** Explore & Saved use the card grid until a game is opened (then clip feed). */
+  const gridBrowse = (tab === "new" || tab === "saved") && !focusGameId;
+  const showClipFeed = !gridBrowse;
+
+  const { showAuth } = useAuth();
   const { games, loading, loadingMore, error, loadMore } = useDiscoverFeed(tab);
   const loadMoreRef = useRef<HTMLDivElement>(null);
 
@@ -40,7 +49,6 @@ export function FeedPage() {
   }, [loadMore, games.length, showClipFeed]);
 
   const openClip = (gameId: string) => {
-    if (tab === "following" && !session) return showAuth();
     navigate(tab === "trending" ? `/?game=${gameId}` : `/?tab=${tab}&game=${gameId}`);
   };
 
@@ -71,7 +79,7 @@ export function FeedPage() {
       <div className={`discover-shell ${showClipFeed ? "discover-feed-page" : "discover-grid-shell"}`}>
         <div className="empty-state">
           <b>{error === "auth" ? "Sign in required" : "Oops!"}</b>
-          <p>{error === "auth" ? "Following is available after you sign in." : error}</p>
+          <p>{error === "auth" ? "Sign in to view this feed." : error}</p>
           {error === "auth" && (
             <button type="button" className="primary" onClick={() => showAuth()}>
               Sign in
@@ -86,8 +94,12 @@ export function FeedPage() {
     return (
       <div className={`discover-shell ${showClipFeed ? "discover-feed-page" : "discover-grid-shell"}`}>
         <div className="empty-state">
-          <b>Nothing here yet</b>
-          <p>{`Games will show up here once creators publish through ${PRODUCT_NAME} Creator Tools.`}</p>
+          <b>{tab === "saved" ? "No saved games yet" : "Nothing here yet"}</b>
+          <p>
+            {tab === "saved"
+              ? "Tap Save on a game in the feed to bookmark it here."
+              : `Games will show up here once creators publish through ${PRODUCT_NAME} Creator Tools.`}
+          </p>
         </div>
       </div>
     );
@@ -110,9 +122,15 @@ export function FeedPage() {
     <div className="discover-shell discover-grid-shell">
       <header className="feed-grid-head">
         <div>
-          <span className="eyebrow">EXPLORE</span>
+          <span className="eyebrow">{tab === "saved" ? "SAVED" : "EXPLORE"}</span>
           <h1>{TAB_LABELS[tab]}</h1>
-          <p>Tap a game to open the full-screen player.</p>
+          <p>
+            {tab === "saved"
+              ? "Games you bookmarked from the feed."
+              : isMockDataEnabled()
+                ? "Cards use local builds from your machine — open the feed and tap Play."
+                : "Tap a game to open the full-screen player."}
+          </p>
         </div>
       </header>
       <div className="feed-clip-grid">

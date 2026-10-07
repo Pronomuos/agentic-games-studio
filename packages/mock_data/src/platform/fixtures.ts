@@ -108,3 +108,31 @@ export const MOCK_DEMO_SESSION_USER = {
   image: null as string | null,
   emailVerified: true,
 };
+
+/** Real titles/copy when a local build is wired (feed still uses mock ids for API). */
+export const MOCK_LOCAL_DISPLAY: Record<string, { title: string; description?: string }> = {
+  "mock-sky-rail-rumble": { title: "Echo Station", description: "Co-op orbital station — local build." },
+  "mock-moss-maze": { title: "Three.js Site", description: "Local arcade build." },
+  "mock-buddy-brawl": { title: "Capybara Turbo Slide", description: "3D slide — local build." },
+  "mock-moon-miner": { title: "VOLT", description: "Electric mosquito platformer — local build." },
+  "mock-tiny-tactics": { title: "Three.js Template", description: "Starter template dist." },
+  "mock-neon-drift": { title: "VOLT (Neon slot)", description: "Same local build as Moon Miner card." },
+  "mock-orbit-dash": { title: "Echo Station (alt)", description: "Local echo-station build." },
+  "mock-crystal-link": { title: "Three.js Site (alt)", description: "Local three-js-8 build." },
+  "mock-ghost-garden": { title: "Под листом", description: "Cozy 3D life under the floorboards — local build." },
+  "mock-dream-draft": { title: "Three.js Template (draft)", description: "Local template dist." },
+};
+
+/** Dev-only: Vite serves `/local-play/<slug>/` from `local-games.manifest.json` at repo root. */
+export const MOCK_LOCAL_PLAY_URLS: Record<string, string> = {
+  "mock-sky-rail-rumble": "/local-play/echo-station/index.html",
+  "mock-moss-maze": "/local-play/three-js-8/index.html",
+  "mock-buddy-brawl": "/local-play/capybara-slide/index.html",
+  "mock-moon-miner": "/local-play/volt-mosquito/index.html",
+  "mock-tiny-tactics": "/local-play/threejs-template/index.html",
+  "mock-neon-drift": "/local-play/volt-mosquito/index.html",
+  "mock-orbit-dash": "/local-play/echo-station/index.html",
+  "mock-crystal-link": "/local-play/three-js-8/index.html",
+  "mock-ghost-garden": "/local-play/pod-listom/index.html",
+  "mock-dream-draft": "/local-play/threejs-template/index.html",
+};

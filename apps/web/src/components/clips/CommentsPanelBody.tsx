@@ -4,19 +4,18 @@ import { fetchComments, postComment } from "../../lib/game-social";
 import { useAuth } from "../../state/auth";
 import type { Comment } from "../../types";
 import { CommentRow } from "../CommentRow";
+import { FeedPanelHeader } from "./FeedPanelHeader";
 
 export function CommentsPanelBody({
   gameId,
   gameTitle,
   commentCount,
   onClose,
-  layout,
 }: {
   gameId: string;
   gameTitle: string;
   commentCount: number;
   onClose: () => void;
-  layout: "dock" | "sheet";
 }) {
   const { session, showAuth } = useAuth();
   const [comments, setComments] = useState<Comment[]>([]);
@@ -46,39 +45,32 @@ export function CommentsPanelBody({
 
   return (
     <>
-      <header className="clip-comments-header">
-        <div className="clip-comments-title">
-          <h2>Comments</h2>
-          <span>{formatCount(commentCount)}</span>
+      <FeedPanelHeader title="Comments" count={formatCount(commentCount)} subtitle={gameTitle} onClose={onClose} />
+
+      <div className="clip-comments-body feed-panel-body feed-panel-body--fill">
+        <div className="clip-comments-sort feed-panel-ink-rule" role="tablist">
+          <button type="button" role="tab" aria-selected={sort === "top"} className={sort === "top" ? "active" : ""} onClick={() => setSort("top")}>
+            Top
+          </button>
+          <button type="button" role="tab" aria-selected={sort === "new"} className={sort === "new" ? "active" : ""} onClick={() => setSort("new")}>
+            Newest
+          </button>
         </div>
-        <button type="button" className="clip-comments-close" onClick={onClose} aria-label="Close">
-          ×
-        </button>
-      </header>
-      {layout === "dock" ? null : <p className="clip-comments-game">{gameTitle}</p>}
 
-      <div className="clip-comments-sort" role="tablist">
-        <button type="button" role="tab" aria-selected={sort === "top"} className={sort === "top" ? "active" : ""} onClick={() => setSort("top")}>
-          Top
-        </button>
-        <button type="button" role="tab" aria-selected={sort === "new"} className={sort === "new" ? "active" : ""} onClick={() => setSort("new")}>
-          Newest
-        </button>
-      </div>
-
-      <div className="clip-comments-scroll" ref={scrollRef}>
-        {loading ? (
-          <div className="clip-comments-empty">Loading comments…</div>
-        ) : comments.length ? (
-          comments.map((item) => (
-            <CommentRow comment={item} gameId={gameId} reload={loadComments} variant="clip" key={item.id} />
-          ))
-        ) : (
-          <div className="clip-comments-empty">
-            <b>No comments yet</b>
-            <p>Be the first to comment.</p>
-          </div>
-        )}
+        <div className="clip-comments-scroll" ref={scrollRef}>
+          {loading ? (
+            <div className="clip-comments-empty">Loading comments…</div>
+          ) : comments.length ? (
+            comments.map((item) => (
+              <CommentRow comment={item} gameId={gameId} reload={loadComments} variant="clip" key={item.id} />
+            ))
+          ) : (
+            <div className="clip-comments-empty">
+              <b>No comments yet</b>
+              <p>Be the first to comment.</p>
+            </div>
+          )}
+        </div>
       </div>
 
       <form className="clip-comments-composer" onSubmit={sendComment}>
