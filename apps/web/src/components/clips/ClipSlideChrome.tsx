@@ -70,8 +70,9 @@ export function ClipSlideOuterWrap({
   onCloseDetails: () => void;
   children: ReactNode;
 }) {
-  // Keep cluster mounted while expanded — toggling layout used to remount the slide iframe.
-  const desktopCluster = wideLayout && active;
+  // Reserve the same right-column width for every desktop slide so inactive
+  // cards stay horizontally aligned with the active card while scrolling.
+  const desktopCluster = wideLayout;
 
   if (desktopCluster) {
     return (
@@ -89,19 +90,23 @@ export function ClipSlideOuterWrap({
         {!fullscreen && (
           <>
             <div className="feed-slide-right-chrome">
-              <FeedPlayerControlsOutsideColumn {...playerProps} />
-              <FeedTikTokRailActions
-                game={game}
-                core={core}
-                commentsOpen={commentsOpen}
-                detailsOpen={detailsOpen}
-                onOpenComments={onOpenComments}
-                onOpenDetails={onOpenDetails}
-                placement="aside"
-                profileOpensDetails
-              />
+              {active && (
+                <>
+                  <FeedPlayerControlsOutsideColumn {...playerProps} />
+                  <FeedTikTokRailActions
+                    game={game}
+                    core={core}
+                    commentsOpen={commentsOpen}
+                    detailsOpen={detailsOpen}
+                    onOpenComments={onOpenComments}
+                    onOpenDetails={onOpenDetails}
+                    placement="aside"
+                    profileOpensDetails
+                  />
+                </>
+              )}
             </div>
-            {commentsOpen && (
+            {active && commentsOpen && (
               <aside className="clip-comments-dock" aria-label={`Comments: ${game.title}`}>
                 <CommentsPanelBody
                   gameId={game.id}
@@ -111,7 +116,7 @@ export function ClipSlideOuterWrap({
                 />
               </aside>
             )}
-            {detailsOpen && (
+            {active && detailsOpen && (
               <aside className="clip-details-dock clip-comments-dock" aria-label={`About: ${game.title}`}>
                 <FeedGameDetailsPanel game={game} core={core} onClose={onCloseDetails} layout="dock" />
               </aside>

@@ -60,7 +60,7 @@ function localPlayPlugin(enabled: boolean): Plugin {
       }
       response.statusCode = 200;
       response.setHeader("Content-Type", contentType(file));
-      createReadStream(file).pipe(response as NodeJS.WritableStream);
+      createReadStream(file).pipe(response as unknown as NodeJS.WritableStream);
     });
   };
   return {
