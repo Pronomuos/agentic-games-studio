@@ -155,12 +155,12 @@ export function GamesCatalog({
   return (
     <main className="catalog">
       <header className="arcade-header">
-        <div className="brand-lockup" aria-label="Romax Games">
+        <div className="brand-lockup" aria-label="Flumen Games">
           <span className="brand-sprite" aria-hidden="true">
             <i />
           </span>
           <span>
-            <strong>ROMAX</strong>
+            <strong>FLUMEN</strong>
             <small>PLAY LAB</small>
           </span>
         </div>
@@ -310,7 +310,7 @@ export function GamesCatalog({
         <span className="creator-bot" aria-hidden="true"><i /></span>
         <span>
           <small>GOT A GAME IN YOUR HEAD?</small>
-          <strong>Build it with the Romax bot.</strong>
+          <strong>Build it with the Flumen bot.</strong>
         </span>
         <button type="button" className="pixel-button" onClick={onCreate}>
           Start
@@ -318,7 +318,7 @@ export function GamesCatalog({
       </aside>
 
       <footer className="arcade-footer">
-        <span>ROMAX GAMES</span>
+        <span>FLUMEN GAMES</span>
         <span aria-hidden="true">· · ✦ · ·</span>
         <span>MADE IN TELEGRAM</span>
       </footer>

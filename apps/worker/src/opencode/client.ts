@@ -86,7 +86,7 @@ async function syncWorkspaceOpenCodeConfig(
   try {
     agentsMd = readFileSync(builderPromptPath, "utf8");
   } catch {
-    agentsMd = "# Romax Games\nSee src/main.ts (Three.js starter).\n";
+    agentsMd = "# Flumen Games\nSee src/main.ts (Three.js starter).\n";
   }
   await writeWorkspaceFiles(session, [
     { path: "AGENTS.md", content: agentsMd },

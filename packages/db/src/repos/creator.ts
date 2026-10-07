@@ -223,7 +223,7 @@ export async function finishCreatorDeployment(db: Db, id: string, artifactUrl: s
     ) });
     if (conversation) {
       const messageId = newId("msg");
-      const text = `Черновик «${game!.title}» готов. Открой Romax Mini App, проверь игру и нажми «Опубликовать».`;
+      const text = `Черновик «${game!.title}» готов. Открой Flumen Mini App, проверь игру и нажми «Опубликовать».`;
       await tx.insert(conversationMessages).values({
         id: messageId, conversationId: conversation.id, direction: "outbound",
         text, deliveryStatus: "pending",

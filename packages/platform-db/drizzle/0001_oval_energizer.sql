@@ -1,0 +1,2 @@
+ALTER TABLE "platform_comments" ADD COLUMN "client_request_id" text;--> statement-breakpoint
+CREATE UNIQUE INDEX "platform_comments_user_request_unique" ON "platform_comments" USING btree ("user_id","client_request_id");

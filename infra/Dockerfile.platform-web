@@ -1,0 +1,13 @@
+FROM node:20-bookworm-slim AS build
+RUN corepack enable
+WORKDIR /app
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml turbo.json tsconfig.base.json ./
+COPY patches ./patches
+COPY packages/shared ./packages/shared
+COPY packages/mock_data ./packages/mock_data
+COPY apps/web ./apps/web
+RUN pnpm install --frozen-lockfile
+RUN pnpm --filter @flumen/shared build && pnpm --filter @flumen/mock-data build && pnpm --filter @flumen/web build
+FROM caddy:2-alpine
+COPY --from=build /app/apps/web/dist /srv
+COPY infra/caddy/Caddyfile.platform-web /etc/caddy/Caddyfile

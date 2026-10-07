@@ -94,7 +94,7 @@ export function App() {
       apiUrl={API_URL}
       initData={initData}
       onBack={() => setShowCreator(false)}
-      onBuildWithRomax={() => window.open(`https://t.me/${BOT_USERNAME}`, "_blank")}
+      onBuildWithFlumen={() => window.open(`https://t.me/${BOT_USERNAME}`, "_blank")}
     />;
     return (
       <div className="app">
@@ -132,7 +132,7 @@ export function App() {
     return (
       <div className="app">
         <header className="header">
-          <h1>Romax Games</h1>
+          <h1>Flumen Games</h1>
         </header>
         <div className="content" style={{ padding: 16 }}>
           {error}
@@ -171,7 +171,7 @@ export function App() {
         <p className="csp-note">Games are opened without passing Telegram initData to the canvas.</p>
       </div>
       <footer className="footer">
-        Made with Romax Games{" "}
+        Made with Flumen Games{" "}
         <button
           type="button"
           className="btn secondary"

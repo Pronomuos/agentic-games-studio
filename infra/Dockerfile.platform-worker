@@ -1,0 +1,12 @@
+FROM node:20-bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends unzip ca-certificates && rm -rf /var/lib/apt/lists/* && corepack enable
+WORKDIR /app
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml turbo.json tsconfig.base.json ./
+COPY patches ./patches
+COPY packages/shared ./packages/shared
+COPY packages/platform-db ./packages/platform-db
+COPY apps/platform-worker ./apps/platform-worker
+RUN pnpm install --frozen-lockfile
+RUN pnpm --filter @flumen/shared build && pnpm --filter @flumen/platform-db build && pnpm --filter @flumen/platform-worker build
+WORKDIR /app/apps/platform-worker
+CMD ["node", "dist/index.js"]

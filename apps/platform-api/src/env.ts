@@ -1,0 +1,43 @@
+function required(name: string) {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} is required`);
+  return value;
+}
+
+function optional(name: string, fallback: string) {
+  return process.env[name] ?? fallback;
+}
+
+export const env = {
+  nodeEnv: optional("NODE_ENV", "development"),
+  host: optional("PLATFORM_API_HOST", "0.0.0.0"),
+  port: Number(optional("PLATFORM_API_PORT", "3200")),
+  databaseUrl: required("PLATFORM_DATABASE_URL"),
+  redisUrl: optional("REDIS_URL", "redis://localhost:6379"),
+  webPublicUrl: optional("PLATFORM_WEB_PUBLIC_URL", "http://localhost:5180"),
+  apiPublicUrl: optional("PLATFORM_API_PUBLIC_URL", "http://localhost:3200"),
+  playBaseUrl: optional("PLATFORM_PLAY_BASE_URL", "http://localhost:3200/platform-assets"),
+  authSecret: optional("PLATFORM_AUTH_SECRET", "development-only-platform-secret-change-me"),
+  visitorSecret: optional("PLATFORM_VISITOR_SECRET", "development-only-visitor-secret-change-me"),
+  googleClientId: process.env.GOOGLE_CLIENT_ID ?? "",
+  googleClientSecret: process.env.GOOGLE_CLIENT_SECRET ?? "",
+  releaseStorage: optional("PLATFORM_RELEASE_STORAGE", "local"),
+  localUploadsRoot: optional("PLATFORM_LOCAL_UPLOADS_ROOT", new URL("../../../data/platform-uploads", import.meta.url).pathname),
+  localReleasesRoot: optional("PLATFORM_LOCAL_RELEASES_ROOT", new URL("../../../data/platform-releases", import.meta.url).pathname),
+  r2AccountId: process.env.R2_ACCOUNT_ID ?? "",
+  r2AccessKeyId: process.env.R2_ACCESS_KEY_ID ?? "",
+  r2SecretAccessKey: process.env.R2_SECRET_ACCESS_KEY ?? "",
+  uploadBucket: optional("PLATFORM_UPLOAD_BUCKET", "flumen-platform-uploads"),
+  releaseBucket: optional("PLATFORM_RELEASE_BUCKET", "flumen-platform-releases"),
+  archiveLimit: Number(optional("PLATFORM_MAX_ARCHIVE_BYTES", String(1024 ** 3))),
+};
+
+export function assertPlatformConfigured() {
+  if (!Number.isSafeInteger(env.port) || env.port <= 0) throw new Error("Invalid PLATFORM_API_PORT");
+  if (env.nodeEnv !== "production") return;
+  const unsafe = [env.authSecret, env.visitorSecret].some((value) => value.startsWith("development-") || value.length < 32);
+  if (unsafe) throw new Error("Production platform secrets must be at least 32 characters");
+  if (env.releaseStorage === "r2" && (!env.r2AccountId || !env.r2AccessKeyId || !env.r2SecretAccessKey)) {
+    throw new Error("R2 credentials are required for platform storage");
+  }
+}

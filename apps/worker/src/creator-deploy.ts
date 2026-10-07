@@ -171,7 +171,7 @@ export async function processCreatorDeployment(db: Db, deploymentId: string) {
   if (deployment.status !== "uploaded" && deployment.status !== "validating") return;
   const active = await markCreatorDeploymentValidating(db, deploymentId);
   if (!active) return;
-  const temp = await mkdtemp(join(tmpdir(), "romax-creator-"));
+  const temp = await mkdtemp(join(tmpdir(), "flumen-creator-"));
   try {
     const archive = join(temp, "build.zip");
     const extracted = join(temp, "web");

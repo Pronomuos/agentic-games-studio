@@ -11,9 +11,9 @@ type Pairing = { id: string; code: string; status?: string; deviceName?: string 
 type Device = { id: string; name: string; revokedAt: string | null };
 
 export function CreatorStudio({
-  apiUrl, initData, onBack, onBuildWithRomax,
+  apiUrl, initData, onBack, onBuildWithFlumen,
 }: {
-  apiUrl: string; initData: string; onBack: () => void; onBuildWithRomax: () => void;
+  apiUrl: string; initData: string; onBack: () => void; onBuildWithFlumen: () => void;
 }) {
   const [choice, setChoice] = useState<"choose" | "external">("choose");
   const [title, setTitle] = useState("");
@@ -132,7 +132,7 @@ export function CreatorStudio({
 
   const game = games.find((item) => item.gameId === selected);
   const instructions = selected
-    ? `Подключи Romax MCP: npx -y @romax/creator-tools mcp. В Mini App получи код привязки, вызови connect_romax с этим кодом и дождись моего подтверждения. Игра уже создана; её game_id: ${selected}. Собери готовый WebGL/HTML5 экспорт с index.html в корне, вызови deploy_preview с game_id и build_dir, затем deployment_status. Если проверка вернёт ошибку — исправь проект и повтори. Публиковать игру буду я в Mini App.`
+    ? `Подключи Flumen MCP: npx -y @flumen/creator-tools mcp. В Mini App получи код привязки, вызови connect_flumen с этим кодом и дождись моего подтверждения. Игра уже создана; её game_id: ${selected}. Собери готовый WebGL/HTML5 экспорт с index.html в корне, вызови deploy_preview с game_id и build_dir, затем deployment_status. Если проверка вернёт ошибку — исправь проект и повтори. Публиковать игру буду я в Mini App.`
     : "";
 
   async function copyInstructions() {
@@ -150,14 +150,14 @@ export function CreatorStudio({
     <main className="creator-studio">
       <header className="creator-header">
         <button type="button" className="creator-back" onClick={onBack}>← Каталог</button>
-        <strong>ROMAX · CREATE</strong>
+        <strong>FLUMEN · CREATE</strong>
       </header>
       {choice === "choose" ? (
         <section className="creator-panel">
           <span className="creator-kicker">MAKE SOMETHING PLAYABLE</span>
           <h1>Создай игру<br />по-своему.</h1>
-          <button type="button" className="creator-option" onClick={onBuildWithRomax}>
-            <strong>Создать с Romax →</strong>
+          <button type="button" className="creator-option" onClick={onBuildWithFlumen}>
+            <strong>Создать с Flumen →</strong>
             <span>Опиши идею в Telegram — мы соберём игру вместе.</span>
           </button>
           <button type="button" className="creator-option" onClick={() => setChoice("external")}>
@@ -166,7 +166,7 @@ export function CreatorStudio({
           </button>
         </section>
       ) : !initData ? (
-        <section className="creator-panel"><h1>Открой Romax в Telegram</h1><p>Для привязки агента и публикации нужна проверенная Telegram-сессия Mini App.</p></section>
+        <section className="creator-panel"><h1>Открой Flumen в Telegram</h1><p>Для привязки агента и публикации нужна проверенная Telegram-сессия Mini App.</p></section>
       ) : (
         <section className="creator-panel">
           <span className="creator-kicker">PUBLISH FROM YOUR AGENT</span>
@@ -193,7 +193,7 @@ export function CreatorStudio({
             <p>2. Скопируй инструкцию в Codex, Claude или другой агент.</p>
             <button type="button" onClick={() => void copyInstructions()}>{copied ? "Скопировано" : "Скопировать инструкцию"}</button>
             <details><summary>Инструкция</summary><p className="creator-instructions">{instructions}</p></details>
-            <p>CLI: <code>npx -y @romax/creator-tools connect КОД</code>, затем <code>npx -y @romax/creator-tools deploy --game {game.gameId} --dir dist</code>.</p>
+            <p>CLI: <code>npx -y @flumen/creator-tools connect КОД</code>, затем <code>npx -y @flumen/creator-tools deploy --game {game.gameId} --dir dist</code>.</p>
             <p>3. Проверь загрузку и опубликуй.</p>
             <p>Статус: <strong>{game.deployment?.status ?? "Ожидаем загрузку"}</strong></p>
             {game.deployment?.status === "failed" && <p className="creator-error">{game.deployment.errorCode}: {game.deployment.errorMessage}</p>}

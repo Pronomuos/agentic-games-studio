@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <title>Flumen Mock Play</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; }
+      body {
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        font-family: system-ui, sans-serif;
+        background: radial-gradient(circle at 30% 20%, #6c44dd, #181818 65%);
+        color: #fff;
+        touch-action: manipulation;
+      }
+      .wrap { text-align: center; padding: 24px; }
+      h1 { font-size: 1.4rem; margin-bottom: 8px; letter-spacing: 0.02em; }
+      p { opacity: 0.85; margin-bottom: 20px; font-size: 0.95rem; }
+      canvas {
+        border: 3px solid #181818;
+        box-shadow: 6px 6px 0 #ffd43b;
+        background: #0f0f14;
+        max-width: min(92vw, 420px);
+        height: auto;
+      }
+      .score { margin-top: 14px; font-weight: 800; font-size: 1.1rem; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1 id="title">Flumen Demo</h1>
+      <p>Tap the circles — mock game for the local feed.</p>
+      <canvas id="c" width="360" height="360" aria-label="Mock game"></canvas>
+      <div class="score">Score: <span id="score">0</span></div>
+    </div>
+    <script>
+      const params = new URLSearchParams(location.search);
+      const title = params.get("title") || "Flumen Demo";
+      document.getElementById("title").textContent = title;
+      document.title = title;
+
+      const canvas = document.getElementById("c");
+      const ctx = canvas.getContext("2d");
+      let score = 0;
+      const scoreEl = document.getElementById("score");
+      const targets = [];
+      const colors = ["#ff4b37", "#ffd43b", "#65dda6", "#6c44dd", "#ff4fa7"];
+
+      function spawn() {
+        const r = 18 + Math.random() * 22;
+        targets.push({
+          x: r + Math.random() * (canvas.width - r * 2),
+          y: r + Math.random() * (canvas.height - r * 2),
+          r,
+          c: colors[(Math.random() * colors.length) | 0],
+          ttl: 120 + Math.random() * 80,
+        });
+      }
+
+      for (let i = 0; i < 4; i++) spawn();
+
+      canvas.addEventListener("pointerdown", (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const sx = canvas.width / rect.width;
+        const sy = canvas.height / rect.height;
+        const x = (e.clientX - rect.left) * sx;
+        const y = (e.clientY - rect.top) * sy;
+        for (let i = targets.length - 1; i >= 0; i--) {
+          const t = targets[i];
+          const dx = x - t.x;
+          const dy = y - t.y;
+          if (dx * dx + dy * dy <= t.r * t.r) {
+            targets.splice(i, 1);
+            score += Math.ceil(t.r);
+            scoreEl.textContent = String(score);
+            spawn();
+            break;
+          }
+        }
+      });
+
+      function frame() {
+        ctx.fillStyle = "#0f0f14";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        for (let i = targets.length - 1; i >= 0; i--) {
+          const t = targets[i];
+          t.ttl -= 1;
+          if (t.ttl <= 0) {
+            targets.splice(i, 1);
+            spawn();
+            continue;
+          }
+          ctx.beginPath();
+          ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2);
+          ctx.fillStyle = t.c;
+          ctx.fill();
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = "#181818";
+          ctx.stroke();
+        }
+        requestAnimationFrame(frame);
+      }
+      frame();
+    </script>
+  </body>
+</html>

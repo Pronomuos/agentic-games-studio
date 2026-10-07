@@ -1,0 +1,66 @@
+name: flumen-platform
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment: { POSTGRES_USER: flumen, POSTGRES_PASSWORD: "${PLATFORM_POSTGRES_PASSWORD:-flumen}", POSTGRES_DB: flumen_platform }
+    volumes: [flumen_platform_pg:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U flumen -d flumen_platform"], interval: 5s, timeout: 3s, retries: 20 }
+    networks: [backend]
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [flumen_platform_redis:/data]
+    networks: [backend]
+  migrate:
+    build: { context: .., dockerfile: infra/Dockerfile.platform-migrate }
+    environment: { PLATFORM_DATABASE_URL: "postgresql://flumen:${PLATFORM_POSTGRES_PASSWORD:-flumen}@postgres:5432/flumen_platform" }
+    depends_on: { postgres: { condition: service_healthy } }
+    networks: [backend]
+  platform-api:
+    build: { context: .., dockerfile: infra/Dockerfile.platform-api }
+    restart: unless-stopped
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      NODE_ENV: production
+      PLATFORM_DATABASE_URL: "postgresql://flumen:${PLATFORM_POSTGRES_PASSWORD:-flumen}@postgres:5432/flumen_platform"
+      REDIS_URL: redis://redis:6379
+      PLATFORM_API_PORT: 3200
+      PLATFORM_LOCAL_UPLOADS_ROOT: /data/uploads
+      PLATFORM_LOCAL_RELEASES_ROOT: /data/releases
+    volumes: [flumen_platform_uploads:/data/uploads, flumen_platform_releases:/data/releases]
+    depends_on: { migrate: { condition: service_completed_successfully }, redis: { condition: service_started } }
+    networks: [frontend, backend]
+  platform-worker:
+    build: { context: .., dockerfile: infra/Dockerfile.platform-worker }
+    restart: unless-stopped
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      PLATFORM_DATABASE_URL: "postgresql://flumen:${PLATFORM_POSTGRES_PASSWORD:-flumen}@postgres:5432/flumen_platform"
+      REDIS_URL: redis://redis:6379
+      PLATFORM_LOCAL_UPLOADS_ROOT: /data/uploads
+      PLATFORM_LOCAL_RELEASES_ROOT: /data/releases
+    volumes: [flumen_platform_uploads:/data/uploads, flumen_platform_releases:/data/releases]
+    depends_on: { migrate: { condition: service_completed_successfully }, redis: { condition: service_started } }
+    networks: [backend]
+  platform-web:
+    build: { context: .., dockerfile: infra/Dockerfile.platform-web }
+    restart: unless-stopped
+    networks: [frontend]
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    env_file:
+      - path: ../.env
+        required: false
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes: [./caddy/Caddyfile.platform:/etc/caddy/Caddyfile:ro, flumen_platform_caddy_data:/data, flumen_platform_caddy_config:/config]
+    depends_on: [platform-api, platform-web]
+    networks: [frontend]
+networks: { frontend: {}, backend: {} }
+volumes: { flumen_platform_pg: {}, flumen_platform_redis: {}, flumen_platform_uploads: {}, flumen_platform_releases: {}, flumen_platform_caddy_data: {}, flumen_platform_caddy_config: {} }

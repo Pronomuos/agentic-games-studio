@@ -15,7 +15,7 @@ import { packageBuild } from "../packages/creator-tools/dist/index.js";
 
 const url = process.env.TEST_CREATOR_DATABASE_URL;
 test("external game, pairing, idempotent deployment and revocation", { skip: !url }, async (t) => {
-  if (!new URL(url).pathname.includes("romax_test")) throw new Error("Refusing to run creator integration test outside a romax_test database");
+  if (!new URL(url).pathname.includes("flumen_test")) throw new Error("Refusing to run creator integration test outside a flumen_test database");
   const db = createDb(url);
   t.after(() => db.$client.end());
   const user = await findOrCreateUserByTelegram(db, `test-${Date.now()}`, { firstName: "Creator" });
@@ -56,8 +56,8 @@ test("external game, pairing, idempotent deployment and revocation", { skip: !ur
 });
 
 test("worker validates ZIP and installs an immutable local draft", { skip: !url }, async (t) => {
-  if (!new URL(url).pathname.includes("romax_test")) throw new Error("Refusing to run outside romax_test");
-  const root = await mkdtemp(join(tmpdir(), "romax-worker-test-"));
+  if (!new URL(url).pathname.includes("flumen_test")) throw new Error("Refusing to run outside flumen_test");
+  const root = await mkdtemp(join(tmpdir(), "flumen-worker-test-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   process.env.RELEASE_STORAGE = "local";
   process.env.LOCAL_CREATOR_UPLOADS_ROOT = join(root, "uploads");

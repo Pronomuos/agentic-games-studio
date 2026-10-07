@@ -16,7 +16,7 @@ export function GamePlayer({
 
   return (
     <iframe
-      title={`Romax game ${mode}`}
+      title={`Flumen game ${mode}`}
       src={url}
       allow="fullscreen; accelerometer; gyroscope"
       referrerPolicy="no-referrer"

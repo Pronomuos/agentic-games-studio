@@ -1,0 +1,567 @@
+import { MOCK_CATALOG_GAMES } from "../catalog.js";
+import {
+  MOCK_CATALOG_OWNER,
+  MOCK_CREATOR_DEFS,
+  MOCK_DEMO_SESSION_USER,
+  MOCK_DEMO_USER_ID,
+  MOCK_GAME_DESCRIPTIONS,
+  MOCK_SYNTHETIC_GAMES,
+} from "./fixtures.js";
+import type { Comment, Creator, Game, GameDetail, Profile, Session } from "./types.js";
+
+const CREATOR_BY_ID = new Map(MOCK_CREATOR_DEFS.map((c) => [c.id, c]));
+const CREATOR_BY_HANDLE = new Map(MOCK_CREATOR_DEFS.map((c) => [c.handle, c]));
+
+function creatorRef(id: string): Creator {
+  const c = CREATOR_BY_ID.get(id)!;
+  return { id: c.id, handle: c.handle, displayName: c.displayName, avatarUrl: null };
+}
+
+function slugify(title: string) {
+  return title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+
+function isoDaysAgo(days: number) {
+  const d = new Date();
+  d.setDate(d.getDate() - days);
+  return d.toISOString();
+}
+
+function buildGame(
+  spec: {
+    id: string;
+    title: string;
+    category: string;
+    engine: string;
+    thumbnailUrl: string | null;
+    ownerId: string;
+  },
+  index: number,
+): Game {
+  const owner = creatorRef(spec.ownerId);
+  return {
+    id: spec.id,
+    title: spec.title,
+    slug: slugify(spec.title),
+    description: MOCK_GAME_DESCRIPTIONS[spec.id] ?? "Demo game from the Flumen mock catalog.",
+    category: spec.category,
+    tags: [spec.category, "demo", "mock"],
+    engine: spec.engine,
+    visibility: "public",
+    thumbnailUrl: spec.thumbnailUrl,
+    playCount: 900 + index * 283,
+    likeCount: 64 + index * 17,
+    commentCount: 2 + (index % 5),
+    publishedAt: isoDaysAgo(1 + (index % 12)),
+    updatedAt: isoDaysAgo(index % 8),
+    creator: owner,
+  };
+}
+
+const catalogGames: Game[] = MOCK_CATALOG_GAMES.map((item, index) => {
+  const ownerId = MOCK_CATALOG_OWNER[item.id] ?? MOCK_DEMO_USER_ID;
+  return buildGame(
+    {
+      id: item.id,
+      title: item.title,
+      category: item.category,
+      engine: item.engine,
+      thumbnailUrl: item.thumbnailUrl,
+      ownerId,
+    },
+    index,
+  );
+});
+
+const syntheticPublic: Game[] = MOCK_SYNTHETIC_GAMES.map((item, index) =>
+  buildGame(
+    {
+      id: item.id,
+      title: item.title,
+      category: item.category,
+      engine: item.engine ?? "threejs",
+      thumbnailUrl: MOCK_CATALOG_GAMES[item.thumbIndex]?.thumbnailUrl ?? null,
+      ownerId: item.ownerId,
+    },
+    catalogGames.length + index,
+  ),
+);
+
+const ALL_PUBLIC_GAMES: Game[] = [...catalogGames, ...syntheticPublic].sort(
+  (a, b) => b.playCount - a.playCount || (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""),
+);
+
+function buildProfiles(): Record<string, Profile> {
+  const profiles: Record<string, Profile> = {};
+  for (const def of MOCK_CREATOR_DEFS) {
+    profiles[def.handle] = {
+      id: def.id,
+      userId: def.id,
+      handle: def.handle,
+      displayName: def.displayName,
+      avatarUrl: null,
+      bio: def.bio,
+      followerCount: def.followerCount,
+      following: def.followedByViewer,
+      games: ALL_PUBLIC_GAMES.filter((g) => g.creator.id === def.id),
+    };
+  }
+  return profiles;
+}
+
+let PROFILES: Record<string, Profile> = buildProfiles();
+
+type StudioRow = Game & {
+  draftReleaseId: string | null;
+  liveReleaseId: string | null;
+  deployment: { id: string; status: string; errorCode: null; errorMessage: null; releaseId: string | null } | null;
+};
+
+const demoOwnedPublic = ALL_PUBLIC_GAMES.filter((g) => g.creator.id === MOCK_DEMO_USER_ID);
+const dreamDraft = buildGame(
+  {
+    id: "mock-dream-draft",
+    title: "Dream Draft",
+    category: "other",
+    engine: "threejs",
+    thumbnailUrl: MOCK_CATALOG_GAMES[5]?.thumbnailUrl ?? null,
+    ownerId: MOCK_DEMO_USER_ID,
+  },
+  99,
+);
+dreamDraft.visibility = "private";
+
+const studioGames: StudioRow[] = [...demoOwnedPublic, dreamDraft].map((game) => {
+  const releaseId = game.visibility === "private" ? null : `rel_${game.id}`;
+  return {
+    ...game,
+    draftReleaseId: game.id === "mock-dream-draft" ? null : `rel_${game.id}`,
+    liveReleaseId: releaseId,
+    deployment:
+      game.id === "mock-dream-draft"
+        ? { id: "dep_draft", status: "validating", errorCode: null, errorMessage: null, releaseId: null }
+        : null,
+    visibility: game.visibility,
+  };
+});
+
+const studioReleases = new Map(
+  studioGames.map((g) => [
+    g.id,
+    [
+      { id: g.liveReleaseId!, createdAt: g.publishedAt ?? g.updatedAt },
+      { id: `rel_${g.id}_prev`, createdAt: isoDaysAgo(14) },
+    ],
+  ]),
+);
+
+let mockSession: Session = { user: MOCK_DEMO_SESSION_USER };
+
+const liked = new Set<string>();
+const followingCreator = new Set<string>(MOCK_CREATOR_DEFS.filter((c) => c.followedByViewer).map((c) => c.id));
+const playCounts = new Map([...ALL_PUBLIC_GAMES, dreamDraft].map((g) => [g.id, g.playCount]));
+const likeCounts = new Map([...ALL_PUBLIC_GAMES, dreamDraft].map((g) => [g.id, g.likeCount]));
+const profileFollowState = new Map(MOCK_CREATOR_DEFS.map((c) => [c.handle, c.followedByViewer]));
+
+const MOCK_COMMENTS: Comment[] = [
+  {
+    id: "comment_mock_1",
+    gameId: "mock-sky-rail-rumble",
+    userId: "user_mock_1",
+    parentId: null,
+    body: "Great pace — want more levels!",
+    likeCount: 4,
+    replyCount: 1,
+    editedAt: null,
+    deletedAt: null,
+    createdAt: isoDaysAgo(0),
+    liked: false,
+    author: { ...PROFILES["pixel-mira"], games: [] },
+    replies: [
+      {
+        id: "comment_mock_1_r1",
+        gameId: "mock-sky-rail-rumble",
+        userId: MOCK_DEMO_USER_ID,
+        parentId: "comment_mock_1",
+        body: "Thanks! Next build is on the way via MCP.",
+        likeCount: 2,
+        replyCount: 0,
+        editedAt: null,
+        deletedAt: null,
+        createdAt: isoDaysAgo(0),
+        liked: false,
+        author: { ...PROFILES["demo-player"], games: [] },
+        replies: [],
+      },
+    ],
+  },
+];
+
+const extraComments: Comment[] = [];
+
+type Notice = {
+  notification: { id: string; type: string; gameId: string | null; readAt: string | null; createdAt: string };
+  actor: { handle: string; displayName: string; avatarUrl: string | null } | null;
+};
+
+let mockNotifications: Notice[] = [
+  {
+    notification: { id: "ntf_1", type: "game_comment", gameId: "mock-sky-rail-rumble", readAt: null, createdAt: isoDaysAgo(0) },
+    actor: { handle: "pixel-mira", displayName: "Pixel Mira", avatarUrl: null },
+  },
+  {
+    notification: { id: "ntf_2", type: "new_follower", gameId: null, readAt: null, createdAt: isoDaysAgo(1) },
+    actor: { handle: "neon-fox", displayName: "Neon Fox", avatarUrl: null },
+  },
+  {
+    notification: { id: "ntf_3", type: "comment_reply", gameId: "mock-moss-maze", readAt: isoDaysAgo(2), createdAt: isoDaysAgo(3) },
+    actor: { handle: "loop-wizard", displayName: "Loop Wizard", avatarUrl: null },
+  },
+  {
+    notification: { id: "ntf_4", type: "creator_published", gameId: "mock-neon-drift", readAt: null, createdAt: isoDaysAgo(0) },
+    actor: { handle: "neon-fox", displayName: "Neon Fox", avatarUrl: null },
+  },
+];
+
+function gameById(id: string) {
+  return ALL_PUBLIC_GAMES.find((g) => g.id === id) ?? studioGames.find((g) => g.id === id);
+}
+
+function playUrlFor(game: Game) {
+  return `/mock-play.html?title=${encodeURIComponent(game.title)}`;
+}
+
+function toDetail(game: Game): GameDetail {
+  const related = ALL_PUBLIC_GAMES.filter((g) => g.id !== game.id && g.category === game.category).slice(0, 4);
+  return {
+    ...game,
+    playCount: playCounts.get(game.id) ?? game.playCount,
+    likeCount: likeCounts.get(game.id) ?? game.likeCount,
+    playUrl: playUrlFor(game),
+    liked: liked.has(game.id),
+    followingCreator: followingCreator.has(game.creator.id),
+    related: related.length ? related : ALL_PUBLIC_GAMES.filter((g) => g.id !== game.id).slice(0, 4),
+  };
+}
+
+function feedItems(tab: string) {
+  if (tab === "new") return [...ALL_PUBLIC_GAMES].sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""));
+  if (tab === "following") {
+    return ALL_PUBLIC_GAMES.filter((g) => followingCreator.has(g.creator.id));
+  }
+  return ALL_PUBLIC_GAMES;
+}
+
+function profileByHandle(handle: string): Profile | undefined {
+  const key = handle.toLowerCase().replace(/^@/, "");
+  const base = PROFILES[key];
+  const def = CREATOR_BY_HANDLE.get(key);
+  if (!base || !def) return undefined;
+  return {
+    ...base,
+    following: profileFollowState.get(key) ?? base.following,
+    followerCount: def.followerCount,
+    games: ALL_PUBLIC_GAMES.filter((g) => g.creator.handle === key).map((g) => ({
+      ...g,
+      playCount: playCounts.get(g.id) ?? g.playCount,
+      likeCount: likeCounts.get(g.id) ?? g.likeCount,
+    })),
+  };
+}
+
+function parsePath(path: string) {
+  const url = new URL(path, "http://mock.local");
+  return { pathname: url.pathname, searchParams: url.searchParams };
+}
+
+function studioListRow(game: StudioRow) {
+  return {
+    id: game.id,
+    title: game.title,
+    slug: game.slug,
+    description: game.description,
+    category: game.category,
+    tags: game.tags,
+    engine: game.engine,
+    visibility: game.visibility,
+    thumbnailUrl: game.thumbnailUrl,
+    draftReleaseId: game.draftReleaseId,
+    liveReleaseId: game.liveReleaseId,
+    publishedAt: game.publishedAt,
+    playCount: playCounts.get(game.id) ?? game.playCount,
+    likeCount: likeCounts.get(game.id) ?? game.likeCount,
+    commentCount: game.commentCount,
+    updatedAt: game.updatedAt,
+    deployment: game.deployment,
+  };
+}
+
+function handleAuth(pathname: string, method: string, init?: RequestInit): unknown | undefined {
+  if (pathname === "/api/auth/get-session" && method === "GET") {
+    return mockSession;
+  }
+  if (pathname === "/api/auth/sign-out" && method === "POST") {
+    mockSession = null;
+    return null;
+  }
+  if (pathname === "/api/auth/sign-in/email" && method === "POST") {
+    mockSession = { user: MOCK_DEMO_SESSION_USER };
+    return { user: mockSession.user };
+  }
+  if (pathname === "/api/auth/sign-up/email" && method === "POST") {
+    const body = init?.body ? (JSON.parse(String(init.body)) as { name?: string; email?: string }) : {};
+    mockSession = {
+      user: {
+        id: MOCK_DEMO_USER_ID,
+        name: body.name?.trim() || "Flumen Player",
+        email: body.email?.trim() || "you@flumen.local",
+        image: null,
+        emailVerified: false,
+      },
+    };
+    return { user: mockSession.user };
+  }
+  if (pathname.startsWith("/api/auth/email-otp/") && method === "POST") {
+    return { ok: true };
+  }
+  if (pathname === "/api/auth/sign-in/social" && method === "POST") {
+    return { url: undefined };
+  }
+  return undefined;
+}
+
+export function mockPlatformApi<T>(path: string, init?: RequestInit): T | undefined {
+  const { pathname, searchParams } = parsePath(path);
+  const method = (init?.method ?? "GET").toUpperCase();
+
+  const auth = handleAuth(pathname, method, init);
+  if (auth !== undefined) return auth as T;
+
+  if (pathname === "/api/feed" && method === "GET") {
+    const tab = searchParams.get("tab") ?? "trending";
+    if (tab === "following" && !mockSession) {
+      throw new Error("unauthorized");
+    }
+    const items = feedItems(tab);
+    return { items, nextCursor: null } as T;
+  }
+
+  if (pathname === "/api/search" && method === "GET") {
+    const q = (searchParams.get("q") ?? "").trim().toLowerCase();
+    const items = q
+      ? ALL_PUBLIC_GAMES.filter(
+          (g) =>
+            g.title.toLowerCase().includes(q) ||
+            g.description.toLowerCase().includes(q) ||
+            g.creator.handle.includes(q) ||
+            g.tags.some((t) => t.includes(q)),
+        )
+      : [];
+    return { items, nextCursor: null } as T;
+  }
+
+  const creatorMatch = pathname.match(/^\/api\/creators\/([^/]+)$/);
+  if (creatorMatch && method === "GET") {
+    const profile = profileByHandle(decodeURIComponent(creatorMatch[1]));
+    if (!profile) throw new Error("not_found");
+    return profile as T;
+  }
+
+  const gameMatch = pathname.match(/^\/api\/games\/([^/]+)$/);
+  if (gameMatch && method === "GET") {
+    const game = gameById(gameMatch[1]);
+    if (!game) throw new Error("not_found");
+    return toDetail(game) as T;
+  }
+
+  const playsMatch = pathname.match(/^\/api\/games\/([^/]+)\/plays$/);
+  if (playsMatch && method === "POST") {
+    const id = playsMatch[1];
+    playCounts.set(id, (playCounts.get(id) ?? 0) + 1);
+    return { counted: true } as T;
+  }
+
+  const likeMatch = pathname.match(/^\/api\/games\/([^/]+)\/like$/);
+  if (likeMatch && (method === "PUT" || method === "DELETE")) {
+    const id = likeMatch[1];
+    const game = gameById(id);
+    if (!game) throw new Error("not_found");
+    const base = likeCounts.get(id) ?? game.likeCount;
+    if (method === "PUT" && !liked.has(id)) {
+      liked.add(id);
+      likeCounts.set(id, base + 1);
+    }
+    if (method === "DELETE" && liked.has(id)) {
+      liked.delete(id);
+      likeCounts.set(id, Math.max(0, base - 1));
+    }
+    return { liked: liked.has(id), likeCount: likeCounts.get(id) ?? base } as T;
+  }
+
+  const commentsMatch = pathname.match(/^\/api\/games\/([^/]+)\/comments$/);
+  if (commentsMatch && method === "GET") {
+    const gameId = commentsMatch[1];
+    const seeded = MOCK_COMMENTS.map((c) => ({
+      ...c,
+      gameId,
+      id: `${c.id}_${gameId}`,
+      replies: c.replies.map((r) => ({ ...r, gameId, id: `${r.id}_${gameId}` })),
+    }));
+    const base = [...seeded, ...extraComments.filter((c) => c.gameId === gameId)];
+    if (!base.length) return seeded.slice(0, 1) as T;
+    return base as T;
+  }
+  if (commentsMatch && method === "POST") {
+    const gameId = commentsMatch[1];
+    const body = init?.body ? (JSON.parse(String(init.body)) as { body?: string; parentId?: string }) : {};
+    const text = body.body?.trim();
+    if (!text) return undefined;
+    const row: Comment = {
+      id: `comment_mock_${Date.now()}`,
+      gameId,
+      userId: mockSession?.user.id ?? "user_you",
+      parentId: body.parentId ?? null,
+      body: text,
+      likeCount: 0,
+      replyCount: 0,
+      editedAt: null,
+      deletedAt: null,
+      createdAt: new Date().toISOString(),
+      liked: false,
+      author: {
+        id: mockSession?.user.id ?? "user_you",
+        handle: "demo-player",
+        displayName: mockSession?.user.name ?? "You",
+        avatarUrl: null,
+        userId: mockSession?.user.id ?? "user_you",
+        bio: PROFILES["demo-player"].bio,
+        followerCount: PROFILES["demo-player"].followerCount,
+        following: false,
+        games: [],
+      },
+      replies: [],
+    };
+    extraComments.push(row);
+    return row as T;
+  }
+
+  const commentLikeMatch = pathname.match(/^\/api\/comments\/([^/]+)\/like$/);
+  if (commentLikeMatch && (method === "PUT" || method === "DELETE")) {
+    return {} as T;
+  }
+
+  const followMatch = pathname.match(/^\/api\/creators\/([^/]+)\/follow$/);
+  if (followMatch && (method === "PUT" || method === "DELETE")) {
+    const id = followMatch[1];
+    const profile = Object.values(PROFILES).find((p) => p.userId === id || p.id === id);
+    const creatorId = profile?.userId ?? id;
+    if (method === "PUT") followingCreator.add(creatorId);
+    else followingCreator.delete(creatorId);
+    if (profile) {
+      const key = profile.handle;
+      const was = profileFollowState.get(key) ?? profile.following;
+      const next = method === "PUT";
+      profileFollowState.set(key, next);
+      const def = CREATOR_BY_HANDLE.get(key);
+      const delta = next && !was ? 1 : !next && was ? -1 : 0;
+      PROFILES[key] = {
+        ...PROFILES[key],
+        following: next,
+        followerCount: (def?.followerCount ?? profile.followerCount) + delta,
+      };
+      if (def && delta) def.followerCount += delta;
+    }
+    return { following: followingCreator.has(creatorId) } as T;
+  }
+
+  if (pathname === "/api/notifications" && method === "GET") {
+    if (!mockSession) throw new Error("unauthorized");
+    const unread = mockNotifications.filter((n) => !n.notification.readAt).length;
+    return { items: mockNotifications, unread } as T;
+  }
+  if (pathname === "/api/notifications" && method === "POST") {
+    if (!mockSession) throw new Error("unauthorized");
+    mockNotifications = mockNotifications.map((item) => ({
+      ...item,
+      notification: { ...item.notification, readAt: item.notification.readAt ?? new Date().toISOString() },
+    }));
+    return { ok: true } as T;
+  }
+
+  if (pathname === "/api/studio/games" && method === "GET") {
+    if (!mockSession) throw new Error("unauthorized");
+    return studioGames.map(studioListRow) as T;
+  }
+
+  if (pathname === "/api/studio/profile" && method === "GET") {
+    if (!mockSession) throw new Error("unauthorized");
+    return PROFILES["demo-player"] as T;
+  }
+
+  if (pathname === "/api/studio/analytics" && method === "GET") {
+    if (!mockSession) throw new Error("unauthorized");
+    const plays = studioGames.reduce((sum, g) => sum + (playCounts.get(g.id) ?? g.playCount), 0);
+    const likes = studioGames.reduce((sum, g) => sum + (likeCounts.get(g.id) ?? g.likeCount), 0);
+    const comments = studioGames.reduce((sum, g) => sum + g.commentCount, 0);
+    return { plays, likes, comments, games: studioGames.length, subscribers: PROFILES["demo-player"].followerCount } as T;
+  }
+
+  const studioGameMatch = pathname.match(/^\/api\/studio\/games\/([^/]+)$/);
+  if (studioGameMatch && method === "GET") {
+    if (!mockSession) throw new Error("unauthorized");
+    const game = studioGames.find((g) => g.id === studioGameMatch[1]);
+    if (!game) throw new Error("not_found");
+    return {
+      ...studioListRow(game),
+      releases: studioReleases.get(game.id) ?? [],
+      metrics: [],
+    } as T;
+  }
+  if (studioGameMatch && method === "PATCH") {
+    if (!mockSession) throw new Error("unauthorized");
+    const game = studioGames.find((g) => g.id === studioGameMatch[1]);
+    if (!game) throw new Error("not_found");
+    const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
+    if (typeof body.title === "string") game.title = body.title.trim().slice(0, 100);
+    if (typeof body.description === "string") game.description = body.description;
+    if (typeof body.category === "string") game.category = body.category;
+    if (Array.isArray(body.tags)) game.tags = body.tags.map(String);
+    if (body.visibility === "private" || body.visibility === "unlisted" || body.visibility === "public") {
+      game.visibility = body.visibility;
+    }
+    game.updatedAt = new Date().toISOString();
+    return studioListRow(game) as T;
+  }
+
+  const restoreMatch = pathname.match(/^\/api\/studio\/games\/([^/]+)\/releases\/restore$/);
+  if (restoreMatch && method === "POST") {
+    if (!mockSession) throw new Error("unauthorized");
+    const game = studioGames.find((g) => g.id === restoreMatch[1]);
+    if (!game) throw new Error("not_found");
+    const body = init?.body ? (JSON.parse(String(init.body)) as { releaseId?: string; visibility?: string }) : {};
+    if (body.releaseId) {
+      game.liveReleaseId = body.releaseId;
+      game.draftReleaseId = body.releaseId;
+    }
+    if (body.visibility === "unlisted" || body.visibility === "public") game.visibility = body.visibility;
+    return studioListRow(game) as T;
+  }
+
+  const authzMatch = pathname.match(/^\/api\/studio\/authorizations\/([^/]+)$/);
+  if (authzMatch && method === "GET") {
+    if (!mockSession) throw new Error("unauthorized");
+    return {
+      id: "authz_demo",
+      deviceName: "Codex Agent (mock)",
+      scopes: ["games:read", "games:write", "games:publish"],
+      expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+    } as T;
+  }
+  const authzApprove = pathname.match(/^\/api\/studio\/authorizations\/([^/]+)\/approve$/);
+  if (authzApprove && method === "POST") {
+    if (!mockSession) throw new Error("unauthorized");
+    return { approved: true } as T;
+  }
+
+  return undefined;
+}

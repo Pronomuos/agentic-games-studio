@@ -8,7 +8,7 @@ import { extractArchive, validateWebBuild } from "../apps/worker/src/creator-dep
 import { releaseContentHeaders } from "../packages/shared/src/release-mime.js";
 
 test("external web build packages and validates without source files", async () => {
-  const root = await mkdtemp(join(tmpdir(), "romax-creator-test-"));
+  const root = await mkdtemp(join(tmpdir(), "flumen-creator-test-"));
   try {
     const build = join(root, "dist");
     const unpacked = join(root, "unpacked");
@@ -26,7 +26,7 @@ test("external web build packages and validates without source files", async () 
 });
 
 test("missing assets and root-relative paths return actionable failures", async () => {
-  const root = await mkdtemp(join(tmpdir(), "romax-creator-test-"));
+  const root = await mkdtemp(join(tmpdir(), "flumen-creator-test-"));
   try {
     await writeFile(join(root, "index.html"), '<script src="missing.js"></script>');
     await assert.rejects(validateWebBuild(root, "html5"), /missing file/);
@@ -36,7 +36,7 @@ test("missing assets and root-relative paths return actionable failures", async 
 });
 
 test("creator packaging rejects symlinked content and missing index", async () => {
-  const root = await mkdtemp(join(tmpdir(), "romax-creator-test-"));
+  const root = await mkdtemp(join(tmpdir(), "flumen-creator-test-"));
   try {
     await assert.rejects(packageBuild(root), /index.html/);
     await writeFile(join(root, "index.html"), "ok");
@@ -46,7 +46,7 @@ test("creator packaging rejects symlinked content and missing index", async () =
 });
 
 test("creator packaging rejects accidental credential files", async () => {
-  const root = await mkdtemp(join(tmpdir(), "romax-creator-test-"));
+  const root = await mkdtemp(join(tmpdir(), "flumen-creator-test-"));
   try {
     await writeFile(join(root, "index.html"), "ok");
     await writeFile(join(root, "service-account.json"), "{}" );

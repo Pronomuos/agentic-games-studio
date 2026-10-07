@@ -1,14 +1,17 @@
-# Romax Creator Tools
+# Flumen Creator Tools
 
-Local MCP server and CLI for uploading ready web-game exports to Romax. The user's Telegram Mini App approves the device and performs final public publishing; this package can only create drafts.
+Локальный CLI и stdio MCP для публикации статических браузерных игр в Flumen. Пакет имеет доступ к `build_dir`, проверяет файлы до загрузки и никогда не передаёт агенту web-cookie пользователя.
 
 ```sh
-npx -y @romax/creator-tools connect CODE
-npx -y @romax/creator-tools games
-npx -y @romax/creator-tools deploy --game GAME_ID --dir dist
-npx -y @romax/creator-tools status DEPLOYMENT_ID
+npx -y @flumen/creator-tools login
+npx -y @flumen/creator-tools games
+npx -y @flumen/creator-tools publish --dir ./dist --title "My Game"
+npx -y @flumen/creator-tools publish --dir ./dist --game GAME_ID
+npx -y @flumen/creator-tools status DEPLOYMENT_ID
 ```
 
-For an MCP client, configure a stdio server with command `npx` and arguments `-y`, `@romax/creator-tools`, `mcp`. In the agent conversation: call `connect_romax` with the Mini App code, ask the user to approve the device, then call `finish_connection`, `list_games`, `deploy_preview` and `deployment_status`.
+Для MCP-клиента настройте stdio server с командой `npx` и аргументами `-y`, `@flumen/creator-tools`, `mcp`. Доступные инструменты: `connect_flumen`, `finish_connection`, `list_games`, `update_game`, `deploy_preview`, `deployment_status` и `publish_game`.
 
-`ROMAX_API_URL` defaults to `https://games-api.flumen.tech`; override it for staging/local development. Set `XDG_CONFIG_HOME` to control where the revocable device credential is stored. The build directory must contain `index.html` at the root and must not contain source secrets, symlinks or hardlinks.
+`publish_game` — основной high-level инструмент: он создаёт или обновляет игру, детерминированно пакует build, ждёт серверную проверку и переключает immutable release. Повтор с тем же build и metadata возвращает существующий результат.
+
+`FLUMEN_API_URL` по умолчанию равен `https://api.flumen.games`. Device credential хранится с правами `0600` в `~/.config/flumen/credentials.json` (или `$XDG_CONFIG_HOME/flumen`). Build должен содержать корневой `index.html` и не должен включать исходные secrets, symlinks или hardlinks.

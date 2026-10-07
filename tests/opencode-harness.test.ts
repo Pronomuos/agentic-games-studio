@@ -160,7 +160,7 @@ test("agent prompts are owned by their runtime apps", () => {
     "utf8",
   );
 
-  assert.match(chatPrompt, /Romax Chat Agent/);
+  assert.match(chatPrompt, /Flumen Chat Agent/);
   assert.match(builderPrompt, /Builder rules/);
   assert.match(visualPrompt, /Visual Designer/);
   assert.match(chatWorkspace, /\.\.\/prompts/);

@@ -1,0 +1,49 @@
+import { useEffect, type ReactNode } from "react";
+import { Navigate, Route, Routes, useParams } from "react-router-dom";
+import { AuthModal } from "./components/AuthModal";
+import { Layout } from "./components/Layout";
+import { NotificationsPage } from "./pages/NotificationsPage";
+import { FeedPage } from "./pages/FeedPage";
+import { GamePage } from "./pages/GamePage";
+import { ProfilePage } from "./pages/ProfilePage";
+import { SearchPage } from "./pages/SearchPage";
+import { ConnectPage, StudioGamePage, StudioPage } from "./pages/studio";
+import { useAuth } from "./state/auth";
+
+function RequireAuth({ children }: { children: ReactNode }) {
+  const { session, loading, showAuth } = useAuth();
+
+  useEffect(() => {
+    if (!loading && !session) showAuth();
+  }, [loading, session, showAuth]);
+
+  if (loading) return <div className="page"><div className="empty-state">Loading…</div></div>;
+  return session ? children : <Navigate to="/" replace />;
+}
+
+function HandleRoute() {
+  const { handle = "" } = useParams();
+  return handle.startsWith("@") ? <ProfilePage /> : <Navigate to="/" replace />;
+}
+
+export default function App() {
+  return (
+    <>
+      <Layout>
+        <Routes>
+          <Route path="/" element={<FeedPage />} />
+          <Route path="/search" element={<SearchPage />} />
+          <Route path="/games/:gameId/:slug?" element={<GamePage />} />
+          <Route path="/:handle" element={<HandleRoute />} />
+          <Route path="/studio/connect" element={<ConnectPage />} />
+          <Route path="/connect" element={<ConnectPage />} />
+          <Route path="/studio" element={<RequireAuth><StudioPage /></RequireAuth>} />
+          <Route path="/studio/games/:gameId" element={<RequireAuth><StudioGamePage /></RequireAuth>} />
+          <Route path="/notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Layout>
+      <AuthModal />
+    </>
+  );
+}

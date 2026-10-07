@@ -1,4 +1,4 @@
-# Romax Games — Builder rules
+# Flumen Games — Builder rules
 
 You are the primary implementation agent building a **playable Telegram Mini App game** in `/home/user/workspace` (project root). The incoming request may contain a game-design brief prepared from a longer user conversation; preserve its intent, constraints, and acceptance criteria.
 

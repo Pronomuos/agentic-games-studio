@@ -1,0 +1,149 @@
+import { randomUUID } from "node:crypto";
+import { and, desc, eq, ilike, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import type { FastifyInstance } from "fastify";
+import {
+  creatorFollows,
+  gameDailyMetrics,
+  gameLikes,
+  gamePlaySessions,
+  gameReleases,
+  games,
+  profiles,
+  type PlatformDb,
+} from "@flumen/platform-db";
+import type { PlatformAuth } from "../auth.js";
+import { productUser } from "../auth.js";
+import { digest, token } from "../ids.js";
+import { env } from "../env.js";
+import { decodeCursor, encodeCursor, gameCard } from "../presentation.js";
+
+const PAGE_SIZE = 24;
+
+function cardSelection() {
+  return {
+    id: games.id,
+    title: games.title,
+    slug: games.slug,
+    description: games.description,
+    category: games.category,
+    tags: games.tags,
+    engine: games.engine,
+    visibility: games.visibility,
+    thumbnailUrl: games.thumbnailUrl,
+    playCount: games.playCount,
+    likeCount: games.likeCount,
+    commentCount: games.commentCount,
+    publishedAt: games.publishedAt,
+    updatedAt: games.updatedAt,
+    ownerId: games.ownerId,
+    handle: profiles.handle,
+    displayName: profiles.displayName,
+    avatarUrl: profiles.avatarUrl,
+    trendingScore: games.trendingScore,
+  };
+}
+
+export function registerPublicRoutes(app: FastifyInstance, db: PlatformDb, auth: PlatformAuth) {
+  app.get("/health", async () => ({ ok: true, service: "flumen-platform-api" }));
+
+  app.get<{ Querystring: { tab?: string; cursor?: string } }>("/api/feed", async (request, reply) => {
+    const tab = ["trending", "new", "following"].includes(request.query.tab ?? "") ? request.query.tab! : "trending";
+    const cursor = decodeCursor(request.query.cursor);
+    const current = tab === "following" ? await productUser(request, db, auth) : null;
+    if (tab === "following" && !current) return reply.code(401).send({ error: "unauthorized" });
+    const base = and(eq(games.visibility, "public"), isNull(games.archivedAt));
+    const cursorCondition = cursor
+      ? tab === "trending"
+        ? or(lt(games.trendingScore, Number(cursor[0])), and(eq(games.trendingScore, Number(cursor[0])), lt(games.id, cursor[1])))
+        : or(lt(games.publishedAt, new Date(cursor[0])), and(eq(games.publishedAt, new Date(cursor[0])), lt(games.id, cursor[1])))
+      : undefined;
+    const followingCondition = current
+      ? inArray(games.ownerId, db.select({ id: creatorFollows.creatorId }).from(creatorFollows).where(eq(creatorFollows.followerId, current.id)))
+      : undefined;
+    const rows = await db.select(cardSelection()).from(games)
+      .innerJoin(profiles, eq(profiles.userId, games.ownerId))
+      .where(and(base, cursorCondition, tab === "following" ? followingCondition : undefined))
+      .orderBy(tab === "trending" ? desc(games.trendingScore) : desc(games.publishedAt), desc(games.id))
+      .limit(PAGE_SIZE + 1);
+    const items = rows.slice(0, PAGE_SIZE);
+    const last = items.at(-1);
+    return {
+      items: items.map(gameCard),
+      nextCursor: rows.length > PAGE_SIZE && last
+        ? encodeCursor(tab === "trending" ? last.trendingScore : last.publishedAt!, last.id)
+        : null,
+    };
+  });
+
+  app.get<{ Querystring: { q?: string; cursor?: string } }>("/api/search", async (request) => {
+    const query = request.query.q?.trim().slice(0, 100) ?? "";
+    if (!query) return { items: [], nextCursor: null };
+    const cursor = decodeCursor(request.query.cursor);
+    const rank = sql<number>`greatest(similarity(${games.title}, ${query}), similarity(${profiles.handle}, ${query}), similarity(${games.description}, ${query}))`;
+    const rows = await db.select({ ...cardSelection(), rank }).from(games)
+      .innerJoin(profiles, eq(profiles.userId, games.ownerId))
+      .where(and(
+        eq(games.visibility, "public"),
+        isNull(games.archivedAt),
+        or(ilike(games.title, `%${query}%`), ilike(games.description, `%${query}%`), ilike(profiles.handle, `%${query}%`), sql`jsonb_exists(${games.tags}, ${query.toLowerCase()})`),
+        cursor ? or(lt(rank, Number(cursor[0])), and(eq(rank, Number(cursor[0])), lt(games.id, cursor[1]))) : undefined,
+      ))
+      .orderBy(desc(rank), desc(games.id)).limit(PAGE_SIZE + 1);
+    const items = rows.slice(0, PAGE_SIZE);
+    const last = items.at(-1);
+    return { items: items.map(gameCard), nextCursor: rows.length > PAGE_SIZE && last ? encodeCursor(last.rank, last.id) : null };
+  });
+
+  app.get<{ Params: { gameId: string } }>("/api/games/:gameId", async (request, reply) => {
+    const current = await productUser(request, db, auth);
+    const [row] = await db.select({ ...cardSelection(), artifactUrl: gameReleases.artifactUrl })
+      .from(games).innerJoin(profiles, eq(profiles.userId, games.ownerId))
+      .leftJoin(gameReleases, eq(gameReleases.id, games.liveReleaseId))
+      .where(eq(games.id, request.params.gameId)).limit(1);
+    if (!row || row.visibility === "private" && row.ownerId !== current?.id || !row.artifactUrl) {
+      return reply.code(404).send({ error: "not_found" });
+    }
+    const [liked, following] = current ? await Promise.all([
+      db.query.gameLikes.findFirst({ where: and(eq(gameLikes.gameId, row.id), eq(gameLikes.userId, current.id)) }),
+      db.query.creatorFollows.findFirst({ where: and(eq(creatorFollows.creatorId, row.ownerId), eq(creatorFollows.followerId, current.id)) }),
+    ]) : [null, null];
+    const related = await db.select(cardSelection()).from(games).innerJoin(profiles, eq(profiles.userId, games.ownerId))
+      .where(and(eq(games.visibility, "public"), isNull(games.archivedAt), lt(games.id, row.id), eq(games.category, row.category)))
+      .orderBy(desc(games.trendingScore)).limit(8);
+    return { ...gameCard(row), playUrl: row.artifactUrl, liked: Boolean(liked), followingCreator: Boolean(following), related: related.map(gameCard) };
+  });
+
+  app.get<{ Params: { handle: string } }>("/api/creators/:handle", async (request, reply) => {
+    const profile = await db.query.profiles.findFirst({ where: eq(profiles.handle, request.params.handle.toLowerCase()) });
+    if (!profile) return reply.code(404).send({ error: "not_found" });
+    const current = await productUser(request, db, auth);
+    const following = current ? await db.query.creatorFollows.findFirst({ where: and(eq(creatorFollows.creatorId, profile.userId), eq(creatorFollows.followerId, current.id)) }) : null;
+    const rows = await db.select(cardSelection()).from(games).innerJoin(profiles, eq(profiles.userId, games.ownerId))
+      .where(and(eq(games.ownerId, profile.userId), eq(games.visibility, "public"), isNull(games.archivedAt)))
+      .orderBy(desc(games.publishedAt)).limit(50);
+    return { ...profile, following: Boolean(following), games: rows.map(gameCard) };
+  });
+
+  app.post<{ Params: { gameId: string } }>("/api/games/:gameId/plays", async (request, reply) => {
+    const game = await db.query.games.findFirst({ where: eq(games.id, request.params.gameId) });
+    if (!game || game.visibility === "private" || !game.liveReleaseId) return reply.code(404).send({ error: "not_found" });
+    const current = await productUser(request, db, auth);
+    let visitor = request.cookies.flumen_visitor;
+    if (!current && !visitor) {
+      visitor = token(24);
+      reply.setCookie("flumen_visitor", visitor, { httpOnly: true, secure: env.nodeEnv === "production", sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 365 });
+    }
+    const viewerKeyHash = digest(`${env.visitorSecret}:${current ? `user:${current.id}` : `visitor:${visitor}`}`);
+    const windowMs = 30 * 60 * 1000;
+    const windowStartedAt = new Date(Math.floor(Date.now() / windowMs) * windowMs);
+    const day = new Date().toISOString().slice(0, 10);
+    const counted = await db.transaction(async (tx) => {
+      const [inserted] = await tx.insert(gamePlaySessions).values({ id: `play_${randomUUID().replaceAll("-", "")}`, gameId: game.id, userId: current?.id, viewerKeyHash, windowStartedAt }).onConflictDoNothing().returning();
+      if (!inserted) return false;
+      await tx.update(games).set({ playCount: sql`${games.playCount} + 1` }).where(eq(games.id, game.id));
+      await tx.insert(gameDailyMetrics).values({ gameId: game.id, day, plays: 1 }).onConflictDoUpdate({ target: [gameDailyMetrics.gameId, gameDailyMetrics.day], set: { plays: sql`${gameDailyMetrics.plays} + 1` } });
+      return true;
+    });
+    return { counted };
+  });
+}
