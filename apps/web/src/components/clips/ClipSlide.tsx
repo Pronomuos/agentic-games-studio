@@ -1,3 +1,4 @@
+import { GameCoverPlaceholder } from "../GameCoverPlaceholder";
 import { Icon } from "../Icon";
 import { ClipSlideOuterWrap, ClipSlideSocialChrome } from "./ClipSlideChrome";
 import { FeedAboutSheet } from "./FeedGameDetailsPanel";
@@ -94,9 +95,18 @@ export function ClipSlide({
                 allow="autoplay; fullscreen; gamepad"
               />
             ) : (
-              <div className="feed-poster" style={core.coverStyle} aria-hidden={!active}>
-                <span className="giant-play">{active && !core.detail?.playUrl ? "…" : "▶"}</span>
-                <b>{active && !core.detail?.playUrl ? "Loading…" : "Play"}</b>
+              <div
+                className={["feed-poster", !game.thumbnailUrl ? "feed-poster--no-thumb" : ""].filter(Boolean).join(" ")}
+                style={core.coverStyle}
+                aria-hidden={!active}
+              >
+                {!game.thumbnailUrl && (
+                  <GameCoverPlaceholder gameId={game.id} title={game.title} variant="portrait" showTitle />
+                )}
+                <div className="feed-poster-ui">
+                  <span className="giant-play">{active && !core.detail?.playUrl ? "…" : "▶"}</span>
+                  <b>{active && !core.detail?.playUrl ? "Loading…" : "Play"}</b>
+                </div>
               </div>
             )}
             {/* TEMP: FeedShortsPausePlay disabled */}

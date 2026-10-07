@@ -12,7 +12,7 @@ export function normalizeFeedTab(tab: string | null | undefined): string {
   return tab && FEED_TABS.has(tab) ? tab : "trending";
 }
 
-export function useDiscoverFeed(tab: string) {
+export function useDiscoverFeed(tab: string, focusGameId: string | null = null) {
   const [games, setGames] = useState<Game[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -77,6 +77,21 @@ export function useDiscoverFeed(tab: string) {
       })
       .finally(() => setLoading(false));
   }, [tab, fetchPage, fetchSaved]);
+
+  useEffect(() => {
+    if (!focusGameId || loading) return;
+    if (games.some((g) => g.id === focusGameId)) return;
+    let cancelled = false;
+    void fetchGameDetail(focusGameId)
+      .then((detail) => {
+        if (cancelled) return;
+        setGames((prev) => (prev.some((g) => g.id === focusGameId) ? prev : [detail, ...prev]));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [focusGameId, loading, games]);
 
   const loadMore = useCallback(async () => {
     if (tab === "saved") return;

@@ -39,7 +39,6 @@ function applyLocalBuildPresentation(game: Game): Game {
     title,
     slug: slugify(title),
     description: display?.description ?? MOCK_GAME_DESCRIPTIONS[game.id] ?? game.description,
-    thumbnailUrl: playUrl ? null : game.thumbnailUrl,
     tags: [game.category, ...(playUrl ? ["local-build"] : ["demo", "mock"])],
   };
 }

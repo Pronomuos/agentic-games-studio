@@ -7,11 +7,14 @@ import { defineConfig, loadEnv, type Plugin } from "vite";
 const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
 
 function loadLocalGameRoots(): Record<string, string> {
-  try {
-    return JSON.parse(readFileSync(join(repoRoot, "local-games.manifest.json"), "utf8")) as Record<string, string>;
-  } catch {
-    return {};
+  for (const name of ["local-games.manifest.json", "local-games.manifest.example.json"]) {
+    try {
+      return JSON.parse(readFileSync(join(repoRoot, name), "utf8")) as Record<string, string>;
+    } catch {
+      /* try fallback manifest */
+    }
   }
+  return {};
 }
 
 function contentType(path: string) {
@@ -57,7 +60,7 @@ function localPlayPlugin(enabled: boolean): Plugin {
       }
       response.statusCode = 200;
       response.setHeader("Content-Type", contentType(file));
-      createReadStream(file).pipe(response as unknown as NodeJS.WritableStream);
+      createReadStream(file).pipe(response as NodeJS.WritableStream);
     });
   };
   return {

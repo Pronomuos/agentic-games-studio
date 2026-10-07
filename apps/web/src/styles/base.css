@@ -31,9 +31,11 @@ a{text-decoration:none}
 .sidebar nav a.active{background:var(--yellow);border:2px solid var(--ink);padding:9px 10px;box-shadow:2px 2px 0 var(--ink)}
 .side-rule{height:2px;background:var(--ink);margin:18px 0;flex:none;border:0}
 .sidebar-clips .sidebar-secondary{margin-top:18px;padding-top:18px;border-top:2px solid var(--ink)}
-.sidebar-clips .side-footer{margin-top:auto;padding-top:18px;border-top:2px solid var(--ink)}
-.side-footer{margin-top:auto;padding:12px 8px;color:#726b61;font-size:11px;line-height:1.55}
-.side-footer b{color:var(--ink);font-family:'Archivo Black',sans-serif;font-size:15px}
+.sidebar-clips .side-footer{margin-top:auto;padding-top:12px;border-top:2px solid var(--ink)}
+.sidebar.sidebar-clips{padding-bottom:10px}
+.side-footer{margin-top:auto;padding:6px 8px 2px;color:#726b61;font-size:11px;line-height:1.45;display:flex;flex-direction:column;gap:8px}
+.side-footer b{color:var(--ink);font-family:'Archivo Black',sans-serif;font-size:15px;line-height:1.2}
+.side-footer p,.side-footer small{margin:0}
 .app-shell>main{margin-left:216px;padding-top:72px;min-height:100vh}
 .page{padding:34px 38px 70px;max-width:1600px;margin:auto}
 .feed-page{padding-top:26px}
@@ -41,7 +43,7 @@ a{text-decoration:none}
 .hero-strip:before{content:"";position:absolute;width:230px;height:230px;border:22px solid #ff4fa7;border-radius:50%;left:43%;bottom:-170px}
 .eyebrow{font-size:11px;letter-spacing:2.4px;font-weight:900;color:var(--red)}
 .hero-strip .eyebrow{color:var(--yellow)}
-.hero-strip h1,.page-title h1,.profile-banner h1,.studio-heading h1,.connect-hero h1{font:42px/1.03 'Archivo Black',sans-serif;letter-spacing:-1.7px;margin:10px 0 12px}
+.hero-strip h1,.page-title h1,.studio-heading h1,.connect-hero h1{font:42px/1.03 'Archivo Black',sans-serif;letter-spacing:-1.7px;margin:10px 0 12px}
 .hero-strip h1{font-size:54px}
 .hero-strip h1 em{font-style:normal;color:var(--yellow)}
 .hero-strip p{max-width:520px;color:#eee2ff}
@@ -65,10 +67,6 @@ a{text-decoration:none}
 .game-thumb{display:block;aspect-ratio:16/9;border:2px solid var(--ink);position:relative;overflow:hidden;background:#ddd;transition:.16s transform,.16s box-shadow}
 .game-thumb:hover{transform:translate(-2px,-2px);box-shadow:5px 5px 0 var(--ink)}
 .game-thumb>img{width:100%;height:100%;object-fit:cover}
-.placeholder-art{width:100%;height:100%;display:grid;place-items:center;position:relative;overflow:hidden}
-.placeholder-art span{font:76px 'Archivo Black',sans-serif;color:#fff;text-shadow:5px 5px 0 #181818;z-index:2;transform:rotate(-6deg)}
-.placeholder-art i{position:absolute;width:120px;height:120px;border:15px solid #fff4;border-radius:50%;left:-30px;bottom:-50px}
-.placeholder-art i:last-child{left:auto;bottom:auto;right:-30px;top:-50px}
 .play-badge{position:absolute;left:10px;bottom:10px;background:var(--yellow);border:2px solid var(--ink);padding:6px 8px;font-size:10px;font-weight:900;opacity:0;transform:translateY(6px);transition:.15s}
 .game-thumb:hover .play-badge{opacity:1;transform:none}
 .engine-badge{position:absolute;right:8px;top:8px;background:#181818d9;color:#fff;padding:4px 6px;font-size:9px;text-transform:uppercase}
@@ -82,7 +80,7 @@ a{text-decoration:none}
 .compact .game-info{padding:2px 0}
 .compact .game-title{white-space:normal}
 .compact .creator-name{font-size:11px}
-.skeleton .game-thumb,.skeleton-lines i,.skeleton-player,.profile-banner.skeleton{animation:pulse 1.4s infinite;background:#e5dece}
+.skeleton .game-thumb,.skeleton-lines i,.skeleton-player,.profile-header.skeleton{animation:pulse 1.4s infinite;background:#e5dece}
 .skeleton-lines{padding:12px;display:grid;gap:8px}
 .skeleton-lines i{height:11px;display:block}
 .skeleton-lines i:last-child{width:60%}
@@ -131,12 +129,20 @@ a{text-decoration:none}
 .comment-actions{display:flex!important;gap:16px!important}
 .comment-actions button{border:0;background:transparent;font-weight:700;padding:3px}
 .comment-actions button.active{color:var(--red)}
-.profile-banner{min-height:225px;background:var(--yellow);border:3px solid var(--ink);box-shadow:7px 7px 0 var(--ink);display:flex;align-items:center;gap:25px;padding:35px 45px}
-.profile-banner .eyebrow{color:#8f291c}
-.profile-banner h1{margin:4px 0;font-size:40px}
-.profile-avatar{width:118px;height:118px;border:3px solid var(--ink);background:var(--purple);color:white;display:grid;place-items:center;font:48px 'Archivo Black',sans-serif;overflow:hidden;transform:rotate(-3deg)}
-.profile-banner .subscribe,.profile-banner .subscribed{margin-left:auto}
-.profile-bio{max-width:600px;margin-top:13px}
+.profile-page{padding-top:28px}
+.profile-header{padding:0 0 26px;margin-bottom:4px;border-bottom:2px solid var(--ink)}
+.profile-header.skeleton{min-height:140px;border-radius:8px;border:0;margin-bottom:24px}
+.profile-header-top{display:flex;align-items:center;gap:22px}
+.profile-header-avatar{flex:none;width:88px;height:88px;border-radius:50%;border:2px solid var(--ink);background:var(--purple);color:#fff;display:grid;place-items:center;font:34px 'Archivo Black',sans-serif;overflow:hidden}
+.profile-header-avatar img{width:100%;height:100%;object-fit:cover}
+.profile-header-copy{flex:1;min-width:0}
+.profile-header-title-row{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.profile-header-title-row h1{margin:0;font:32px/1.05 'Archivo Black',sans-serif;letter-spacing:-1.2px}
+.profile-header-meta{margin:6px 0 0;font-size:14px;color:#6b645a;line-height:1.45}
+.profile-header-bio{margin:16px 0 0;max-width:640px;font-size:15px;line-height:1.5;color:#3d3a34}
+.profile-sub{flex:none;height:36px;padding:0 16px;border:2px solid var(--ink);background:var(--yellow);color:var(--ink);font-weight:800;font-size:13px;cursor:pointer;font:inherit;box-shadow:2px 2px 0 var(--ink)}
+.profile-sub.subscribed{background:#ded8cc;color:var(--ink);box-shadow:2px 2px 0 var(--ink)}
+.profile-games-grid{margin-top:4px}
 .studio-heading{display:flex;align-items:end;justify-content:space-between;margin-bottom:28px}
 .studio-heading h1{font-size:38px;margin:7px 0}
 .studio-heading p{color:#777;margin:0}
@@ -264,10 +270,11 @@ a{text-decoration:none}
 .form-grid{grid-template-columns:1fr}
 .connect-hero h1{font-size:37px}
 .cli-note{display:grid;overflow:auto}
-.profile-banner{padding:24px;align-items:flex-start;flex-wrap:wrap}
-.profile-avatar{width:80px;height:80px}
-.profile-banner h1{font-size:29px}
-.profile-banner .subscribe,.profile-banner .subscribed{margin-left:0}
+.profile-header-top{align-items:flex-start}
+.profile-header-avatar{width:72px;height:72px;font-size:28px}
+.profile-header-title-row h1{font-size:26px}
+.profile-header-title-row{align-items:flex-start;flex-direction:column;gap:12px}
+.profile-sub{width:100%;max-width:220px}
 .search-box kbd{display:none}
 #app-toast-host{bottom:84px;right:14px}
 }

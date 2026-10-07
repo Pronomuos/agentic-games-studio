@@ -10,11 +10,11 @@
 
 ## Реальные игры в mock-ленте (dev)
 
-Скопируй `local-games.manifest.example.json` → `local-games.manifest.json` в корне репо и замени примеры абсолютными путями к локальным `dist/` (сборки с `index.html`). Example-файл служит только шаблоном и не подключается Vite автоматически.
+Скопируй `local-games.manifest.example.json` → `local-games.manifest.json` в корне репо и поправь пути к локальным `dist/` (сборки с `index.html`).
 
 Запуск: `pnpm dev:platform:mock`. Карточки mock-каталога открывают `/local-play/<slug>/index.html` через Vite; без manifest остаётся заглушка `mock-play.html`.
 
-Ключ объекта — slug, используемый в `/local-play/<slug>/`, значение — абсолютный путь к каталогу сборки.
+Найденные на машине примеры путей — в `local-games.manifest.example.json` (echo-station, three-js-8, capybara-slide, volt-mosquito, threejs-template).
 
 Для **настоящего** API: положи build в `data/platform-releases/releases/<releaseId>/`, `PLATFORM_RELEASE_STORAGE=local`, миграции platform DB, либо `pnpm import:platform:legacy <game-id>` из legacy `@flumen/db`.
 

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { feedGameShareUrl } from "../../lib/feed-path";
 import { fetchGameDetail, recordPlay, saveGame, shareGame, toggleCreatorFollow, toggleGameLike } from "../../lib/game-social";
 import { useAuth } from "../../state/auth";
+import { gameThumbnailCoverStyle } from "../../lib/game-gradient";
 import type { Game, GameDetail } from "../../types";
 
-const gradients = ["#673de6,#ff4fa7", "#107f7a,#65dda6", "#ee6c2f,#ffd041", "#3359c9,#54caff", "#7e3a98,#fbafdc"];
 export function useClipSlideCore({
   game,
   active,
@@ -102,10 +103,7 @@ export function useClipSlideCore({
     };
   }, [game.id, active, prefetch]);
 
-  const gradient = gradients[game.id.charCodeAt(game.id.length - 1) % gradients.length];
-  const coverStyle = game.thumbnailUrl
-    ? { backgroundImage: `linear-gradient(#1116,#111a),url(${game.thumbnailUrl})` }
-    : { background: `linear-gradient(135deg, ${gradient})` };
+  const coverStyle = game.thumbnailUrl ? gameThumbnailCoverStyle(game.thumbnailUrl, "wide") : undefined;
 
   const play = async () => {
     if (!detail?.playUrl) return;
@@ -132,8 +130,7 @@ export function useClipSlideCore({
   };
 
   const share = () => {
-    const url = `${window.location.origin}/games/${game.id}/${game.slug}`;
-    void shareGame(game.title, url);
+    void shareGame(game.title, feedGameShareUrl(game.id));
   };
 
   const save = () => {

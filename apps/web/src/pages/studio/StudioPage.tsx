@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { GameCoverPlaceholder } from "../../components/GameCoverPlaceholder";
 import { api, formatCount } from "../../lib/api";
 
 type StudioGame = {
@@ -42,7 +43,13 @@ export function StudioPage() {
         {games.length ? games.map((game) => (
           <div className="studio-row" key={game.id}>
             <div className="studio-game">
-              <div className="studio-thumb">{game.thumbnailUrl ? <img src={game.thumbnailUrl} alt="" /> : game.title.slice(0, 1)}</div>
+              <div className="studio-thumb">
+                {game.thumbnailUrl ? (
+                  <img src={game.thumbnailUrl} alt="" />
+                ) : (
+                  <GameCoverPlaceholder gameId={game.id} title={game.title} variant="square" />
+                )}
+              </div>
               <span><b>{game.title}</b><small>Updated {new Date(game.updatedAt).toLocaleDateString("en")}</small></span>
             </div>
             <span className={`status ${game.visibility}`}>

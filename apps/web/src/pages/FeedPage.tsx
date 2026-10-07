@@ -5,7 +5,7 @@ import { ClipFeed } from "../components/clips/ClipFeed";
 import { normalizeFeedTab, useDiscoverFeed } from "../hooks/useDiscoverFeed";
 import { useAuth } from "../state/auth";
 import { PRODUCT_NAME } from "../lib/brand";
-import { isMockDataEnabled } from "../lib/mock-mode";
+import { feedGamePath } from "../lib/feed-path";
 
 const TAB_LABELS: Record<string, string> = {
   trending: "Feed",
@@ -31,7 +31,7 @@ export function FeedPage() {
   const showClipFeed = !gridBrowse;
 
   const { showAuth } = useAuth();
-  const { games, loading, loadingMore, error, loadMore } = useDiscoverFeed(tab);
+  const { games, loading, loadingMore, error, loadMore } = useDiscoverFeed(tab, focusGameId);
   const loadMoreRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -49,7 +49,7 @@ export function FeedPage() {
   }, [loadMore, games.length, showClipFeed]);
 
   const openClip = (gameId: string) => {
-    navigate(tab === "trending" ? `/?game=${gameId}` : `/?tab=${tab}&game=${gameId}`);
+    navigate(feedGamePath(gameId, tab));
   };
 
   if (loading) {
@@ -127,9 +127,7 @@ export function FeedPage() {
           <p>
             {tab === "saved"
               ? "Games you bookmarked from the feed."
-              : isMockDataEnabled()
-                ? "Cards use local builds from your machine — open the feed and tap Play."
-                : "Tap a game to open the full-screen player."}
+              : "Tap a game to open the full-screen player."}
           </p>
         </div>
       </header>

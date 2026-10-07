@@ -41,7 +41,7 @@ export function StudioGamePage() {
       <Link className="back-link" to="/studio">← All games</Link>
       <div className="studio-heading">
         <div><span className="eyebrow">GAME DETAILS</span><h1>{game.title}</h1><p>ID {game.id}</p></div>
-        {game.liveReleaseId && <Link className="secondary" to={`/games/${game.id}/${game.slug}`}>Open public page ↗</Link>}
+        {game.liveReleaseId && <Link className="secondary" to={`/?tab=new&game=${encodeURIComponent(game.id)}`}>Open in feed ↗</Link>}
       </div>
       <div className="studio-columns">
         <section className="studio-panel">
