@@ -161,7 +161,7 @@ a{text-decoration:none}
 .metric span,.metric i{font-size:11px;color:#666;font-style:normal}
 .metric b{font:31px 'Archivo Black',sans-serif;margin:9px 0}
 .studio-list{margin-top:30px;border:2px solid var(--ink);background:white}
-.studio-list-head,.studio-row{display:grid;grid-template-columns:minmax(270px,2fr) .7fr 1fr 110px;gap:15px;align-items:center;padding:13px 18px;border-bottom:1px solid var(--line);font-size:13px}
+.studio-list-head,.studio-row{display:grid;grid-template-columns:minmax(270px,2fr) 1fr 110px;gap:15px;align-items:center;padding:13px 18px;border-bottom:1px solid var(--line);font-size:13px}
 .studio-list-head{background:var(--ink);color:white}
 .studio-game{display:flex;align-items:center;gap:12px}
 .studio-game>span{display:flex;flex-direction:column;gap:4px}

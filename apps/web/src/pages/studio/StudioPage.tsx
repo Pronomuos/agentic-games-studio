@@ -49,7 +49,7 @@ export function StudioPage() {
       {loaded && (
       <section className={studioEmpty ? "studio-empty-panel" : "studio-list"}>
         {games.length > 0 && (
-          <div className="studio-list-head"><b>Game</b><b>Plays</b><b>Engagement</b><span /></div>
+          <div className="studio-list-head"><b>Game</b><b>Engagement</b><span /></div>
         )}
         {games.length ? games.map((game) => (
           <div className="studio-row" key={game.id}>
@@ -63,8 +63,11 @@ export function StudioPage() {
               </div>
               <span><b>{game.title}</b></span>
             </div>
-            <span>{formatCount(game.playCount)}</span>
             <span className="studio-engagement">
+              <span className="studio-engagement-stat">
+                <Icon name="play" className="studio-engagement-icon" />
+                {formatCount(game.playCount)}
+              </span>
               <span className="studio-engagement-stat">
                 <Icon name="heart" className="studio-engagement-icon" />
                 {formatCount(game.likeCount)}

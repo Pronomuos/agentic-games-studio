@@ -13,12 +13,18 @@ export function StudioGamePage() {
   const { gameId = "" } = useParams();
   const navigate = useNavigate();
   const [game, setGame] = useState<StudioGame | null>(null);
+  const [draft, setDraft] = useState({ title: "", description: "" });
   const [saved, setSaved] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
 
-  useEffect(() => { void api<StudioGame>(`/api/studio/games/${gameId}`).then(setGame); }, [gameId]);
+  useEffect(() => {
+    void api<StudioGame>(`/api/studio/games/${gameId}`).then((row) => {
+      setGame(row);
+      setDraft({ title: row.title, description: row.description });
+    });
+  }, [gameId]);
 
   useEffect(() => {
     if (!deleteOpen) return;
@@ -34,7 +40,7 @@ export function StudioGamePage() {
   const save = async () => {
     const updated = await api<Partial<StudioGame>>(`/api/studio/games/${gameId}`, {
       method: "PATCH",
-      body: JSON.stringify({ title: game.title, description: game.description }),
+      body: JSON.stringify({ title: draft.title, description: draft.description }),
     });
     setGame({ ...game, ...updated });
     setSaved(true);
@@ -74,8 +80,8 @@ export function StudioGamePage() {
       </div>
       <section className="studio-panel">
         <h2>Game card</h2>
-        <label>Title<input value={game.title} onChange={(event) => setGame({ ...game, title: event.target.value })} /></label>
-        <label>Description<textarea rows={7} value={game.description} onChange={(event) => setGame({ ...game, description: event.target.value })} /></label>
+        <label>Title<input value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} /></label>
+        <label>Description<textarea rows={7} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} /></label>
         <button className="primary" type="button" onClick={save} disabled={deleting}>{saved ? "Saved ✓" : "Save"}</button>
       </section>
 
