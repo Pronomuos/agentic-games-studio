@@ -12,6 +12,7 @@ import {
   users,
   type PlatformDb,
 } from "@flumen/platform-db";
+import { env } from "./env.js";
 import { id, slugify } from "./ids.js";
 
 export function createAuth(db: PlatformDb) {

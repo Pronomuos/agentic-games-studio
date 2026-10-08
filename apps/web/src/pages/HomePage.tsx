@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { PUBLISH_PITCH } from "../lib/brand";
 
 const actions = [
   {
@@ -8,7 +9,7 @@ const actions = [
   },
   {
     title: "Publish",
-    copy: "Turn your ideas into playable worlds and publish them directly from your coding agent.",
+    copy: PUBLISH_PITCH,
     href: "/studio/connect",
   },
   {

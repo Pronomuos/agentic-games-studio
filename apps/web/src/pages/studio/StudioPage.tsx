@@ -15,29 +15,42 @@ type StudioGame = {
 
 export function StudioPage() {
   const [games, setGames] = useState<StudioGame[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [analytics, setAnalytics] = useState({ plays: 0, likes: 0, comments: 0, subscribers: 0 });
+  const studioEmpty = loaded && games.length === 0;
+
   useEffect(() => {
     void Promise.all([api<StudioGame[]>("/api/studio/games"), api<typeof analytics>("/api/studio/analytics")]).then(
       ([gameRows, totals]) => {
         setGames(gameRows);
         setAnalytics(totals);
+        setLoaded(true);
       },
     );
   }, []);
   return (
     <div className="page studio-page">
       <div className="studio-heading">
-        <div><span className="eyebrow">CREATOR STUDIO</span><h1>Your games</h1><p>Stats and game details in one place.</p></div>
-        <Link className="primary" to="/studio/connect">＋ New game</Link>
+        <div>
+          <span className="eyebrow">CREATOR STUDIO</span>
+          <h1>Your games</h1>
+          <p>Stats and game details.</p>
+        </div>
+        {loaded && !studioEmpty && <StudioGameCta label="Add game" />}
       </div>
-      <div className="metric-grid">
-        <Metric label="Plays" value={analytics.plays} />
-        <Metric label="Likes" value={analytics.likes} />
-        <Metric label="Comments" value={analytics.comments} />
-        <Metric label="Subscribers" value={analytics.subscribers} />
-      </div>
-      <section className="studio-list">
-        <div className="studio-list-head"><b>Game</b><b>Plays</b><b>Engagement</b><span /></div>
+      {loaded && !studioEmpty && (
+        <div className="metric-grid">
+          <Metric label="Plays" value={analytics.plays} />
+          <Metric label="Likes" value={analytics.likes} />
+          <Metric label="Comments" value={analytics.comments} />
+          <Metric label="Subscribers" value={analytics.subscribers} />
+        </div>
+      )}
+      {loaded && (
+      <section className={studioEmpty ? "studio-empty-panel" : "studio-list"}>
+        {games.length > 0 && (
+          <div className="studio-list-head"><b>Game</b><b>Plays</b><b>Engagement</b><span /></div>
+        )}
         {games.length ? games.map((game) => (
           <div className="studio-row" key={game.id}>
             <div className="studio-game">
@@ -64,10 +77,19 @@ export function StudioPage() {
             <Link to={`/studio/games/${game.id}`}>Manage →</Link>
           </div>
         )) : (
-          <div className="empty-state"><b>No games yet</b><p>Connect your agent and publish your first game.</p><Link className="primary" to="/studio/connect">Connect Creator Tools</Link></div>
+          <div className="studio-empty-state"><b>Publish your first game</b><StudioGameCta label="Publish game" /></div>
         )}
       </section>
+      )}
     </div>
+  );
+}
+
+function StudioGameCta({ label }: { label: string }) {
+  return (
+    <Link className="primary studio-add-game" to="/studio/connect">
+      {label}
+    </Link>
   );
 }
 

@@ -162,19 +162,31 @@ const studioGames: StudioRow[] = [...demoOwnedPublic, dreamDraft].map((game) => 
 });
 
 const studioReleases = new Map(
-  studioGames.map((g) => [
-    g.id,
-    [
-      { id: g.liveReleaseId!, createdAt: g.publishedAt ?? g.updatedAt },
-      { id: `rel_${g.id}_prev`, createdAt: isoDaysAgo(14) },
-    ],
-  ]),
+  studioGames.flatMap((g) =>
+    g.liveReleaseId
+      ? [[g.id, [
+          { id: g.liveReleaseId, createdAt: g.publishedAt ?? g.updatedAt },
+          { id: `rel_${g.id}_prev`, createdAt: isoDaysAgo(14) },
+        ]] as const]
+      : [],
+  ),
+);
+
+const studioGamesSeed: StudioRow[] = structuredClone(studioGames);
+const studioReleasesSeed = new Map(
+  [...studioReleases.entries()].map(([key, value]) => [key, structuredClone(value)] as const),
 );
 
 let mockSession: Session = { user: MOCK_DEMO_SESSION_USER };
 
 export function resetMockPlatformAuth() {
   mockSession = { user: MOCK_DEMO_SESSION_USER };
+}
+
+export function resetMockPlatformStudio() {
+  studioGames.splice(0, studioGames.length, ...structuredClone(studioGamesSeed));
+  studioReleases.clear();
+  for (const [key, value] of studioReleasesSeed) studioReleases.set(key, structuredClone(value));
 }
 
 const liked = new Set<string>();
@@ -340,6 +352,11 @@ function profileByHandle(handle: string): Profile | undefined {
 function parsePath(path: string) {
   const url = new URL(path, "http://mock.local");
   return { pathname: url.pathname, searchParams: url.searchParams };
+}
+
+/** Web dev only: `VITE_MOCK_STUDIO_EMPTY=true` in apps/web/.env.mock */
+function studioEmptyPreviewEnabled() {
+  return typeof import.meta !== "undefined" && import.meta.env?.VITE_MOCK_STUDIO_EMPTY === "true";
 }
 
 function studioListRow(game: StudioRow) {
@@ -578,6 +595,7 @@ export function mockPlatformApi<T>(path: string, init?: RequestInit): T | undefi
 
   if (pathname === "/api/studio/games" && method === "GET") {
     if (!mockSession) throw new Error("unauthorized");
+    if (studioEmptyPreviewEnabled()) return [] as T;
     return studioGames.map(studioListRow) as T;
   }
 
@@ -588,6 +606,15 @@ export function mockPlatformApi<T>(path: string, init?: RequestInit): T | undefi
 
   if (pathname === "/api/studio/analytics" && method === "GET") {
     if (!mockSession) throw new Error("unauthorized");
+    if (studioEmptyPreviewEnabled()) {
+      return {
+        plays: 0,
+        likes: 0,
+        comments: 0,
+        games: 0,
+        subscribers: PROFILES["demo-player"].followerCount,
+      } as T;
+    }
     const plays = studioGames.reduce((sum, g) => sum + (playCounts.get(g.id) ?? g.playCount), 0);
     const likes = studioGames.reduce((sum, g) => sum + (likeCounts.get(g.id) ?? g.likeCount), 0);
     const comments = studioGames.reduce((sum, g) => sum + g.commentCount, 0);
@@ -610,7 +637,10 @@ export function mockPlatformApi<T>(path: string, init?: RequestInit): T | undefi
     const game = studioGames.find((g) => g.id === studioGameMatch[1]);
     if (!game) throw new Error("not_found");
     const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
-    if (typeof body.title === "string") game.title = body.title.trim().slice(0, 100);
+    if (typeof body.title === "string") {
+      game.title = body.title.trim().slice(0, 100);
+      game.slug = slugify(game.title);
+    }
     if (typeof body.description === "string") game.description = body.description;
     if (typeof body.category === "string") game.category = body.category;
     if (Array.isArray(body.tags)) game.tags = body.tags.map(String);
@@ -619,6 +649,14 @@ export function mockPlatformApi<T>(path: string, init?: RequestInit): T | undefi
     }
     game.updatedAt = new Date().toISOString();
     return studioListRow(game) as T;
+  }
+  if (studioGameMatch && method === "DELETE") {
+    if (!mockSession) throw new Error("unauthorized");
+    const index = studioGames.findIndex((g) => g.id === studioGameMatch[1]);
+    if (index < 0) throw new Error("not_found");
+    studioGames.splice(index, 1);
+    studioReleases.delete(studioGameMatch[1]);
+    return { deleted: true } as T;
   }
 
   const restoreMatch = pathname.match(/^\/api\/studio\/games\/([^/]+)\/releases\/restore$/);

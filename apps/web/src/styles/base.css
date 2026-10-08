@@ -87,7 +87,10 @@ a{text-decoration:none}
 }
 .empty-state{border:2px dashed #aaa18f;padding:60px;text-align:center;color:#746d62}
 .empty-state b{font:24px 'Archivo Black',sans-serif;color:var(--ink)}
-.empty-state .primary{margin-top:15px}
+.studio-add-game{color:var(--ink);background:var(--yellow);border:2px solid var(--ink);box-shadow:3px 3px 0 var(--ink)}
+.studio-empty-panel{padding:72px 0 20px}
+.studio-empty-state{display:flex;flex-direction:column;align-items:center;gap:22px;text-align:center}
+.studio-empty-state b{margin:0;font:24px 'Archivo Black',sans-serif;color:var(--ink)}
 .page-title{padding:14px 0 30px}
 .page-title h1{font-size:36px}
 .page-title p{color:#777}
@@ -178,6 +181,16 @@ a{text-decoration:none}
 .studio-panel h2{font:22px 'Archivo Black',sans-serif;margin-top:0}
 .studio-panel label,.auth-card label{display:grid;gap:7px;font-size:12px;font-weight:750;margin:15px 0}
 .studio-panel input,.studio-panel textarea,.studio-panel select,.auth-card input{width:100%;border:2px solid var(--ink);padding:11px;background:#fffdf8;outline:0}
+.studio-danger-zone{margin-top:22px;border:2px solid var(--ink);background:#fff5f3;padding:25px;box-shadow:4px 4px 0 var(--ink);max-width:720px}
+.studio-danger-zone h2{font:18px 'Archivo Black',sans-serif;margin:0 0 8px;color:#a62b20}
+.studio-danger-zone p{margin:0 0 18px;font-size:13px;line-height:1.45;color:#555;max-width:52ch}
+.studio-danger-trigger{background:#fff}
+.studio-delete-dialog{position:relative;background:var(--paper);border:3px solid var(--ink);box-shadow:9px 9px 0 #a62b20;padding:28px 30px;width:min(440px,100%)}
+.studio-delete-dialog h1{font:26px 'Archivo Black',sans-serif;margin:0 0 10px}
+.studio-delete-dialog>p{color:#555;font-size:13px;line-height:1.5;margin:0 0 18px}
+.studio-delete-dialog-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:10px;margin-top:8px}
+.studio-delete-confirm{border:2px solid var(--ink);padding:10px 16px;font-weight:800;background:#ffd6d1;box-shadow:3px 3px 0 var(--ink);color:#8b1e14}
+.studio-delete-confirm:disabled,.studio-danger-trigger:disabled{opacity:.5;cursor:not-allowed}
 .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .release-list{margin-top:25px}
 .release-list>div{display:grid;grid-template-columns:1fr 1.5fr auto;align-items:center;border-top:1px solid var(--line);padding:11px 0;font-size:12px}

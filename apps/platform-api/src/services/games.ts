@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { creatorDeployments, creatorFollows, games, notifications, type PlatformDb } from "@flumen/platform-db";
 import { id } from "../ids.js";
 
@@ -31,7 +31,7 @@ export async function publishGameRelease(
   input: { userId: string; gameId: string; deploymentId?: string; visibility: "public" | "unlisted" },
 ) {
   return db.transaction(async (tx) => {
-    const game = await tx.query.games.findFirst({ where: and(eq(games.id, input.gameId), eq(games.ownerId, input.userId)) });
+    const game = await tx.query.games.findFirst({ where: and(eq(games.id, input.gameId), eq(games.ownerId, input.userId), isNull(games.archivedAt)) });
     if (!game) throw new Error("game_not_found");
     const deployment = input.deploymentId
       ? await tx.query.creatorDeployments.findFirst({ where: and(eq(creatorDeployments.id, input.deploymentId), eq(creatorDeployments.gameId, game.id), eq(creatorDeployments.status, "ready")) })

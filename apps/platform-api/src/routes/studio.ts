@@ -59,7 +59,7 @@ export function registerStudioRoutes(app: FastifyInstance, db: PlatformDb, auth:
   app.get<{ Params: { gameId: string } }>("/api/studio/games/:gameId", async (request, reply) => {
     const user = await requireUser(request, reply, db, auth);
     if (!user) return;
-    const game = await db.query.games.findFirst({ where: and(eq(games.id, request.params.gameId), eq(games.ownerId, user.id)) });
+    const game = await db.query.games.findFirst({ where: and(eq(games.id, request.params.gameId), eq(games.ownerId, user.id), isNull(games.archivedAt)) });
     if (!game) return reply.code(404).send({ error: "not_found" });
     const [deployment, releases, metrics] = await Promise.all([
       db.query.creatorDeployments.findFirst({ where: eq(creatorDeployments.gameId, game.id), orderBy: [desc(creatorDeployments.createdAt)] }),
@@ -72,7 +72,7 @@ export function registerStudioRoutes(app: FastifyInstance, db: PlatformDb, auth:
   app.patch<{ Params: { gameId: string }; Body: { title?: string; description?: string; category?: string; tags?: string[]; visibility?: string } }>("/api/studio/games/:gameId", async (request, reply) => {
     const user = await requireUser(request, reply, db, auth);
     if (!user) return;
-    const game = await db.query.games.findFirst({ where: and(eq(games.id, request.params.gameId), eq(games.ownerId, user.id)) });
+    const game = await db.query.games.findFirst({ where: and(eq(games.id, request.params.gameId), eq(games.ownerId, user.id), isNull(games.archivedAt)) });
     if (!game) return reply.code(404).send({ error: "not_found" });
     const title = request.body.title?.trim().slice(0, 100);
     const visibility = ["private", "unlisted", "public"].includes(request.body.visibility ?? "") ? request.body.visibility as "private" | "unlisted" | "public" : undefined;
@@ -88,12 +88,21 @@ export function registerStudioRoutes(app: FastifyInstance, db: PlatformDb, auth:
     return gameDto(updated!);
   });
 
+  app.delete<{ Params: { gameId: string } }>("/api/studio/games/:gameId", async (request, reply) => {
+    const user = await requireUser(request, reply, db, auth);
+    if (!user) return;
+    const game = await db.query.games.findFirst({ where: and(eq(games.id, request.params.gameId), eq(games.ownerId, user.id), isNull(games.archivedAt)) });
+    if (!game) return reply.code(404).send({ error: "not_found" });
+    await db.update(games).set({ archivedAt: new Date(), visibility: "private", updatedAt: new Date() }).where(eq(games.id, game.id));
+    return { deleted: true };
+  });
+
   app.post<{ Params: { gameId: string }; Body: { releaseId?: string; visibility?: string } }>("/api/studio/games/:gameId/releases/restore", async (request, reply) => {
     const user = await requireUser(request, reply, db, auth);
     if (!user) return;
     const release = request.body.releaseId ? await db.query.gameReleases.findFirst({ where: and(eq(gameReleases.id, request.body.releaseId), eq(gameReleases.gameId, request.params.gameId)) }) : null;
     if (!release) return reply.code(404).send({ error: "release_not_found" });
-    const game = await db.query.games.findFirst({ where: and(eq(games.id, request.params.gameId), eq(games.ownerId, user.id)) });
+    const game = await db.query.games.findFirst({ where: and(eq(games.id, request.params.gameId), eq(games.ownerId, user.id), isNull(games.archivedAt)) });
     if (!game) return reply.code(404).send({ error: "not_found" });
     const [updated] = await db.update(games).set({ liveReleaseId: release.id, draftReleaseId: release.id, visibility: request.body.visibility === "unlisted" ? "unlisted" : "public", updatedAt: new Date() }).where(eq(games.id, game.id)).returning();
     return gameDto(updated!);

@@ -1,4 +1,4 @@
-export { mockPlatformApi } from "./mock-api.js";
+export { mockPlatformApi, resetMockPlatformStudio } from "./mock-api.js";
 export {
   MOCK_CREATOR_DEFS,
   MOCK_CREATOR_HANDLES,
