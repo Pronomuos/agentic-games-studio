@@ -25,7 +25,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const nextSession = await authApi.session();
       setSession(nextSession);
-      setProfile(nextSession?.user.emailVerified ? await authApi.profile().catch(() => null) : null);
+      setProfile(nextSession?.user ? await authApi.profile().catch(() => null) : null);
     } catch {
       setSession(null);
       setProfile(null);

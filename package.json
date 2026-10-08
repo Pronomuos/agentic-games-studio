@@ -3,11 +3,11 @@
   "private": true,
   "scripts": {
     "setup:local": "docker compose -f infra/docker-compose.yml up -d postgres redis && node scripts/wait-postgres.mjs && node scripts/migrate.mjs",
-    "setup:platform:local": "docker compose -f infra/docker-compose.yml up -d postgres redis && DATABASE_URL=postgresql://flumen:flumen@localhost:5433/flumen_games node scripts/wait-postgres.mjs && node scripts/ensure-platform-db.mjs && pnpm db:migrate:platform && mkdir -p data/platform-uploads data/platform-releases",
+    "setup:platform:local": "docker compose -f infra/docker-compose.yml up -d postgres redis && DATABASE_URL=postgresql://flumen:flumen@localhost:5433/flumen_games node scripts/wait-postgres.mjs && node scripts/ensure-platform-db.mjs && pnpm db:migrate:platform && pnpm --filter @flumen/platform-db build && mkdir -p data/platform-uploads data/platform-releases",
     "dev": "turbo dev --filter=@flumen/api --filter=@flumen/worker --filter=@flumen/chat-agent --filter=@flumen/miniapp --filter=@flumen/multiplayer",
     "dev:miniapp:mock": "turbo run dev:mock --filter=@flumen/miniapp",
     "dev:all": "turbo dev",
-    "dev:platform": "turbo dev --filter=@flumen/platform-api --filter=@flumen/platform-worker --filter=@flumen/web",
+    "dev:platform": "docker compose -f infra/docker-compose.yml up -d postgres redis && pnpm --filter @flumen/platform-db build && turbo dev --filter=@flumen/platform-api --filter=@flumen/platform-worker --filter=@flumen/web",
     "dev:platform:mock": "turbo dev --filter=@flumen/web -- --mode mock",
     "build": "turbo build",
     "build:runtime": "turbo build --filter=@flumen/api --filter=@flumen/worker --filter=@flumen/chat-agent --filter=@flumen/miniapp --filter=@flumen/multiplayer",
@@ -50,6 +50,7 @@
   },
   "devDependencies": {
     "e2b": "^2.20.0",
+    "nodemailer": "^7.0.10",
     "postgres": "^3.4.5",
     "tsx": "^4.19.2",
     "turbo": "^2.3.3",

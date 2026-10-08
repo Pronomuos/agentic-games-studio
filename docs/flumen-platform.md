@@ -3,8 +3,8 @@
 Новый web-first продукт изолирован от legacy Telegram/harness stack. Основной discovery UX — вертикальная playable clip-лента; Explore сохраняет компактную сетку для поиска игр.
 
 - `apps/web` — публичный каталог, player, social UX и Creator Studio;
-- `apps/platform-api` — Better Auth, discovery, social, Studio и scoped Creator API;
-- `apps/platform-worker` — проверка архивов, immutable releases, email OTP, reconciliation и trending;
+- `apps/platform-api` — Better Auth (Google), discovery, social, Studio и scoped Creator API;
+- `apps/platform-worker` — проверка архивов, immutable releases, reconciliation и trending;
 - `packages/platform-db` — схема отдельной БД `flumen_platform`;
 - `packages/creator-tools` — локальный stdio MCP и CLI, единственный канал загрузки build-файлов.
 
@@ -20,12 +20,18 @@
 
 ## Локальный запуск
 
-1. Скопируйте `.env.platform.local.example` → `.env.platform.local` (локальные URL и dev-секреты; файл в `.gitignore`).
-2. Выполните `pnpm setup:platform:local` (Postgres + Redis из `infra/docker-compose.yml`, БД `flumen_platform`, миграции, каталоги releases).
+1. Скопируйте `.env.platform.local.example` → `.env.platform.local` (локальные URL, dev-секреты, **GOOGLE_CLIENT_ID** / **GOOGLE_CLIENT_SECRET**).
+2. Выполните `pnpm setup:platform:local` (Postgres + Redis, БД `flumen_platform`, миграции, сборка `@flumen/platform-db`, каталоги releases).
 3. Mock-лента с локальными билдами: скопируйте `local-games.manifest.example.json` → `local-games.manifest.json` и поправьте пути.
 4. Запустите `pnpm dev:platform:mock` (web + mock API) или `pnpm dev:platform` (web + platform-api + platform-worker).
 
 Web открывается на `http://localhost:5175`, API — на `http://localhost:3200`. Build-файлы находятся на отдельном origin в production и всегда открываются внутри sandboxed iframe без auth cookies.
+
+### Авторизация
+
+Сейчас только **Google OAuth** (Better Auth, cookie-сессия, `/api/auth/*`).
+
+Регистрация **email + код** (черновик под `flumen_backend` в `apps/platform-api/src/routes/auth-legacy.ts`) **отключена** — роуты не подключены в `app.ts`. Включим снова, когда заработает доставка писем.
 
 ### Звук в playable feed
 

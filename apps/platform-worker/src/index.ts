@@ -12,12 +12,46 @@ const prefix = "flumen-platform";
 const deploymentWorker = new Worker<{ deploymentId: string }>("creator-deployments", (job) => processDeployment(db, job.data.deploymentId), { connection, prefix, concurrency: 2 });
 deploymentWorker.on("failed", (job, error) => console.error("[platform-deploy]", job?.id, error));
 
-const transporter = env.smtpHost ? nodemailer.createTransport({ host: env.smtpHost, port: env.smtpPort, secure: env.smtpPort === 465, auth: env.smtpUser ? { user: env.smtpUser, pass: env.smtpPassword } : undefined }) : null;
+function createSmtpTransporter() {
+  if (!env.smtpHost) return null;
+  const auth = env.smtpUser ? { user: env.smtpUser, pass: env.smtpPassword } : undefined;
+  if (env.smtpPort === 465) {
+    return nodemailer.createTransport({
+      host: env.smtpHost,
+      port: 465,
+      secure: true,
+      auth,
+      connectionTimeout: 20_000,
+      greetingTimeout: 20_000,
+      tls: { servername: env.smtpHost },
+    });
+  }
+  return nodemailer.createTransport({
+    host: env.smtpHost,
+    port: env.smtpPort,
+    secure: false,
+    auth,
+    requireTLS: true,
+  });
+}
+
+const transporter = createSmtpTransporter();
+if (transporter) {
+  transporter.verify().then(
+    () => console.log("[platform-email] SMTP ready", env.smtpHost, env.smtpPort),
+    (error) => console.error("[platform-email] SMTP verify failed", error),
+  );
+} else {
+  console.warn("[platform-email] SMTP is not configured (set SMTP_HOST in .env.platform.local)");
+}
+
 const emailWorker = new Worker<{ to: string; subject: string; text: string }>("email", async (job) => {
-  if (!transporter) { console.warn("[platform-email] SMTP is not configured", job.data.to); return; }
-  await transporter.sendMail({ from: env.smtpFrom, ...job.data });
+  if (!transporter) { console.warn("[platform-email] skip send — SMTP not configured", job.data.to); return; }
+  const from = env.smtpFrom.includes("<") ? env.smtpFrom : (env.smtpUser || env.smtpFrom);
+  const info = await transporter.sendMail({ from, ...job.data });
+  console.log("[platform-email] sent", job.data.to, info.messageId ?? "");
 }, { connection, prefix, concurrency: 2 });
-emailWorker.on("failed", (job, error) => console.error("[platform-email]", job?.id, error));
+emailWorker.on("failed", (job, error) => console.error("[platform-email]", job?.id, job?.data?.to, error));
 
 const deploymentQueue = new Queue<{ deploymentId: string }>("creator-deployments", { connection, prefix });
 async function reconcile() {

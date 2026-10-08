@@ -10,6 +10,8 @@ import { registerCreatorRoutes } from "./routes/creator.js";
 import { registerPublicRoutes } from "./routes/public.js";
 import { registerSocialRoutes } from "./routes/social.js";
 import { registerStudioRoutes } from "./routes/studio.js";
+// Legacy email+code auth (flumen_backend-style) — disabled until SMTP flow is ready.
+// import { registerLegacyAuthRoutes } from "./routes/auth-legacy.js";
 
 export async function createPlatformApp() {
   assertPlatformConfigured();
@@ -40,6 +42,7 @@ export async function createPlatformApp() {
     },
   });
 
+  // await registerLegacyAuthRoutes(app, db);
   registerAssetRoutes(app);
   registerPublicRoutes(app, db, auth);
   registerSocialRoutes(app, db, auth);

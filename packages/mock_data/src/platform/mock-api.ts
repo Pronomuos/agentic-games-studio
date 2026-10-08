@@ -173,6 +173,10 @@ const studioReleases = new Map(
 
 let mockSession: Session = { user: MOCK_DEMO_SESSION_USER };
 
+export function resetMockPlatformAuth() {
+  mockSession = { user: MOCK_DEMO_SESSION_USER };
+}
+
 const liked = new Set<string>();
 const followingCreator = new Set<string>(MOCK_CREATOR_DEFS.filter((c) => c.followedByViewer).map((c) => c.id));
 const playCounts = new Map([...ALL_PUBLIC_GAMES, dreamDraft].map((g) => [g.id, g.playCount]));
@@ -360,33 +364,13 @@ function studioListRow(game: StudioRow) {
   };
 }
 
-function handleAuth(pathname: string, method: string, init?: RequestInit): unknown | undefined {
+function handleAuth(pathname: string, method: string): unknown | undefined {
   if (pathname === "/api/auth/get-session" && method === "GET") {
     return mockSession;
   }
   if (pathname === "/api/auth/sign-out" && method === "POST") {
     mockSession = null;
     return null;
-  }
-  if (pathname === "/api/auth/sign-in/email" && method === "POST") {
-    mockSession = { user: MOCK_DEMO_SESSION_USER };
-    return { user: mockSession.user };
-  }
-  if (pathname === "/api/auth/sign-up/email" && method === "POST") {
-    const body = init?.body ? (JSON.parse(String(init.body)) as { name?: string; email?: string }) : {};
-    mockSession = {
-      user: {
-        id: MOCK_DEMO_USER_ID,
-        name: body.name?.trim() || "Flumen Player",
-        email: body.email?.trim() || "you@flumen.local",
-        image: null,
-        emailVerified: false,
-      },
-    };
-    return { user: mockSession.user };
-  }
-  if (pathname.startsWith("/api/auth/email-otp/") && method === "POST") {
-    return { ok: true };
   }
   if (pathname === "/api/auth/sign-in/social" && method === "POST") {
     return { url: undefined };
@@ -398,7 +382,7 @@ export function mockPlatformApi<T>(path: string, init?: RequestInit): T | undefi
   const { pathname, searchParams } = parsePath(path);
   const method = (init?.method ?? "GET").toUpperCase();
 
-  const auth = handleAuth(pathname, method, init);
+  const auth = handleAuth(pathname, method);
   if (auth !== undefined) return auth as T;
 
   if (pathname === "/api/feed" && method === "GET") {

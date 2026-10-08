@@ -106,6 +106,21 @@ Configure BotFather **Menu Button** → Mini App URL = your `MINIAPP_PUBLIC_URL`
 
 Production uses webhook (`TELEGRAM_POLLING=0`, `pnpm telegram:webhook` or deploy script).
 
+## Flumen Platform (web catalog + clip feed)
+
+Separate from the Telegram stack — see [docs/flumen-platform.md](docs/flumen-platform.md).
+
+```bash
+cp .env.platform.local.example .env.platform.local   # GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET
+pnpm install
+pnpm setup:platform:local
+pnpm dev:platform          # docker + platform-db build + web :5175, api :3200, worker
+# or mock API only:
+pnpm dev:platform:mock
+```
+
+**Auth:** Google OAuth via Better Auth (`/api/auth/*`). Email+code registration is **disabled** for now (legacy routes commented out in `platform-api`).
+
 ## Production deploy
 
 Copy [infra/env.server.example](infra/env.server.example) → `.env` (secrets never committed).
@@ -143,6 +158,10 @@ apps/chat-agent   Persistent conversational OpenCode service; src stays compact,
 apps/worker       Builder orchestration in agent/, persistence in storage/, E2B adapters in sandbox/
 apps/miniapp      Telegram WebApp player + catalog
 apps/multiplayer  Colyseus server
+apps/web          Platform web UI (feed, studio)
+apps/platform-api Platform REST + legacy email auth + Better Auth (Google)
+apps/platform-worker Platform email queue, release validation, trending
+packages/platform-db Platform Postgres schema (Better Auth + social)
 packages/db       Drizzle schema + repos; Chat/Builder control plane is grouped in repos/agents/
 packages/queue    Server-only BullMQ queue names, policies and producers
 packages/repository Forgejo API and safe simple-git operations

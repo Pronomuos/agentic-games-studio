@@ -17,8 +17,8 @@ export const env = {
   maxExtractedBytes: Number(optional("PLATFORM_MAX_EXTRACTED_BYTES", String(2 * 1024 ** 3))),
   maxFiles: Number(optional("PLATFORM_MAX_FILES", "10000")),
   smtpHost: process.env.SMTP_HOST ?? "",
-  smtpPort: Number(optional("SMTP_PORT", "587")),
-  smtpUser: process.env.SMTP_USER ?? "",
-  smtpPassword: process.env.SMTP_PASSWORD ?? "",
-  smtpFrom: optional("SMTP_FROM", "Flumen <noreply@flumen.games>"),
+  smtpPort: Number(optional("SMTP_PORT", "465")),
+  smtpUser: process.env.SMTP_USER ?? process.env.EMAIL_INFO ?? "",
+  smtpPassword: process.env.SMTP_PASSWORD ?? process.env.EMAIL_INFO_PASSWORD ?? "",
+  smtpFrom: optional("SMTP_FROM", process.env.EMAIL_INFO ?? "Flumen <noreply@flumen.games>"),
 };

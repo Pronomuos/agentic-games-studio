@@ -30,6 +30,11 @@ export const env = {
   uploadBucket: optional("PLATFORM_UPLOAD_BUCKET", "flumen-platform-uploads"),
   releaseBucket: optional("PLATFORM_RELEASE_BUCKET", "flumen-platform-releases"),
   archiveLimit: Number(optional("PLATFORM_MAX_ARCHIVE_BYTES", String(1024 ** 3))),
+  smtpHost: process.env.SMTP_HOST ?? "",
+  smtpPort: Number(optional("SMTP_PORT", "465")),
+  smtpUser: process.env.SMTP_USER ?? process.env.EMAIL_INFO ?? "",
+  smtpPassword: process.env.SMTP_PASSWORD ?? process.env.EMAIL_INFO_PASSWORD ?? "",
+  smtpFrom: optional("SMTP_FROM", process.env.EMAIL_INFO ?? "Flumen <noreply@flumen.games>"),
 };
 
 export function assertPlatformConfigured() {
