@@ -5,9 +5,10 @@ import { PRODUCT_NAME, PRODUCT_WORDMARK } from "../lib/brand";
 import { isMockDataEnabled } from "../lib/mock-mode";
 
 const feedItems = [
-  { tab: "trending", href: "/", label: "For You", icon: "home" as const },
-  { tab: "new", href: "/?tab=new", label: "Explore", icon: "spark" as const },
-  { tab: "saved", href: "/?tab=saved", label: "Saved", icon: "bookmark" as const },
+  { id: "home", href: "/", label: "Home", icon: "home" as const },
+  { id: "play", tab: "trending", href: "/play", label: "Play", icon: "play" as const },
+  { id: "new", tab: "new", href: "/play?tab=new", label: "Explore", icon: "spark" as const },
+  { id: "saved", tab: "saved", href: "/play?tab=saved", label: "Saved", icon: "bookmark" as const },
 ] as const;
 
 export function AppSidebar() {
@@ -22,9 +23,11 @@ export function AppSidebar() {
     <aside className="sidebar sidebar-clips">
       <nav className="sidebar-primary">
         {feedItems.map((item) => {
-          const active = location.pathname === "/" && feedTab === item.tab;
+          const active = item.id === "home"
+            ? location.pathname === "/" && !params.get("game") && !params.get("tab")
+            : location.pathname === "/play" && feedTab === item.tab;
           return (
-            <Link key={item.tab} to={item.href} className={active ? "active" : ""}>
+            <Link key={item.id} to={item.href} className={active ? "active" : ""}>
               <Icon name={item.icon} />
               {item.label}
             </Link>
@@ -67,7 +70,7 @@ export function AppSidebar() {
       </nav>
       <div className="side-footer">
         <span className="side-footer-brand">{PRODUCT_WORDMARK}</span>
-        <p>Play. Comment. Publish.</p>
+        <p>Play. Publish. Share.</p>
         <small>© 2026 {PRODUCT_NAME}</small>
       </div>
     </aside>

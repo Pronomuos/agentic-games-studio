@@ -3,7 +3,7 @@ export function feedGamePath(gameId: string, tab = "new") {
   const params = new URLSearchParams();
   if (tab !== "trending") params.set("tab", tab);
   params.set("game", gameId);
-  return `/?${params.toString()}`;
+  return `/play?${params.toString()}`;
 }
 
 export function feedGameShareUrl(gameId: string, origin = window.location.origin) {

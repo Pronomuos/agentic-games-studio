@@ -6,4 +6,5 @@ import { AuthProvider } from "./state/auth";
 import "./styles/base.css";
 import "./styles/game-cover-placeholder.css";
 import "./styles/clips.css";
+import "./styles/home.css";
 createRoot(document.getElementById("root")!).render(<StrictMode><BrowserRouter><AuthProvider><App/></AuthProvider></BrowserRouter></StrictMode>);

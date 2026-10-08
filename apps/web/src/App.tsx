@@ -4,6 +4,7 @@ import { AuthModal } from "./components/AuthModal";
 import { Layout } from "./components/Layout";
 import { NotificationsPage } from "./pages/NotificationsPage";
 import { FeedPage } from "./pages/FeedPage";
+import { HomePage } from "./pages/HomePage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { SearchPage } from "./pages/SearchPage";
 import { ConnectPage, StudioGamePage, StudioPage } from "./pages/studio";
@@ -31,12 +32,21 @@ function GameFeedRedirect() {
   return <Navigate to={feedGamePath(gameId, "new")} replace />;
 }
 
+function HomeRoute() {
+  const params = new URLSearchParams(window.location.search);
+  if (params.has("game") || params.has("tab")) {
+    return <Navigate to={`/play?${params.toString()}`} replace />;
+  }
+  return <HomePage />;
+}
+
 export default function App() {
   return (
     <>
       <Layout>
         <Routes>
-          <Route path="/" element={<FeedPage />} />
+          <Route path="/" element={<HomeRoute />} />
+          <Route path="/play" element={<FeedPage />} />
           <Route path="/search" element={<SearchPage />} />
           <Route path="/games/:gameId/:slug?" element={<GameFeedRedirect />} />
           <Route path="/:handle" element={<HandleRoute />} />

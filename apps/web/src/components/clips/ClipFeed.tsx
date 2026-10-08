@@ -53,7 +53,7 @@ export function ClipFeed({
   // }, [muted, volume]);
 
   const close = useCallback(() => {
-    navigate(tab === "trending" ? "/" : `/?tab=${tab}`, { replace: true });
+    navigate(tab === "trending" ? "/play" : `/play?tab=${tab}`, { replace: true });
   }, [navigate, tab]);
 
   const toggleComments = useCallback((game: Game) => {
