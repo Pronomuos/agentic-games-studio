@@ -1,18 +1,16 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { GameCoverPlaceholder } from "../../components/GameCoverPlaceholder";
+import { Icon } from "../../components/Icon";
 import { api, formatCount } from "../../lib/api";
 
 type StudioGame = {
   id: string;
   title: string;
-  visibility: string;
   thumbnailUrl: string | null;
   playCount: number;
   likeCount: number;
   commentCount: number;
-  updatedAt: string;
-  deployment?: { status: string };
 };
 
 export function StudioPage() {
@@ -29,7 +27,7 @@ export function StudioPage() {
   return (
     <div className="page studio-page">
       <div className="studio-heading">
-        <div><span className="eyebrow">CREATOR STUDIO</span><h1>Your games</h1><p>Releases, updates, and live stats in one place.</p></div>
+        <div><span className="eyebrow">CREATOR STUDIO</span><h1>Your games</h1><p>Stats and game details in one place.</p></div>
         <Link className="primary" to="/studio/connect">＋ New game</Link>
       </div>
       <div className="metric-grid">
@@ -39,7 +37,7 @@ export function StudioPage() {
         <Metric label="Subscribers" value={analytics.subscribers} />
       </div>
       <section className="studio-list">
-        <div className="studio-list-head"><b>Game</b><b>Status</b><b>Plays</b><b>Engagement</b><span /></div>
+        <div className="studio-list-head"><b>Game</b><b>Plays</b><b>Engagement</b><span /></div>
         {games.length ? games.map((game) => (
           <div className="studio-row" key={game.id}>
             <div className="studio-game">
@@ -50,13 +48,19 @@ export function StudioPage() {
                   <GameCoverPlaceholder gameId={game.id} title={game.title} variant="square" />
                 )}
               </div>
-              <span><b>{game.title}</b><small>Updated {new Date(game.updatedAt).toLocaleDateString("en")}</small></span>
+              <span><b>{game.title}</b></span>
             </div>
-            <span className={`status ${game.visibility}`}>
-              {game.visibility === "public" ? "Published" : game.visibility === "unlisted" ? "Unlisted" : game.deployment?.status === "validating" ? "Validating" : "Draft"}
-            </span>
             <span>{formatCount(game.playCount)}</span>
-            <span>♥ {formatCount(game.likeCount)} · ◌ {formatCount(game.commentCount)}</span>
+            <span className="studio-engagement">
+              <span className="studio-engagement-stat">
+                <Icon name="heart" className="studio-engagement-icon" />
+                {formatCount(game.likeCount)}
+              </span>
+              <span className="studio-engagement-stat">
+                <Icon name="message" className="studio-engagement-icon" />
+                {formatCount(game.commentCount)}
+              </span>
+            </span>
             <Link to={`/studio/games/${game.id}`}>Manage →</Link>
           </div>
         )) : (

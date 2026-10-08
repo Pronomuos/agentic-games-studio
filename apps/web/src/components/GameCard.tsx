@@ -14,7 +14,7 @@ export function GameCard({ game, compact = false }: { game: Game; compact?: bool
         {game.thumbnailUrl ? (
           <img src={game.thumbnailUrl} alt="" />
         ) : (
-          <GameCoverPlaceholder gameId={game.id} title={game.title} category={game.category} variant="landscape" />
+          <GameCoverPlaceholder gameId={game.id} title={game.title} variant="landscape" />
         )}
         <span className="play-badge">▶ PLAY</span>
         <span className="engine-badge">{game.engine.replace("_web", "")}</span>

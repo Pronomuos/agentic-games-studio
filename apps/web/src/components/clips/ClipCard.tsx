@@ -17,7 +17,7 @@ export function ClipCard({ game, onOpen }: { game: Game; onOpen: () => void }) {
         aria-label={`Open ${game.title}`}
       >
         {!game.thumbnailUrl && (
-          <GameCoverPlaceholder gameId={game.id} title={game.title} category={game.category} variant="portrait" />
+          <GameCoverPlaceholder gameId={game.id} title={game.title} variant="portrait" />
         )}
         <span className="feed-clip-play" aria-hidden="true">
           ▶

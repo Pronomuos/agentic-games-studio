@@ -17,14 +17,7 @@ export function FeedMetaCaption({
   if (core.playing && !core.paused) return null;
 
   const description = game.description?.trim();
-  const tagSuffix = game.tags.length
-    ? ` ${game.tags
-        .slice(0, 3)
-        .map((t) => `#${t.replace(/^#/, "")}`)
-        .join(" ")}`
-    : "";
-  const captionCore = description && description !== game.title ? `${game.title} — ${description}` : game.title;
-  const caption = `${captionCore}${tagSuffix}`;
+  const caption = description && description !== game.title ? `${game.title} — ${description}` : game.title;
   const showMore = caption.length > 88;
 
   return (

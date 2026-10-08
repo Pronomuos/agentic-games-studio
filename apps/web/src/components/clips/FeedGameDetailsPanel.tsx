@@ -48,13 +48,6 @@ function SidePanelBody({ game, core, onClose }: { game: Game; core: Core; onClos
             {descExpanded ? "Show less" : "…more"}
           </button>
         )}
-        {game.tags.length > 0 && (
-          <div className="feed-about-tags">
-            {game.tags.map((tag) => (
-              <span key={tag}>#{tag.replace(/^#/, "")}</span>
-            ))}
-          </div>
-        )}
       </div>
     </>
   );

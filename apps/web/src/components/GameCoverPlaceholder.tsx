@@ -9,7 +9,6 @@ export function GameCoverPlaceholder({
 }: {
   gameId?: string;
   title: string;
-  category?: string;
   className?: string;
   variant?: "landscape" | "portrait" | "square";
   style?: CSSProperties;
