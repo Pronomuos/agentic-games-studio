@@ -1,18 +1,24 @@
 import { Link } from "react-router-dom";
+import { GameCoverPlaceholder } from "../GameCoverPlaceholder";
 import { formatCount } from "../../lib/api";
+import { gameThumbnailCoverStyle } from "../../lib/game-gradient";
 import type { Game } from "../../types";
 
-const gradients = ["#673de6,#ff4fa7", "#107f7a,#65dda6", "#ee6c2f,#ffd041", "#3359c9,#54caff", "#7e3a98,#fbafdc"];
-
 export function ClipCard({ game, onOpen }: { game: Game; onOpen: () => void }) {
-  const gradient = gradients[game.id.charCodeAt(game.id.length - 1) % gradients.length];
-  const coverStyle = game.thumbnailUrl
-    ? { backgroundImage: `linear-gradient(#1115,#111d),url(${game.thumbnailUrl})` }
-    : { background: `linear-gradient(135deg, ${gradient})` };
+  const coverStyle = game.thumbnailUrl ? gameThumbnailCoverStyle(game.thumbnailUrl) : undefined;
 
   return (
     <article className="feed-clip-card">
-      <button type="button" className="feed-clip-cover" style={coverStyle} onClick={onOpen} aria-label={`Open ${game.title}`}>
+      <button
+        type="button"
+        className="feed-clip-cover"
+        style={coverStyle}
+        onClick={onOpen}
+        aria-label={`Open ${game.title}`}
+      >
+        {!game.thumbnailUrl && (
+          <GameCoverPlaceholder gameId={game.id} title={game.title} category={game.category} variant="portrait" />
+        )}
         <span className="feed-clip-play" aria-hidden="true">
           ▶
         </span>

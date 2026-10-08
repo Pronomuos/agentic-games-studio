@@ -26,6 +26,13 @@ function today() {
   return new Date().toISOString().slice(0, 10);
 }
 
+async function visibleComment(db: PlatformDb, commentId: string) {
+  const comment = await db.query.comments.findFirst({ where: eq(comments.id, commentId) });
+  if (!comment || comment.deletedAt) return null;
+  const game = await db.query.games.findFirst({ where: eq(games.id, comment.gameId) });
+  return game && game.visibility !== "private" ? comment : null;
+}
+
 export function registerSocialRoutes(app: FastifyInstance, db: PlatformDb, auth: PlatformAuth) {
   app.put<{ Params: { gameId: string } }>("/api/games/:gameId/like", async (request, reply) => {
     const user = await requireUser(request, reply, db, auth);
@@ -120,7 +127,9 @@ export function registerSocialRoutes(app: FastifyInstance, db: PlatformDb, auth:
     const game = await db.query.games.findFirst({ where: eq(games.id, request.params.gameId) });
     if (!game || game.visibility === "private") return reply.code(404).send({ error: "not_found" });
     const parent = request.body.parentId ? await db.query.comments.findFirst({ where: eq(comments.id, request.body.parentId) }) : null;
-    if (request.body.parentId && (!parent || parent.gameId !== game.id || parent.parentId)) return reply.code(400).send({ error: "invalid_parent" });
+    if (request.body.parentId && (!parent || parent.gameId !== game.id || parent.parentId || parent.deletedAt)) {
+      return reply.code(400).send({ error: "invalid_parent" });
+    }
     const commentId = `cmt_${randomUUID().replaceAll("-", "")}`;
     const result = await db.transaction(async (tx) => {
       const [comment] = await tx.insert(comments).values({
@@ -135,7 +144,14 @@ export function registerSocialRoutes(app: FastifyInstance, db: PlatformDb, auth:
         const existing = await tx.query.comments.findFirst({
           where: and(eq(comments.userId, user.id), eq(comments.clientRequestId, clientRequestId)),
         });
-        if (existing) return { comment: existing, created: false };
+        if (existing) {
+          const sameRequest = existing.gameId === game.id
+            && existing.parentId === (parent?.id ?? null)
+            && existing.body === body;
+          return sameRequest
+            ? { comment: existing, created: false, conflict: false }
+            : { comment: existing, created: false, conflict: true };
+        }
       }
       if (!comment) throw new Error("comment_create_conflict");
       await tx.update(games).set({ commentCount: sql`${games.commentCount} + 1` }).where(eq(games.id, game.id));
@@ -147,8 +163,9 @@ export function registerSocialRoutes(app: FastifyInstance, db: PlatformDb, auth:
         type: parent ? "comment_reply" : "game_comment",
         dedupeKey: `comment:${comment!.id}:${recipient}`,
       }).onConflictDoNothing();
-      return { comment, created: true };
+      return { comment, created: true, conflict: false };
     });
+    if (result.conflict) return reply.code(409).send({ error: "idempotency_conflict" });
     return reply.code(result.created ? 201 : 200).send(result.comment);
   });
 
@@ -157,35 +174,47 @@ export function registerSocialRoutes(app: FastifyInstance, db: PlatformDb, auth:
     if (!user) return;
     const body = request.body?.body?.trim();
     if (!body || body.length > 2_000) return reply.code(400).send({ error: "invalid_comment" });
-    const [updated] = await db.update(comments).set({ body, editedAt: new Date() }).where(and(eq(comments.id, request.params.commentId), eq(comments.userId, user.id), isNull(comments.deletedAt))).returning();
+    const target = await visibleComment(db, request.params.commentId);
+    if (!target || target.userId !== user.id) return reply.code(404).send({ error: "not_found" });
+    const [updated] = await db.update(comments).set({ body, editedAt: new Date() }).where(eq(comments.id, target.id)).returning();
     return updated ?? reply.code(404).send({ error: "not_found" });
   });
 
   app.delete<{ Params: { commentId: string } }>("/api/comments/:commentId", async (request, reply) => {
     const user = await requireUser(request, reply, db, auth);
     if (!user) return;
-    const [deleted] = await db.update(comments).set({ deletedAt: new Date(), body: "" }).where(and(eq(comments.id, request.params.commentId), eq(comments.userId, user.id), isNull(comments.deletedAt))).returning();
+    const target = await visibleComment(db, request.params.commentId);
+    if (!target || target.userId !== user.id) return reply.code(404).send({ error: "not_found" });
+    const [deleted] = await db.update(comments).set({ deletedAt: new Date(), body: "" }).where(eq(comments.id, target.id)).returning();
     return deleted ? { deleted: true } : reply.code(404).send({ error: "not_found" });
   });
 
   app.put<{ Params: { commentId: string } }>("/api/comments/:commentId/like", async (request, reply) => {
     const user = await requireUser(request, reply, db, auth);
     if (!user) return;
-    await db.transaction(async (tx) => {
-      const [created] = await tx.insert(commentLikes).values({ commentId: request.params.commentId, userId: user.id }).onConflictDoNothing().returning();
-      if (created) await tx.update(comments).set({ likeCount: sql`${comments.likeCount} + 1` }).where(eq(comments.id, request.params.commentId));
+    const target = await visibleComment(db, request.params.commentId);
+    if (!target) return reply.code(404).send({ error: "not_found" });
+    const likeCount = await db.transaction(async (tx) => {
+      const [created] = await tx.insert(commentLikes).values({ commentId: target.id, userId: user.id }).onConflictDoNothing().returning();
+      if (created) await tx.update(comments).set({ likeCount: sql`${comments.likeCount} + 1` }).where(eq(comments.id, target.id));
+      const current = await tx.query.comments.findFirst({ where: eq(comments.id, target.id) });
+      return current?.likeCount ?? target.likeCount;
     });
-    return { liked: true };
+    return { liked: true, likeCount };
   });
 
   app.delete<{ Params: { commentId: string } }>("/api/comments/:commentId/like", async (request, reply) => {
     const user = await requireUser(request, reply, db, auth);
     if (!user) return;
-    await db.transaction(async (tx) => {
-      const [deleted] = await tx.delete(commentLikes).where(and(eq(commentLikes.commentId, request.params.commentId), eq(commentLikes.userId, user.id))).returning();
-      if (deleted) await tx.update(comments).set({ likeCount: sql`greatest(0, ${comments.likeCount} - 1)` }).where(eq(comments.id, request.params.commentId));
+    const target = await visibleComment(db, request.params.commentId);
+    if (!target) return reply.code(404).send({ error: "not_found" });
+    const likeCount = await db.transaction(async (tx) => {
+      const [deleted] = await tx.delete(commentLikes).where(and(eq(commentLikes.commentId, target.id), eq(commentLikes.userId, user.id))).returning();
+      if (deleted) await tx.update(comments).set({ likeCount: sql`greatest(0, ${comments.likeCount} - 1)` }).where(eq(comments.id, target.id));
+      const current = await tx.query.comments.findFirst({ where: eq(comments.id, target.id) });
+      return current?.likeCount ?? target.likeCount;
     });
-    return { liked: false };
+    return { liked: false, likeCount };
   });
 
   app.get("/api/notifications", async (request, reply) => {

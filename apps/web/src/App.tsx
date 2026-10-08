@@ -4,10 +4,10 @@ import { AuthModal } from "./components/AuthModal";
 import { Layout } from "./components/Layout";
 import { NotificationsPage } from "./pages/NotificationsPage";
 import { FeedPage } from "./pages/FeedPage";
-import { GamePage } from "./pages/GamePage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { SearchPage } from "./pages/SearchPage";
 import { ConnectPage, StudioGamePage, StudioPage } from "./pages/studio";
+import { feedGamePath } from "./lib/feed-path";
 import { useAuth } from "./state/auth";
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -26,6 +26,11 @@ function HandleRoute() {
   return handle.startsWith("@") ? <ProfilePage /> : <Navigate to="/" replace />;
 }
 
+function GameFeedRedirect() {
+  const { gameId = "" } = useParams();
+  return <Navigate to={feedGamePath(gameId, "new")} replace />;
+}
+
 export default function App() {
   return (
     <>
@@ -33,7 +38,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<FeedPage />} />
           <Route path="/search" element={<SearchPage />} />
-          <Route path="/games/:gameId/:slug?" element={<GamePage />} />
+          <Route path="/games/:gameId/:slug?" element={<GameFeedRedirect />} />
           <Route path="/:handle" element={<HandleRoute />} />
           <Route path="/studio/connect" element={<ConnectPage />} />
           <Route path="/connect" element={<ConnectPage />} />

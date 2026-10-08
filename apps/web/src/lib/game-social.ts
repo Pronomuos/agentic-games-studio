@@ -28,15 +28,23 @@ export function fetchComments(gameId: string, sort: string) {
   return api<Comment[]>(`/api/games/${gameId}/comments?sort=${sort}`);
 }
 
-export function postComment(gameId: string, body: string, parentId?: string) {
+export function postComment(gameId: string, body: string, parentId?: string, clientRequestId: string = crypto.randomUUID()) {
   return api(`/api/games/${gameId}/comments`, {
     method: "POST",
-    body: JSON.stringify({ body, clientRequestId: crypto.randomUUID(), ...(parentId ? { parentId } : {}) }),
+    body: JSON.stringify({ body, clientRequestId, ...(parentId ? { parentId } : {}) }),
   });
 }
 
 export function toggleCommentLike(commentId: string, liked: boolean) {
-  return api(`/api/comments/${commentId}/like`, { method: liked ? "DELETE" : "PUT", body: "{}" });
+  return api<{ liked: boolean; likeCount: number }>(`/api/comments/${commentId}/like`, { method: liked ? "DELETE" : "PUT", body: "{}" });
+}
+
+export function editComment(commentId: string, body: string) {
+  return api(`/api/comments/${commentId}`, { method: "PATCH", body: JSON.stringify({ body }) });
+}
+
+export function deleteComment(commentId: string) {
+  return api<{ deleted: true }>(`/api/comments/${commentId}`, { method: "DELETE" });
 }
 
 async function copyText(url: string) {
@@ -63,5 +71,31 @@ export async function shareGame(_title: string, url: string) {
     showToast("Link copied to clipboard");
   } catch {
     showToast("Could not copy link", "error");
+  }
+}
+
+export const SAVED_GAMES_KEY = "flumen:saved-games";
+export const SAVED_GAMES_CHANGED = "flumen:saved-games-changed";
+
+export function getSavedGameIds(): string[] {
+  try {
+    const raw = localStorage.getItem(SAVED_GAMES_KEY);
+    const ids = raw ? (JSON.parse(raw) as string[]) : [];
+    return [...new Set(ids.filter(Boolean))];
+  } catch {
+    return [];
+  }
+}
+
+/** Bookmarks the game locally and shows confirmation (API bookmark TBD). */
+export function saveGame(gameId: string) {
+  try {
+    const ids = new Set(getSavedGameIds());
+    ids.add(gameId);
+    localStorage.setItem(SAVED_GAMES_KEY, JSON.stringify([...ids]));
+    window.dispatchEvent(new Event(SAVED_GAMES_CHANGED));
+    showToast("Saved");
+  } catch {
+    showToast("Could not save", "error");
   }
 }

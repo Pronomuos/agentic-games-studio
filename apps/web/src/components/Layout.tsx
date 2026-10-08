@@ -6,7 +6,6 @@ import { useAuth } from "../state/auth";
 import { PRODUCT_MARK, PRODUCT_WORDMARK } from "../lib/brand";
 import { isMockDataEnabled } from "../lib/mock-mode";
 import { MOCK_CREATOR_HANDLES } from "@flumen/mock-data/platform";
-
 export { Icon };
 
 export function Layout({ children }: { children: ReactNode }) {
@@ -23,8 +22,8 @@ export function Layout({ children }: { children: ReactNode }) {
 
   const guarded = (path: string) => (session ? navigate(path) : showAuth(() => navigate(path)));
 
-  return (
-    <div className="app-shell layout-clips">
+  const shell = (
+    <>
       <header className="topbar">
         <Link to="/" className="logo">
           <span className="brand-cube">{PRODUCT_MARK}</span>
@@ -85,6 +84,8 @@ export function Layout({ children }: { children: ReactNode }) {
       <AppSidebar />
       <main>{children}</main>
       <div id="app-toast-host" aria-live="polite" aria-atomic="true" />
-    </div>
+    </>
   );
+
+  return <div className="app-shell layout-clips">{shell}</div>;
 }

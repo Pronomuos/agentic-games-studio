@@ -39,8 +39,18 @@ export function ClipFeed({
   const initialIndex = initialGameId ? Math.max(0, games.findIndex((g) => g.id === initialGameId)) : 0;
   const [activeIndex, setActiveIndex] = useState(initialIndex);
   const [commentsGame, setCommentsGame] = useState<Game | null>(null);
+  const [detailsGame, setDetailsGame] = useState<Game | null>(null);
+  const [commentCounts, setCommentCounts] = useState<Record<string, number>>({});
+  // TEMP: feed-wide volume/mute disabled
+  const volume = 0.7;
+  const muted = false;
 
   const isOverlay = variant === "overlay";
+
+  // useEffect(() => {
+  //   localStorage.setItem("flumen-player-volume", String(volume));
+  //   localStorage.setItem("flumen-player-muted", String(muted));
+  // }, [muted, volume]);
 
   const close = useCallback(() => {
     navigate(tab === "trending" ? "/" : `/?tab=${tab}`, { replace: true });
@@ -48,6 +58,17 @@ export function ClipFeed({
 
   const toggleComments = useCallback((game: Game) => {
     setCommentsGame((current) => (current?.id === game.id ? null : game));
+    setDetailsGame(null);
+  }, []);
+
+  const toggleDetails = useCallback((game: Game) => {
+    setDetailsGame((current) => (current?.id === game.id ? null : game));
+    setCommentsGame(null);
+  }, []);
+
+  const updateCommentCount = useCallback((gameId: string, count: number) => {
+    setCommentCounts((current) => ({ ...current, [gameId]: count }));
+    setCommentsGame((current) => (current?.id === gameId ? { ...current, commentCount: count } : current));
   }, []);
 
   useEffect(() => {
@@ -82,6 +103,12 @@ export function ClipFeed({
     const active = games[activeIndex];
     if (active && active.id !== commentsGame.id) setCommentsGame(active);
   }, [activeIndex, games, wideDock, commentsGame]);
+
+  useEffect(() => {
+    if (!wideDock || !detailsGame) return;
+    const active = games[activeIndex];
+    if (active && active.id !== detailsGame.id) setDetailsGame(active);
+  }, [activeIndex, games, wideDock, detailsGame]);
 
   useEffect(() => {
     const root = feedRef.current;
@@ -121,20 +148,20 @@ export function ClipFeed({
     return () => observer.disconnect();
   }, [loadMore, games.length]);
 
-  const dockOpen = Boolean(wideDock && commentsGame);
-
+  const feedWide = wideDock;
+  const sidePanelOpen = feedWide && (!!commentsGame || !!detailsGame);
   const scrollClass = isOverlay ? "clip-feed-scroll" : "discover-feed";
   const wrapClass = isOverlay
-    ? `clip-feed-overlay ${dockOpen ? "clip-feed-docked" : ""}`
-    : `discover-shell discover-feed-page ${dockOpen ? "discover-feed-docked" : ""}`;
+    ? `clip-feed-overlay ${feedWide ? "clip-feed-docked" : ""} ${sidePanelOpen ? "discover-feed-side-open" : ""}`
+    : `discover-shell discover-feed-page ${feedWide ? "discover-feed-docked" : ""} ${sidePanelOpen ? "discover-feed-side-open" : ""}`;
 
-  const slideWrapClass = (game: Game) => {
-    const docked = dockOpen && commentsGame?.id === game.id;
-    if (isOverlay) {
-      return `feed-slide-wrap clip-feed-slide ${docked ? "feed-slide-wrap-dock" : ""}`;
-    }
-    return `feed-slide-wrap ${docked ? "feed-slide-wrap-dock" : ""}`;
+  const slideWrapClass = (index: number) => {
+    const dockActive = wideDock && index === activeIndex;
+    const base = isOverlay ? "feed-slide-wrap clip-feed-slide" : "feed-slide-wrap";
+    return `${base} ${dockActive ? "feed-slide-wrap-dock" : ""}`;
   };
+
+  const useCommentsSheet = commentsGame && !wideDock;
 
   return (
     <div
@@ -149,40 +176,53 @@ export function ClipFeed({
         </button>
       )}
       <div className={scrollClass} ref={feedRef}>
-        {games.map((game, index) => (
-          <div
-            key={game.id}
-            className={slideWrapClass(game)}
-            data-index={index}
-            ref={(el) => {
-              slideRefs.current[index] = el;
-            }}
-          >
-            <ClipSlide
-              game={game}
-              active={index === activeIndex}
-              prefetch={Math.abs(index - activeIndex) <= 1}
-              wideLayout={wideDock}
-              commentsOpen={commentsGame?.id === game.id}
-              hideCommentsTeaser={wideDock}
-              onOpenComments={() => toggleComments(game)}
-              onCloseComments={() => setCommentsGame(null)}
-            />
-          </div>
-        ))}
+        {games.map((game, index) => {
+          const displayGame = commentCounts[game.id] === undefined
+            ? game
+            : { ...game, commentCount: commentCounts[game.id] };
+          return (
+            <div
+              key={game.id}
+              className={slideWrapClass(index)}
+              data-index={index}
+              ref={(el) => {
+                slideRefs.current[index] = el;
+              }}
+            >
+              <ClipSlide
+                game={displayGame}
+                active={index === activeIndex}
+                prefetch={Math.abs(index - activeIndex) <= 1}
+                wideLayout={wideDock}
+                commentsOpen={commentsGame?.id === game.id}
+                detailsOpen={detailsGame?.id === game.id}
+                volume={volume}
+                muted={muted}
+                onVolumeChange={() => {}}
+                onMutedChange={() => {}}
+                onOpenComments={() => toggleComments(game)}
+                onCloseComments={() => setCommentsGame(null)}
+                onOpenDetails={() => toggleDetails(game)}
+                onCloseDetails={() => setDetailsGame(null)}
+                onCommentCountChange={(count) => updateCommentCount(game.id, count)}
+              />
+            </div>
+          );
+        })}
         {loadMore && (
           <div ref={loadMoreRef} className="feed-loading-more">
             {loadingMore ? "Loading more…" : loadMoreSlot ?? ""}
           </div>
         )}
       </div>
-      {!wideDock && commentsGame && (
+      {useCommentsSheet && (
         <CommentsSheet
           gameId={commentsGame.id}
           gameTitle={commentsGame.title}
           commentCount={commentsGame.commentCount}
           open
           onClose={() => setCommentsGame(null)}
+          onCountChange={(count) => updateCommentCount(commentsGame.id, count)}
         />
       )}
     </div>

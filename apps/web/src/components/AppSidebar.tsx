@@ -7,7 +7,7 @@ import { isMockDataEnabled } from "../lib/mock-mode";
 const feedItems = [
   { tab: "trending", href: "/", label: "For You", icon: "home" as const },
   { tab: "new", href: "/?tab=new", label: "Explore", icon: "spark" as const },
-  { tab: "following", href: "/?tab=following", label: "Following", icon: "users" as const },
+  { tab: "saved", href: "/?tab=saved", label: "Saved", icon: "bookmark" as const },
 ] as const;
 
 export function AppSidebar() {
@@ -16,27 +16,15 @@ export function AppSidebar() {
   const [params] = useSearchParams();
   const { session, profile, showAuth } = useAuth();
   const feedTab = params.get("tab") ?? "trending";
-  const onFeed = location.pathname === "/";
-
   const guarded = (path: string) => (session ? navigate(path) : showAuth(() => navigate(path)));
 
   return (
     <aside className="sidebar sidebar-clips">
       <nav className="sidebar-primary">
         {feedItems.map((item) => {
-          const active = onFeed && feedTab === item.tab;
+          const active = location.pathname === "/" && feedTab === item.tab;
           return (
-            <Link
-              key={item.tab}
-              to={item.href}
-              className={active ? "active" : ""}
-              onClick={(e) => {
-                if (item.tab === "following" && !session) {
-                  e.preventDefault();
-                  showAuth(() => navigate("/?tab=following"));
-                }
-              }}
-            >
+            <Link key={item.tab} to={item.href} className={active ? "active" : ""}>
               <Icon name={item.icon} />
               {item.label}
             </Link>
@@ -47,7 +35,6 @@ export function AppSidebar() {
           Search
         </Link>
       </nav>
-      <div className="side-rule" />
       <nav className="sidebar-secondary">
         <button type="button" onClick={() => guarded("/studio/connect")}>
           <Icon name="plus" />
