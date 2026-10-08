@@ -324,12 +324,49 @@ function toDetail(game: Game): GameDetail {
   };
 }
 
-function feedItems(tab: string) {
-  if (tab === "new") return [...ALL_PUBLIC_GAMES].sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""));
-  if (tab === "following") {
-    return ALL_PUBLIC_GAMES.filter((g) => followingCreator.has(g.creator.id));
+const FEED_PAGE_SIZE = 24;
+const PLAY_FEED_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+function shuffleGames<T>(items: T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
   }
-  return ALL_PUBLIC_GAMES;
+  return copy;
+}
+
+function parseFeedExclude(raw: string | null): Set<string> {
+  if (!raw?.trim()) return new Set();
+  return new Set(
+    raw
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
+  );
+}
+
+function feedPage(tab: string, exclude: Set<string>): { items: Game[]; nextCursor: string | null } {
+  if (tab === "new") {
+    const items = [...ALL_PUBLIC_GAMES]
+      .sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""))
+      .filter((g) => !exclude.has(g.id));
+    return { items, nextCursor: null };
+  }
+  if (tab === "following") {
+    const items = ALL_PUBLIC_GAMES.filter((g) => followingCreator.has(g.creator.id) && !exclude.has(g.id));
+    return { items, nextCursor: null };
+  }
+  const cutoff = Date.now() - PLAY_FEED_WINDOW_MS;
+  const pool = ALL_PUBLIC_GAMES.filter((g) => {
+    if (!g.publishedAt) return false;
+    if (new Date(g.publishedAt).getTime() < cutoff) return false;
+    if (exclude.has(g.id)) return false;
+    return true;
+  });
+  const items = shuffleGames(pool).slice(0, FEED_PAGE_SIZE);
+  const nextCursor = items.length === FEED_PAGE_SIZE && pool.length > items.length ? "more" : null;
+  return { items, nextCursor };
 }
 
 function profileByHandle(handle: string): Profile | undefined {
@@ -407,8 +444,8 @@ export function mockPlatformApi<T>(path: string, init?: RequestInit): T | undefi
     if (tab === "following" && !mockSession) {
       throw new Error("unauthorized");
     }
-    const items = feedItems(tab);
-    return { items, nextCursor: null } as T;
+    const exclude = parseFeedExclude(searchParams.get("exclude"));
+    return feedPage(tab, exclude) as T;
   }
 
   if (pathname === "/api/search" && method === "GET") {

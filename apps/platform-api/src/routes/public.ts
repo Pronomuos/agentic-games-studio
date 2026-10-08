@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, ilike, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import {
   creatorFollows,
@@ -18,6 +18,17 @@ import { env } from "../env.js";
 import { decodeCursor, encodeCursor, gameCard } from "../presentation.js";
 
 const PAGE_SIZE = 24;
+const PLAY_FEED_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_FEED_EXCLUDE = 500;
+
+function parseFeedExclude(raw: string | undefined): string[] {
+  if (!raw?.trim()) return [];
+  const ids = raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return [...new Set(ids)].slice(0, MAX_FEED_EXCLUDE);
+}
 
 function cardSelection() {
   return {
@@ -46,32 +57,50 @@ function cardSelection() {
 export function registerPublicRoutes(app: FastifyInstance, db: PlatformDb, auth: PlatformAuth) {
   app.get("/health", async () => ({ ok: true, service: "flumen-platform-api" }));
 
-  app.get<{ Querystring: { tab?: string; cursor?: string } }>("/api/feed", async (request, reply) => {
+  app.get<{ Querystring: { tab?: string; cursor?: string; exclude?: string } }>("/api/feed", async (request, reply) => {
     const tab = ["trending", "new", "following"].includes(request.query.tab ?? "") ? request.query.tab! : "trending";
     const cursor = decodeCursor(request.query.cursor);
+    const exclude = parseFeedExclude(request.query.exclude);
     const current = tab === "following" ? await productUser(request, db, auth) : null;
     if (tab === "following" && !current) return reply.code(401).send({ error: "unauthorized" });
     const base = and(eq(games.visibility, "public"), isNull(games.archivedAt));
+
+    if (tab === "trending") {
+      const publishedSince = new Date(Date.now() - PLAY_FEED_WINDOW_MS);
+      const playPool = and(base, isNotNull(games.publishedAt), gte(games.publishedAt, publishedSince));
+      const excludeCondition = exclude.length ? notInArray(games.id, exclude) : undefined;
+      const rows = await db
+        .select(cardSelection())
+        .from(games)
+        .innerJoin(profiles, eq(profiles.userId, games.ownerId))
+        .where(and(playPool, excludeCondition))
+        .orderBy(sql`random()`)
+        .limit(PAGE_SIZE);
+      const items = rows.slice(0, PAGE_SIZE);
+      return {
+        items: items.map(gameCard),
+        nextCursor: items.length === PAGE_SIZE ? "more" : null,
+      };
+    }
+
     const cursorCondition = cursor
-      ? tab === "trending"
-        ? or(lt(games.trendingScore, Number(cursor[0])), and(eq(games.trendingScore, Number(cursor[0])), lt(games.id, cursor[1])))
-        : or(lt(games.publishedAt, new Date(cursor[0])), and(eq(games.publishedAt, new Date(cursor[0])), lt(games.id, cursor[1])))
+      ? or(lt(games.publishedAt, new Date(cursor[0])), and(eq(games.publishedAt, new Date(cursor[0])), lt(games.id, cursor[1])))
       : undefined;
     const followingCondition = current
       ? inArray(games.ownerId, db.select({ id: creatorFollows.creatorId }).from(creatorFollows).where(eq(creatorFollows.followerId, current.id)))
       : undefined;
-    const rows = await db.select(cardSelection()).from(games)
+    const rows = await db
+      .select(cardSelection())
+      .from(games)
       .innerJoin(profiles, eq(profiles.userId, games.ownerId))
       .where(and(base, cursorCondition, tab === "following" ? followingCondition : undefined))
-      .orderBy(tab === "trending" ? desc(games.trendingScore) : desc(games.publishedAt), desc(games.id))
+      .orderBy(desc(games.publishedAt), desc(games.id))
       .limit(PAGE_SIZE + 1);
     const items = rows.slice(0, PAGE_SIZE);
     const last = items.at(-1);
     return {
       items: items.map(gameCard),
-      nextCursor: rows.length > PAGE_SIZE && last
-        ? encodeCursor(tab === "trending" ? last.trendingScore : last.publishedAt!, last.id)
-        : null,
+      nextCursor: rows.length > PAGE_SIZE && last ? encodeCursor(last.publishedAt!, last.id) : null,
     };
   });
 
