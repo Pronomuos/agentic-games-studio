@@ -50,7 +50,8 @@ export default function App() {
           <Route path="/search" element={<SearchPage />} />
           <Route path="/games/:gameId/:slug?" element={<GameFeedRedirect />} />
           <Route path="/:handle" element={<HandleRoute />} />
-          <Route path="/studio/connect" element={<ConnectPage />} />
+          <Route path="/studio/publish" element={<ConnectPage />} />
+          <Route path="/studio/connect" element={<Navigate to="/studio/publish" replace />} />
           <Route path="/connect" element={<ConnectPage />} />
           <Route path="/studio" element={<RequireAuth><StudioPage /></RequireAuth>} />
           <Route path="/studio/games/:gameId" element={<RequireAuth><StudioGamePage /></RequireAuth>} />

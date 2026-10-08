@@ -36,7 +36,7 @@ export function Layout({ children }: { children: ReactNode }) {
         </form>
 
         <div className="top-actions">
-          <button className="create-button" onClick={() => guarded("/studio/connect")}>
+          <button className="create-button" onClick={() => guarded("/studio/publish")}>
             <Icon name="plus" /> Add game
           </button>
           {!loading &&

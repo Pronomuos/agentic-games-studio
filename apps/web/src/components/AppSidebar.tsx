@@ -39,7 +39,7 @@ export function AppSidebar() {
         </Link>
       </nav>
       <nav className="sidebar-secondary">
-        <button type="button" onClick={() => guarded("/studio/connect")}>
+        <button type="button" onClick={() => guarded("/studio/publish")}>
           <Icon name="plus" />
           Add game
         </button>

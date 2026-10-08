@@ -10,7 +10,7 @@ const actions = [
   {
     title: "Publish",
     copy: PUBLISH_PITCH,
-    href: "/studio/connect",
+    href: "/studio/publish",
   },
   {
     title: "Share",

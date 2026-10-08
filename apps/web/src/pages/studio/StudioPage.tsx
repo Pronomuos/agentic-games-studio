@@ -90,7 +90,7 @@ export function StudioPage() {
 
 function StudioGameCta({ label }: { label: string }) {
   return (
-    <Link className="primary studio-add-game" to="/studio/connect">
+    <Link className="primary studio-add-game" to="/studio/publish">
       {label}
     </Link>
   );
