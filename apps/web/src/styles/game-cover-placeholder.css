@@ -12,3 +12,4 @@
 .feed-poster--no-thumb{background:#ebe4d4!important}
 .feed-poster--no-thumb .feed-poster-ui{z-index:3}
 .studio-thumb{overflow:hidden;position:relative;background:#ebe4d4}
+.studio-thumb .game-cover-ph-mark{border:0;box-shadow:none}
