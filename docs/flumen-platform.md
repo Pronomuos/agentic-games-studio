@@ -20,10 +20,10 @@
 
 ## Локальный запуск
 
-1. Создайте БД `flumen_platform` и Redis либо запустите инфраструктуру из `infra/docker-compose.platform.yml`.
-2. Скопируйте значения из `infra/env.platform.example` в локальный `.env`. Для разработки можно использовать local storage и адреса `http://localhost:5175`, `http://localhost:3200`.
-3. Выполните `pnpm db:migrate:platform`.
-4. Запустите `pnpm dev:platform`.
+1. Скопируйте `.env.platform.local.example` → `.env.platform.local` (локальные URL и dev-секреты; файл в `.gitignore`).
+2. Выполните `pnpm setup:platform:local` (Postgres + Redis из `infra/docker-compose.yml`, БД `flumen_platform`, миграции, каталоги releases).
+3. Mock-лента с локальными билдами: скопируйте `local-games.manifest.example.json` → `local-games.manifest.json` и поправьте пути.
+4. Запустите `pnpm dev:platform:mock` (web + mock API) или `pnpm dev:platform` (web + platform-api + platform-worker).
 
 Web открывается на `http://localhost:5175`, API — на `http://localhost:3200`. Build-файлы находятся на отдельном origin в production и всегда открываются внутри sandboxed iframe без auth cookies.
 

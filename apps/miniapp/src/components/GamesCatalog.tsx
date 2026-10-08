@@ -160,7 +160,7 @@ export function GamesCatalog({
             <i />
           </span>
           <span>
-            <strong>FLUMEN</strong>
+            <strong>flumen</strong>
             <small>PLAY LAB</small>
           </span>
         </div>
@@ -318,7 +318,7 @@ export function GamesCatalog({
       </aside>
 
       <footer className="arcade-footer">
-        <span>FLUMEN GAMES</span>
+        <span>flumen</span>
         <span aria-hidden="true">· · ✦ · ·</span>
         <span>MADE IN TELEGRAM</span>
       </footer>

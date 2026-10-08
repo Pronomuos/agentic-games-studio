@@ -8,8 +8,7 @@ button{cursor:pointer}
 a{text-decoration:none}
 .icon{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .topbar{position:fixed;inset:0 0 auto 0;height:72px;z-index:50;background:#fffdf8;border-bottom:2px solid var(--ink);display:grid;grid-template-columns:200px minmax(260px,640px) auto;align-items:center;padding:0 24px;gap:18px}
-.logo{display:flex;align-items:center;gap:10px;font-family:'Archivo Black',sans-serif;font-size:22px;letter-spacing:-1px}
-.brand-cube{width:38px;height:38px;display:inline-grid;place-items:center;color:white;background:var(--red);border:2px solid var(--ink);box-shadow:3px 3px 0 var(--yellow);font:20px/1 'Archivo Black',sans-serif;transform:rotate(-3deg)}
+.logo{display:flex;align-items:center;font-family:'Archivo Black',sans-serif;font-size:26px;letter-spacing:-0.6px;text-transform:lowercase;color:var(--ink)}
 .search-box{height:43px;border:2px solid var(--ink);background:white;display:flex;align-items:center;padding:0 12px;gap:9px;box-shadow:2px 2px 0 #e4dac4}
 .search-box input{border:0;outline:0;flex:1;background:transparent}
 .search-box kbd{font-size:11px;color:#6c675e;border:1px solid #d6d0c6;border-radius:4px;padding:3px 5px}
@@ -34,7 +33,7 @@ a{text-decoration:none}
 .sidebar-clips .side-footer{margin-top:auto;padding-top:12px;border-top:2px solid var(--ink)}
 .sidebar.sidebar-clips{padding-bottom:10px}
 .side-footer{margin-top:auto;padding:6px 8px 2px;color:#726b61;font-size:11px;line-height:1.45;display:flex;flex-direction:column;gap:8px}
-.side-footer b{color:var(--ink);font-family:'Archivo Black',sans-serif;font-size:15px;line-height:1.2}
+.side-footer-brand{color:var(--ink);font-family:'Archivo Black',sans-serif;font-size:17px;line-height:1.2;text-transform:lowercase;letter-spacing:-0.35px}
 .side-footer p,.side-footer small{margin:0}
 .app-shell>main{margin-left:216px;padding-top:72px;min-height:100vh}
 .page{padding:34px 38px 70px;max-width:1600px;margin:auto}
@@ -213,8 +212,7 @@ a{text-decoration:none}
 .modal-backdrop{position:fixed;inset:0;background:#181818b8;z-index:100;display:grid;place-items:center;padding:20px}
 .auth-card{position:relative;background:var(--paper);border:3px solid var(--ink);box-shadow:9px 9px 0 var(--red);padding:30px;width:min(440px,100%);max-height:95vh;overflow:auto}
 .modal-close{position:absolute;right:13px;top:10px;border:0;background:transparent;font-size:29px}
-.auth-brand{display:flex;align-items:center;gap:9px;font:16px 'Archivo Black',sans-serif}
-.auth-brand .brand-cube{width:30px;height:30px;font-size:14px}
+.auth-brand{font:22px 'Archivo Black',sans-serif;text-transform:lowercase;letter-spacing:-0.5px}
 .auth-card h1{font:29px 'Archivo Black',sans-serif;margin:23px 0 5px}
 .auth-card>p{color:#777;font-size:13px;line-height:1.45}
 .google-button{width:100%;border:2px solid var(--ink);background:#fff;padding:11px;font-weight:750;margin-top:10px}
@@ -245,8 +243,7 @@ a{text-decoration:none}
 
 @media(max-width:760px){.topbar{height:62px;grid-template-columns:1fr auto;padding:0 14px}
 .topbar .search-box{position:absolute;left:12px;right:12px;top:72px;display:none}
-.logo{font-size:18px}
-.brand-cube{width:33px;height:33px}
+.logo{font-size:22px}
 .create-button{font-size:0;padding:8px}
 .create-button .icon{width:22px}
 .sidebar{top:auto;bottom:0;right:0;width:auto;height:63px;border:0;border-top:2px solid var(--ink);padding:5px;background:#fff;display:block}

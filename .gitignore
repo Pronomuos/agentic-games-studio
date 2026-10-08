@@ -4,6 +4,7 @@ dist
 .turbo
 .env
 .env.local
+.env.platform.local
 *.log
 .DS_Store
 coverage

@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "setup:local": "docker compose -f infra/docker-compose.yml up -d postgres redis && node scripts/wait-postgres.mjs && node scripts/migrate.mjs",
+    "setup:platform:local": "docker compose -f infra/docker-compose.yml up -d postgres redis && DATABASE_URL=postgresql://flumen:flumen@localhost:5433/flumen_games node scripts/wait-postgres.mjs && node scripts/ensure-platform-db.mjs && pnpm db:migrate:platform && mkdir -p data/platform-uploads data/platform-releases",
     "dev": "turbo dev --filter=@flumen/api --filter=@flumen/worker --filter=@flumen/chat-agent --filter=@flumen/miniapp --filter=@flumen/multiplayer",
     "dev:miniapp:mock": "turbo run dev:mock --filter=@flumen/miniapp",
     "dev:all": "turbo dev",

@@ -150,7 +150,7 @@ export function CreatorStudio({
     <main className="creator-studio">
       <header className="creator-header">
         <button type="button" className="creator-back" onClick={onBack}>← Каталог</button>
-        <strong>FLUMEN · CREATE</strong>
+        <strong>flumen · create</strong>
       </header>
       {choice === "choose" ? (
         <section className="creator-panel">

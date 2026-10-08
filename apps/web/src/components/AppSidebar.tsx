@@ -66,7 +66,7 @@ export function AppSidebar() {
         )}
       </nav>
       <div className="side-footer">
-        <b>{PRODUCT_WORDMARK}</b>
+        <span className="side-footer-brand">{PRODUCT_WORDMARK}</span>
         <p>Play. Comment. Publish.</p>
         <small>© 2026 {PRODUCT_NAME}</small>
       </div>

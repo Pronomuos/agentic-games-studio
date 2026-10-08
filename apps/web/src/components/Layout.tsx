@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AppSidebar } from "./AppSidebar";
 import { Icon } from "./Icon";
 import { useAuth } from "../state/auth";
-import { PRODUCT_MARK, PRODUCT_WORDMARK } from "../lib/brand";
+import { PRODUCT_WORDMARK } from "../lib/brand";
 import { isMockDataEnabled } from "../lib/mock-mode";
 import { MOCK_CREATOR_HANDLES } from "@flumen/mock-data/platform";
 export { Icon };
@@ -26,8 +26,7 @@ export function Layout({ children }: { children: ReactNode }) {
     <>
       <header className="topbar">
         <Link to="/" className="logo">
-          <span className="brand-cube">{PRODUCT_MARK}</span>
-          <b>{PRODUCT_WORDMARK}</b>
+          {PRODUCT_WORDMARK}
         </Link>
 
         <form className="search-box search-box-top" onSubmit={submit}>

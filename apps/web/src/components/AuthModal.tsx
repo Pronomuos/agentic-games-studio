@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { authApi } from "../lib/api";
 import { useAuth } from "../state/auth";
-import { PRODUCT_MARK, PRODUCT_WORDMARK } from "../lib/brand";
+import { PRODUCT_WORDMARK } from "../lib/brand";
 
 type Mode = "signin" | "signup" | "verify" | "forgot" | "reset";
 
@@ -26,7 +26,7 @@ export function AuthModal() {
   return <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) hideAuth(); }}>
     <section className="auth-card" role="dialog" aria-modal="true" aria-labelledby="auth-title">
       <button className="modal-close" onClick={hideAuth} aria-label="Close">×</button>
-      <div className="auth-brand"><span className="brand-cube">{PRODUCT_MARK}</span> {PRODUCT_WORDMARK}</div>
+      <div className="auth-brand">{PRODUCT_WORDMARK}</div>
       <h1 id="auth-title">{mode === "signin" ? "Welcome back" : mode === "signup" ? "Create account" : mode === "verify" ? "Verify your email" : mode === "forgot" ? "Reset access" : "New password"}</h1>
       <p>{mode === "verify" || mode === "reset" ? `We sent a six-digit code to ${email}` : "Play, comment, and publish your games."}</p>
       {(mode === "signin" || mode === "signup") && <><button className="google-button" disabled={busy} onClick={google}><span>G</span> Continue with Google</button><div className="separator"><span>or</span></div></>}
