@@ -136,7 +136,15 @@ export async function productUserFromAuthUserId(db: PlatformDb, authUserId: stri
   const authUser = await db.query.authUsers.findFirst({ where: eq(authUsers.id, authUserId) });
   if (!authUser?.emailVerified) return null;
   const existing = await db.query.users.findFirst({ where: eq(users.authUserId, authUserId) });
-  if (existing) return existing;
+  if (existing) {
+    if (authUser.image) {
+      const profile = await db.query.profiles.findFirst({ where: eq(profiles.userId, existing.id) });
+      if (profile?.avatarUrl !== authUser.image) {
+        await db.update(profiles).set({ avatarUrl: authUser.image, updatedAt: new Date() }).where(eq(profiles.userId, existing.id));
+      }
+    }
+    return existing;
+  }
   const handle = await availableHandle(db, authUser.name || authUser.email.split("@")[0] || "player");
   return db.transaction(async (tx) => {
     const current = await tx.query.users.findFirst({ where: eq(users.authUserId, authUserId) });

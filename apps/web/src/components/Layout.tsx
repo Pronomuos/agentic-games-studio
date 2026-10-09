@@ -43,7 +43,7 @@ export function Layout({ children }: { children: ReactNode }) {
             (session ? (
               <div className="account-wrap">
                 <button className="avatar-button" onClick={() => setMenu(!menu)}>
-                  {session.user.image ? <img src={session.user.image} alt="" /> : session.user.name.slice(0, 1).toUpperCase()}
+                  {session.user.image ? <img src={session.user.image} alt="" referrerPolicy="no-referrer" /> : session.user.name.slice(0, 1).toUpperCase()}
                 </button>
                 {menu && (
                   <div className="account-menu">
