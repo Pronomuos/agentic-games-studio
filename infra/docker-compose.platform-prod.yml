@@ -61,11 +61,12 @@ services:
       PLATFORM_PLAY_BASE_URL: ${PLATFORM_PLAY_BASE_URL:-https://share-games.flumen.tech}
       FLUMEN_GAMES_UPLOAD_RESOURCE_URL: ${FLUMEN_GAMES_UPLOAD_RESOURCE_URL:?FLUMEN_GAMES_UPLOAD_RESOURCE_URL must be https://games.flumen.tech/api/games-upload}
       FLUMEN_CLI_CLIENT_ID: ${FLUMEN_CLI_CLIENT_ID:-flumen-cli}
-      PLATFORM_LOCAL_UPLOADS_ROOT: /data/uploads
-      PLATFORM_LOCAL_RELEASES_ROOT: /data/releases
-    volumes:
-      - flumen_platform_uploads:/data/uploads
-      - flumen_platform_releases:/data/releases
+      PLATFORM_RELEASE_STORAGE: ${PLATFORM_RELEASE_STORAGE:?PLATFORM_RELEASE_STORAGE must be r2 in production}
+      PLATFORM_UPLOAD_BUCKET: ${PLATFORM_UPLOAD_BUCKET:?PLATFORM_UPLOAD_BUCKET is required}
+      PLATFORM_RELEASE_BUCKET: ${PLATFORM_RELEASE_BUCKET:?PLATFORM_RELEASE_BUCKET is required}
+      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:?R2_ACCOUNT_ID is required}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:?R2_ACCESS_KEY_ID is required}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?R2_SECRET_ACCESS_KEY is required}
     expose: ["3200"]
     depends_on:
       platform-db-init: { condition: service_completed_successfully }
@@ -82,17 +83,19 @@ services:
     restart: unless-stopped
     env_file: [{ path: ../.env, required: false }]
     environment:
+      NODE_ENV: production
       PLATFORM_DATABASE_URL: postgresql://flumen:${POSTGRES_PASSWORD}@postgres:5432/flumen_platform
       REDIS_URL: redis://redis:6379
-      PLATFORM_LOCAL_UPLOADS_ROOT: /data/uploads
-      PLATFORM_LOCAL_RELEASES_ROOT: /data/releases
       PLATFORM_PLAY_BASE_URL: ${PLATFORM_PLAY_BASE_URL:-https://share-games.flumen.tech}
+      PLATFORM_RELEASE_STORAGE: ${PLATFORM_RELEASE_STORAGE:?PLATFORM_RELEASE_STORAGE must be r2 in production}
+      PLATFORM_UPLOAD_BUCKET: ${PLATFORM_UPLOAD_BUCKET:?PLATFORM_UPLOAD_BUCKET is required}
+      PLATFORM_RELEASE_BUCKET: ${PLATFORM_RELEASE_BUCKET:?PLATFORM_RELEASE_BUCKET is required}
+      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:?R2_ACCOUNT_ID is required}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:?R2_ACCESS_KEY_ID is required}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?R2_SECRET_ACCESS_KEY is required}
       E2B_API_KEY: ${E2B_API_KEY:-}
       E2B_CREATOR_BUILD_TEMPLATE_ID: ${E2B_CREATOR_BUILD_TEMPLATE_ID:-}
       E2B_SANDBOX_TIMEOUT_MS: ${E2B_SANDBOX_TIMEOUT_MS:-1800000}
-    volumes:
-      - flumen_platform_uploads:/data/uploads
-      - flumen_platform_releases:/data/releases
     depends_on:
       platform-api: { condition: service_healthy }
     networks: [backend]
@@ -138,8 +141,6 @@ services:
 volumes:
   flumen_pg:
   flumen_redis:
-  flumen_platform_uploads:
-  flumen_platform_releases:
   caddy_data:
   caddy_config:
 

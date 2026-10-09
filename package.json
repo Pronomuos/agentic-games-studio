@@ -15,7 +15,7 @@
     "lint": "turbo lint",
     "typecheck": "turbo typecheck",
     "test": "tsx --test tests/*.test.ts",
-    "test:games-upload": "tsc -p packages/shared && tsc -p packages/platform-db && pnpm --filter @flumen-publish/games build && PLATFORM_DATABASE_URL=\"${PLATFORM_DATABASE_URL:-postgresql://flumen:flumen@127.0.0.1:1/unused}\" node --import tsx --test tests/games-upload.test.mjs tests/cli-auth.test.mjs tests/game-publish.test.mjs tests/creator-db.test.mjs",
+    "test:games-upload": "tsc -p packages/shared && tsc -p packages/platform-db && pnpm --filter @flumen-publish/games build && PLATFORM_DATABASE_URL=\"${PLATFORM_DATABASE_URL:-postgresql://flumen:flumen@127.0.0.1:1/unused}\" node --import tsx --test tests/games-upload.test.mjs tests/cli-auth.test.mjs tests/game-publish.test.mjs tests/creator-db.test.mjs tests/platform-env.test.mjs",
     "publish:games": "node scripts/publish-games-publish.mjs",
     "test:agent-pipeline": "tsx --test tests/agent-pipeline.test.ts",
     "db:generate": "pnpm --filter @flumen/db generate",

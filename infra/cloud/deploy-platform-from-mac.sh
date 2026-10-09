@@ -35,9 +35,24 @@ if ! grep -q '^PLATFORM_AUTH_SECRET=' "$GAMES_ROOT/.env"; then
   exit 1
 fi
 
-echo "Upload production environment…"
-scp "${SSH_OPTS[@]}" "$GAMES_ROOT/.env" "$HOST:~/flumen-games/.env"
-ssh "${SSH_OPTS[@]}" "$HOST" "chmod 600 ~/flumen-games/.env"
+env_value() {
+  grep "^$1=" "$GAMES_ROOT/.env" 2>/dev/null | head -1 | cut -d= -f2- || true
+}
+
+local_r2_ready() {
+  [[ "$(env_value PLATFORM_RELEASE_STORAGE)" == "r2" ]] \
+    && [[ -n "$(env_value R2_ACCOUNT_ID)" ]] \
+    && [[ -n "$(env_value R2_ACCESS_KEY_ID)" ]] \
+    && [[ -n "$(env_value R2_SECRET_ACCESS_KEY)" ]]
+}
+
+if local_r2_ready; then
+  echo "Upload production environment…"
+  scp "${SSH_OPTS[@]}" "$GAMES_ROOT/.env" "$HOST:~/flumen-games/.env"
+  ssh "${SSH_OPTS[@]}" "$HOST" "chmod 600 ~/flumen-games/.env"
+else
+  echo "Skipping .env upload — local file lacks PLATFORM_RELEASE_STORAGE=r2 or R2 credentials; keeping existing server .env." >&2
+fi
 
 echo "Deploy platform stack on VM (this stops legacy api/miniapp/worker)…"
 ssh "${SSH_OPTS[@]}" "$HOST" "bash ~/flumen-games/scripts/deploy-platform-server.sh"
