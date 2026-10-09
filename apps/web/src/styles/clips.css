@@ -49,7 +49,7 @@
 .feed-slide-right-chrome>.feed-tiktok-rail-aside{margin-top:auto;height:auto;flex:1;min-height:0;justify-content:flex-end}
 .feed-player-outside-top,.feed-player-strip{--feed-player-rail-gap:10px}
 .feed-player-outside-top{flex:none;display:flex;flex-direction:column;align-items:center;gap:0;width:100%;padding:0 2px 0}
-.feed-player-strip{align-self:flex-end;margin-right:6px;display:flex;flex-direction:column;align-items:center;gap:0;flex:none;padding:10px 0 2px;border:0;background:transparent;box-sizing:border-box;z-index:5}
+.feed-player-strip{position:absolute;top:10px;right:6px;display:flex;flex-direction:column;align-items:center;gap:0;padding:0;border:0;background:transparent;box-sizing:border-box;z-index:7}
 .feed-volume-block{display:flex;flex-direction:column;align-items:center;gap:6px;box-sizing:border-box}
 .feed-volume-surface-strip{padding:0;border:0;background:transparent;width:auto}
 .feed-volume-surface-outside{padding:0;border:0;background:transparent;width:auto}

@@ -23,22 +23,8 @@ export function useClipSlideCore({
   const [playing, setPlaying] = useState(false);
   const [paused, setPaused] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
-  const [iframeSrc, setIframeSrc] = useState<string | null>(null);
   const slideRef = useRef<HTMLElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
-
-  useEffect(() => {
-    setIframeSrc(null);
-  }, [game.id]);
-
-  useEffect(() => {
-    if (!active) {
-      setIframeSrc(null);
-      return;
-    }
-    if (!detail?.playUrl) return;
-    setIframeSrc((current) => current ?? detail.playUrl);
-  }, [active, detail?.playUrl]);
 
   // TEMP: feed master volume + pause sync disabled — re-enable when games use flumen:audio / flumen:playback.
   // const syncAudio = useCallback(() => {
@@ -149,7 +135,6 @@ export function useClipSlideCore({
     slideRef,
     iframeRef,
     detail,
-    iframeSrc,
     playing,
     paused,
     fullscreen,

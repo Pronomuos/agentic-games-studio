@@ -54,7 +54,8 @@ export function ClipSlide({
   };
 
   const showMobileStrip = !wideLayout && playerProps.playing && !core.fullscreen;
-  const embeddedSrc = core.iframeSrc ?? core.detail?.playUrl ?? null;
+  const playUrl = core.detail?.playUrl ?? null;
+  const showGame = prefetch && !!playUrl;
 
   return (
     <>
@@ -88,14 +89,17 @@ export function ClipSlide({
           {showMobileStrip && <FeedPlayerControlsStrip {...playerProps} />}
 
           <div className="feed-stage">
-            {active && embeddedSrc ? (
+            {showGame ? (
               <iframe
-                key={embeddedSrc}
+                key={playUrl}
                 ref={core.iframeRef}
-                src={embeddedSrc}
+                src={playUrl}
                 title={game.title}
                 sandbox="allow-scripts allow-same-origin allow-pointer-lock"
                 allow="autoplay; fullscreen; gamepad"
+                loading="eager"
+                aria-hidden={!active}
+                tabIndex={active ? 0 : -1}
               />
             ) : (
               <div
