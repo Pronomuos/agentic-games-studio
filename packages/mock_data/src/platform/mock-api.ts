@@ -128,9 +128,8 @@ function buildProfiles(): Record<string, Profile> {
 let PROFILES: Record<string, Profile> = buildProfiles();
 
 type StudioRow = Game & {
-  draftReleaseId: string | null;
-  liveReleaseId: string | null;
-  deployment: { id: string; status: string; errorCode: null; errorMessage: null; releaseId: string | null } | null;
+  artifactUrl: string | null;
+  publish: { status: string; errorCode: null; errorMessage: null; buildLog: null };
 };
 
 const demoOwnedPublic = ALL_PUBLIC_GAMES.filter((g) => g.creator.id === MOCK_DEMO_USER_ID);
@@ -148,34 +147,15 @@ const dreamDraft = buildGame(
 dreamDraft.visibility = "private";
 
 const studioGames: StudioRow[] = [...demoOwnedPublic, dreamDraft].map((game) => {
-  const releaseId = game.visibility === "private" ? null : `rel_${game.id}`;
   return {
     ...game,
-    draftReleaseId: game.id === "mock-dream-draft" ? null : `rel_${game.id}`,
-    liveReleaseId: releaseId,
-    deployment:
-      game.id === "mock-dream-draft"
-        ? { id: "dep_draft", status: "validating", errorCode: null, errorMessage: null, releaseId: null }
-        : null,
+    artifactUrl: game.visibility === "private" ? null : playUrlFor(game),
+    publish: { status: game.id === "mock-dream-draft" ? "validating" : "ready", errorCode: null, errorMessage: null, buildLog: null },
     visibility: game.visibility,
   };
 });
 
-const studioReleases = new Map(
-  studioGames.flatMap((g) =>
-    g.liveReleaseId
-      ? [[g.id, [
-          { id: g.liveReleaseId, createdAt: g.publishedAt ?? g.updatedAt },
-          { id: `rel_${g.id}_prev`, createdAt: isoDaysAgo(14) },
-        ]] as const]
-      : [],
-  ),
-);
-
 const studioGamesSeed: StudioRow[] = structuredClone(studioGames);
-const studioReleasesSeed = new Map(
-  [...studioReleases.entries()].map(([key, value]) => [key, structuredClone(value)] as const),
-);
 
 let mockSession: Session = { user: MOCK_DEMO_SESSION_USER };
 
@@ -185,8 +165,6 @@ export function resetMockPlatformAuth() {
 
 export function resetMockPlatformStudio() {
   studioGames.splice(0, studioGames.length, ...structuredClone(studioGamesSeed));
-  studioReleases.clear();
-  for (const [key, value] of studioReleasesSeed) studioReleases.set(key, structuredClone(value));
 }
 
 const liked = new Set<string>();
@@ -215,7 +193,7 @@ const MOCK_COMMENTS: Comment[] = [
         gameId: "mock-sky-rail-rumble",
         userId: MOCK_DEMO_USER_ID,
         parentId: "comment_mock_1",
-        body: "Thanks! Next build is on the way via MCP.",
+        body: "Thanks! Next build is on the way via Games Upload CLI.",
         likeCount: 2,
         replyCount: 0,
         editedAt: null,
@@ -356,7 +334,9 @@ function parsePath(path: string) {
 
 /** Web dev only: `VITE_MOCK_STUDIO_EMPTY=true` in apps/web/.env.mock */
 function studioEmptyPreviewEnabled() {
-  return typeof import.meta !== "undefined" && import.meta.env?.VITE_MOCK_STUDIO_EMPTY === "true";
+  if (typeof import.meta === "undefined") return false;
+  const env = (import.meta as { env?: { VITE_MOCK_STUDIO_EMPTY?: string } }).env;
+  return env?.VITE_MOCK_STUDIO_EMPTY === "true";
 }
 
 function studioListRow(game: StudioRow) {
@@ -370,14 +350,13 @@ function studioListRow(game: StudioRow) {
     engine: game.engine,
     visibility: game.visibility,
     thumbnailUrl: game.thumbnailUrl,
-    draftReleaseId: game.draftReleaseId,
-    liveReleaseId: game.liveReleaseId,
+    artifactUrl: game.artifactUrl,
     publishedAt: game.publishedAt,
     playCount: playCounts.get(game.id) ?? game.playCount,
     likeCount: likeCounts.get(game.id) ?? game.likeCount,
     commentCount: game.commentCount,
     updatedAt: game.updatedAt,
-    deployment: game.deployment,
+    publish: game.publish,
   };
 }
 
@@ -628,7 +607,6 @@ export function mockPlatformApi<T>(path: string, init?: RequestInit): T | undefi
     if (!game) throw new Error("not_found");
     return {
       ...studioListRow(game),
-      releases: studioReleases.get(game.id) ?? [],
       metrics: [],
     } as T;
   }
@@ -655,22 +633,7 @@ export function mockPlatformApi<T>(path: string, init?: RequestInit): T | undefi
     const index = studioGames.findIndex((g) => g.id === studioGameMatch[1]);
     if (index < 0) throw new Error("not_found");
     studioGames.splice(index, 1);
-    studioReleases.delete(studioGameMatch[1]);
     return { deleted: true } as T;
-  }
-
-  const restoreMatch = pathname.match(/^\/api\/studio\/games\/([^/]+)\/releases\/restore$/);
-  if (restoreMatch && method === "POST") {
-    if (!mockSession) throw new Error("unauthorized");
-    const game = studioGames.find((g) => g.id === restoreMatch[1]);
-    if (!game) throw new Error("not_found");
-    const body = init?.body ? (JSON.parse(String(init.body)) as { releaseId?: string; visibility?: string }) : {};
-    if (body.releaseId) {
-      game.liveReleaseId = body.releaseId;
-      game.draftReleaseId = body.releaseId;
-    }
-    if (body.visibility === "unlisted" || body.visibility === "public") game.visibility = body.visibility;
-    return studioListRow(game) as T;
   }
 
   const authzMatch = pathname.match(/^\/api\/studio\/authorizations\/([^/]+)$/);

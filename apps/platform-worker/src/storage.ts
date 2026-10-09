@@ -1,6 +1,7 @@
 import { cpSync, createReadStream, mkdirSync, readdirSync, statSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectsCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { releaseContentHeaders } from "@flumen/shared";
 import { env } from "./env.js";
 
@@ -22,15 +23,19 @@ function files(root: string, dir = root): string[] {
   });
 }
 
-export async function uploadRelease(root: string, releaseId: string) {
+export function gameArtifactPrefix(gameId: string, generation: number) {
+  return `games/${gameId}/${generation}`;
+}
+
+export async function uploadGameArtifact(root: string, gameId: string, generation: number) {
   const base = env.playBaseUrl.replace(/\/$/, "");
-  const prefix = `releases/${releaseId}`;
+  const prefix = gameArtifactPrefix(gameId, generation);
   const objectStorage = storageClient();
   if (!objectStorage) {
     const destination = join(env.localReleasesRoot, prefix);
     mkdirSync(destination, { recursive: true });
     cpSync(root, destination, { recursive: true });
-    return `${base}/${prefix}/index.html`;
+    return { artifactUrl: `${base}/${prefix}/index.html`, artifactPrefix: prefix };
   }
   for (const path of files(root)) {
     const relative = path.slice(root.length + 1).replaceAll("\\", "/");
@@ -44,5 +49,52 @@ export async function uploadRelease(root: string, releaseId: string) {
       CacheControl: "public, max-age=31536000, immutable",
     }));
   }
-  return `${base}/${prefix}/index.html`;
+  return { artifactUrl: `${base}/${prefix}/index.html`, artifactPrefix: prefix };
+}
+
+export function validArtifactPrefix(prefix: string) {
+  return /^games\/game_[a-f0-9]+\/\d+$/.test(prefix)
+    || /^thumbnails\/game_[a-f0-9]+$/.test(prefix)
+    || /^uploads\/game_[a-f0-9]+$/.test(prefix)
+    || /^releases\/rel_[a-zA-Z0-9_-]+$/.test(prefix);
+}
+
+function cleanupBucket(prefix: string) {
+  return prefix.startsWith("uploads/") ? env.uploadBucket : env.releaseBucket;
+}
+
+function localCleanupRoot(prefix: string) {
+  return prefix.startsWith("uploads/") ? env.localUploadsRoot : env.localReleasesRoot;
+}
+
+export async function removeArtifactPrefix(prefix: string | null | undefined) {
+  if (!prefix || !validArtifactPrefix(prefix)) return;
+  const objectStorage = storageClient();
+  if (!objectStorage) {
+    if (prefix.startsWith("uploads/")) {
+      const gameId = prefix.slice("uploads/".length);
+      let names: string[];
+      try {
+        names = readdirSync(env.localUploadsRoot);
+      } catch {
+        return;
+      }
+      await Promise.all(names.filter((name) => name.startsWith(`${gameId}.`)).map((name) => rm(join(env.localUploadsRoot, name), { force: true })));
+      return;
+    }
+    await rm(join(localCleanupRoot(prefix), prefix), { recursive: true, force: true });
+    return;
+  }
+  const bucket = cleanupBucket(prefix);
+  let continuationToken: string | undefined;
+  do {
+    const listed = await objectStorage.send(new ListObjectsV2Command({
+      Bucket: bucket,
+      Prefix: `${prefix}/`,
+      ContinuationToken: continuationToken,
+    }));
+    const objects = (listed.Contents ?? []).flatMap((item) => item.Key ? [{ Key: item.Key }] : []);
+    if (objects.length) await objectStorage.send(new DeleteObjectsCommand({ Bucket: bucket, Delete: { Objects: objects } }));
+    continuationToken = listed.IsTruncated ? listed.NextContinuationToken : undefined;
+  } while (continuationToken);
 }

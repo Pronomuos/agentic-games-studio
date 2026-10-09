@@ -1,12 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, ilike, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, lt, or, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import {
   creatorFollows,
   gameDailyMetrics,
   gameLikes,
   gamePlaySessions,
-  gameReleases,
   games,
   profiles,
   type PlatformDb,
@@ -51,7 +50,7 @@ export function registerPublicRoutes(app: FastifyInstance, db: PlatformDb, auth:
     const cursor = decodeCursor(request.query.cursor);
     const current = tab === "following" ? await productUser(request, db, auth) : null;
     if (tab === "following" && !current) return reply.code(401).send({ error: "unauthorized" });
-    const base = and(eq(games.visibility, "public"), isNull(games.archivedAt));
+    const base = eq(games.visibility, "public");
     const cursorCondition = cursor
       ? tab === "trending"
         ? or(lt(games.trendingScore, Number(cursor[0])), and(eq(games.trendingScore, Number(cursor[0])), lt(games.id, cursor[1])))
@@ -84,7 +83,6 @@ export function registerPublicRoutes(app: FastifyInstance, db: PlatformDb, auth:
       .innerJoin(profiles, eq(profiles.userId, games.ownerId))
       .where(and(
         eq(games.visibility, "public"),
-        isNull(games.archivedAt),
         or(ilike(games.title, `%${query}%`), ilike(games.description, `%${query}%`), ilike(profiles.handle, `%${query}%`), sql`jsonb_exists(${games.tags}, ${query.toLowerCase()})`),
         cursor ? or(lt(rank, Number(cursor[0])), and(eq(rank, Number(cursor[0])), lt(games.id, cursor[1]))) : undefined,
       ))
@@ -96,9 +94,8 @@ export function registerPublicRoutes(app: FastifyInstance, db: PlatformDb, auth:
 
   app.get<{ Params: { gameId: string } }>("/api/games/:gameId", async (request, reply) => {
     const current = await productUser(request, db, auth);
-    const [row] = await db.select({ ...cardSelection(), artifactUrl: gameReleases.artifactUrl })
+    const [row] = await db.select({ ...cardSelection(), artifactUrl: games.artifactUrl })
       .from(games).innerJoin(profiles, eq(profiles.userId, games.ownerId))
-      .leftJoin(gameReleases, eq(gameReleases.id, games.liveReleaseId))
       .where(eq(games.id, request.params.gameId)).limit(1);
     if (!row || row.visibility === "private" && row.ownerId !== current?.id || !row.artifactUrl) {
       return reply.code(404).send({ error: "not_found" });
@@ -108,7 +105,7 @@ export function registerPublicRoutes(app: FastifyInstance, db: PlatformDb, auth:
       db.query.creatorFollows.findFirst({ where: and(eq(creatorFollows.creatorId, row.ownerId), eq(creatorFollows.followerId, current.id)) }),
     ]) : [null, null];
     const related = await db.select(cardSelection()).from(games).innerJoin(profiles, eq(profiles.userId, games.ownerId))
-      .where(and(eq(games.visibility, "public"), isNull(games.archivedAt), lt(games.id, row.id), eq(games.category, row.category)))
+      .where(and(eq(games.visibility, "public"), lt(games.id, row.id), eq(games.category, row.category)))
       .orderBy(desc(games.trendingScore)).limit(8);
     return { ...gameCard(row), playUrl: row.artifactUrl, liked: Boolean(liked), followingCreator: Boolean(following), related: related.map(gameCard) };
   });
@@ -119,14 +116,14 @@ export function registerPublicRoutes(app: FastifyInstance, db: PlatformDb, auth:
     const current = await productUser(request, db, auth);
     const following = current ? await db.query.creatorFollows.findFirst({ where: and(eq(creatorFollows.creatorId, profile.userId), eq(creatorFollows.followerId, current.id)) }) : null;
     const rows = await db.select(cardSelection()).from(games).innerJoin(profiles, eq(profiles.userId, games.ownerId))
-      .where(and(eq(games.ownerId, profile.userId), eq(games.visibility, "public"), isNull(games.archivedAt)))
+      .where(and(eq(games.ownerId, profile.userId), eq(games.visibility, "public")))
       .orderBy(desc(games.publishedAt)).limit(50);
     return { ...profile, following: Boolean(following), games: rows.map(gameCard) };
   });
 
   app.post<{ Params: { gameId: string } }>("/api/games/:gameId/plays", async (request, reply) => {
     const game = await db.query.games.findFirst({ where: eq(games.id, request.params.gameId) });
-    if (!game || game.visibility === "private" || !game.liveReleaseId) return reply.code(404).send({ error: "not_found" });
+    if (!game || game.visibility === "private" || !game.artifactUrl) return reply.code(404).send({ error: "not_found" });
     const current = await productUser(request, db, auth);
     let visitor = request.cookies.flumen_visitor;
     if (!current && !visitor) {

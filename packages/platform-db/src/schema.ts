@@ -15,7 +15,8 @@ import {
 
 export const engineEnum = pgEnum("platform_game_engine", ["threejs", "unity_web", "godot_web", "html5"]);
 export const visibilityEnum = pgEnum("platform_game_visibility", ["private", "unlisted", "public"]);
-export const deploymentStatusEnum = pgEnum("platform_deployment_status", ["created", "uploaded", "validating", "ready", "failed"]);
+export const publishStatusEnum = pgEnum("platform_publish_status", ["idle", "uploading", "building", "validating", "ready", "failed"]);
+export const publishKindEnum = pgEnum("platform_publish_kind", ["source", "static"]);
 export const authorizationStatusEnum = pgEnum("platform_authorization_status", ["pending", "approved", "consumed", "expired"]);
 export const notificationTypeEnum = pgEnum("platform_notification_type", ["game_comment", "comment_reply", "new_follower", "creator_published"]);
 
@@ -69,6 +70,17 @@ export const authVerifications = pgTable("platform_auth_verifications", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [index("platform_auth_verifications_identifier_idx").on(table.identifier)]);
 
+/** Better Auth JWT plugin (`jwt()`). */
+export const authJwks = pgTable("platform_auth_jwks", {
+  id: text("id").primaryKey(),
+  publicKey: text("public_key").notNull(),
+  privateKey: text("private_key").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+  alg: text("alg"),
+  crv: text("crv"),
+});
+
 export const users = pgTable("platform_users", {
   id: text("id").primaryKey(),
   authUserId: text("auth_user_id").notNull().unique().references(() => authUsers.id, { onDelete: "cascade" }),
@@ -86,6 +98,14 @@ export const profiles = pgTable("platform_profiles", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export type GamesUploadProjectSettings = {
+  framework?: string;
+  installCommand?: string;
+  buildCommand?: string;
+  outputDirectory?: string;
+  rootDirectory?: string;
+};
+
 export const games = pgTable("platform_games", {
   id: text("id").primaryKey(),
   ownerId: text("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -98,14 +118,26 @@ export const games = pgTable("platform_games", {
   engine: engineEnum("engine").notNull().default("html5"),
   visibility: visibilityEnum("visibility").notNull().default("private"),
   thumbnailUrl: text("thumbnail_url"),
-  draftReleaseId: text("draft_release_id"),
-  liveReleaseId: text("live_release_id"),
+  artifactUrl: text("artifact_url"),
+  artifactPrefix: text("artifact_prefix"),
+  publishGeneration: integer("publish_generation").notNull().default(0),
+  publishStatus: publishStatusEnum("publish_status").notNull().default("idle"),
+  publishKind: publishKindEnum("publish_kind"),
+  publishEngine: engineEnum("publish_engine"),
+  publishVisibility: visibilityEnum("publish_visibility"),
+  publishSha256: text("publish_sha256"),
+  publishSettings: jsonb("publish_settings").$type<GamesUploadProjectSettings>(),
+  publishRequestKey: text("publish_request_key"),
+  publishErrorCode: text("publish_error_code"),
+  publishErrorMessage: text("publish_error_message"),
+  publishBuildLog: text("publish_build_log"),
+  publishStartedAt: timestamp("publish_started_at", { withTimezone: true }),
+  publishUpdatedAt: timestamp("publish_updated_at", { withTimezone: true }),
   playCount: integer("play_count").notNull().default(0),
   likeCount: integer("like_count").notNull().default(0),
   commentCount: integer("comment_count").notNull().default(0),
   trendingScore: real("trending_score").notNull().default(0),
   publishedAt: timestamp("published_at", { withTimezone: true }),
-  archivedAt: timestamp("archived_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
@@ -114,56 +146,21 @@ export const games = pgTable("platform_games", {
   index("platform_games_visibility_trending_idx").on(table.visibility, table.trendingScore),
 ]);
 
-export const gameReleases = pgTable("platform_game_releases", {
-  id: text("id").primaryKey(),
-  gameId: text("game_id").notNull().references(() => games.id, { onDelete: "cascade" }),
-  artifactUrl: text("artifact_url").notNull(),
-  sourceHash: text("source_hash").notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, (table) => [index("platform_releases_game_created_idx").on(table.gameId, table.createdAt)]);
-
-export const creatorAuthorizations = pgTable("platform_creator_authorizations", {
-  id: text("id").primaryKey(),
-  codeHash: text("code_hash").notNull().unique(),
-  claimTokenHash: text("claim_token_hash").notNull().unique(),
-  deviceName: text("device_name").notNull(),
-  requestedScopes: jsonb("requested_scopes").$type<string[]>().notNull(),
-  status: authorizationStatusEnum("status").notNull().default("pending"),
-  userId: text("user_id").references(() => users.id, { onDelete: "cascade" }),
-  deviceId: text("device_id"),
-  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
-
-export const creatorDevices = pgTable("platform_creator_devices", {
+export const gamesUploadClients = pgTable("platform_games_upload_clients", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
-  tokenHash: text("token_hash").notNull().unique(),
+  oauthClientId: text("oauth_client_id"),
+  tokenHash: text("token_hash"),
   scopes: jsonb("scopes").$type<string[]>().notNull(),
   lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
   revokedAt: timestamp("revoked_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, (table) => [index("platform_creator_devices_user_idx").on(table.userId)]);
-
-export const creatorDeployments = pgTable("platform_creator_deployments", {
-  id: text("id").primaryKey(),
-  gameId: text("game_id").notNull().references(() => games.id, { onDelete: "cascade" }),
-  deviceId: text("device_id").notNull().references(() => creatorDevices.id, { onDelete: "cascade" }),
-  engine: engineEnum("engine").notNull(),
-  idempotencyKey: text("idempotency_key").notNull(),
-  sha256: text("sha256").notNull(),
-  archiveKey: text("archive_key").notNull(),
-  status: deploymentStatusEnum("status").notNull().default("created"),
-  releaseId: text("release_id").references(() => gameReleases.id),
-  errorCode: text("error_code"),
-  errorMessage: text("error_message"),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
-  uniqueIndex("platform_deployments_device_idempotency_unique").on(table.deviceId, table.idempotencyKey),
-  index("platform_deployments_game_created_idx").on(table.gameId, table.createdAt),
+  index("platform_games_upload_clients_user_idx").on(table.userId),
+  uniqueIndex("platform_games_upload_clients_oauth_client_unique").on(table.userId, table.oauthClientId),
 ]);
+
 
 export const gameLikes = pgTable("platform_game_likes", {
   gameId: text("game_id").notNull().references(() => games.id, { onDelete: "cascade" }),
@@ -241,3 +238,14 @@ export const legacyImports = pgTable("platform_legacy_imports", {
   targetGameId: text("target_game_id").notNull().unique().references(() => games.id, { onDelete: "cascade" }),
   importedAt: timestamp("imported_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export {
+  deviceCodes,
+  oauthAccessTokens,
+  oauthClientAssertions,
+  oauthClientResources,
+  oauthClients,
+  oauthConsents,
+  oauthRefreshTokens,
+  oauthResources,
+} from "./oauth-schema.js";

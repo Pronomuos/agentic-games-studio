@@ -6,7 +6,7 @@ type StudioGame = {
   id: string;
   title: string;
   description: string;
-  liveReleaseId: string | null;
+  artifactUrl: string | null;
 };
 
 export function StudioGamePage() {
@@ -76,7 +76,7 @@ export function StudioGamePage() {
       <Link className="back-link" to="/studio">← All games</Link>
       <div className="studio-heading">
         <div><span className="eyebrow">GAME DETAILS</span><h1>{game.title}</h1></div>
-        {game.liveReleaseId && <Link className="secondary" to={`/play?tab=new&game=${encodeURIComponent(game.id)}`}>Open in feed ↗</Link>}
+        {game.artifactUrl && <Link className="secondary" to={`/play?tab=new&game=${encodeURIComponent(game.id)}`}>Open in feed ↗</Link>}
       </div>
       <section className="studio-panel">
         <h2>Game card</h2>

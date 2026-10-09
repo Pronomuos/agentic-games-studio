@@ -1,0 +1,169 @@
+import { createHash } from "node:crypto";
+import { execSync } from "node:child_process";
+import { createReadStream, createWriteStream, existsSync, mkdirSync, statSync } from "node:fs";
+import { readFile, readdir, writeFile } from "node:fs/promises";
+import { join, relative, resolve, sep } from "node:path";
+import { pipeline } from "node:stream/promises";
+import yazl from "yazl";
+import type { GamesUploadProjectSettings } from "@flumen/platform-db";
+import { extractZipArchive } from "./deploy.js";
+import { env } from "./env.js";
+
+const MAX_BUILD_LOG = 32_768;
+
+export class SourceBuildError extends Error {
+  constructor(public readonly code: string, public readonly buildLog: string) {
+    super(code);
+    this.name = "SourceBuildError";
+  }
+}
+
+export function truncateBuildLog(text: string) {
+  if (text.length <= MAX_BUILD_LOG) return text;
+  return text.slice(-MAX_BUILD_LOG);
+}
+
+async function sha256File(path: string) {
+  const hash = createHash("sha256");
+  for await (const chunk of createReadStream(path)) hash.update(chunk);
+  return hash.digest("hex");
+}
+
+function defaultInstallCommand(root: string) {
+  if (existsSync(join(root, "pnpm-lock.yaml"))) return "pnpm install --frozen-lockfile";
+  if (existsSync(join(root, "package-lock.json"))) return "npm ci";
+  return "npm install";
+}
+
+function runCommand(cwd: string, command: string, log: string[]) {
+  try {
+    const output = execSync(command, { cwd, encoding: "utf8", maxBuffer: 8 * 1024 * 1024, env: { ...process.env, CI: "true" } });
+    if (output) log.push(output);
+    return 0;
+  } catch (error) {
+    const err = error as { stdout?: string; stderr?: string; status?: number };
+    if (err.stdout) log.push(String(err.stdout));
+    if (err.stderr) log.push(String(err.stderr));
+    return err.status ?? 1;
+  }
+}
+
+async function zipDirectory(root: string, destination: string) {
+  const files: { source: string; name: string }[] = [];
+  async function visit(dir: string) {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) await visit(path);
+      else files.push({ source: path, name: relative(root, path).split(sep).join("/") });
+    }
+  }
+  await visit(root);
+  if (!files.some((file) => file.name === "index.html")) throw new Error("build_output_missing_index");
+  const zip = new yazl.ZipFile();
+  for (const file of files) zip.addFile(file.source, file.name, { mtime: new Date("1980-01-01T00:00:00Z"), mode: 0o644 });
+  zip.end();
+  await pipeline(zip.outputStream, createWriteStream(destination));
+}
+
+async function runLocalBuild(workspace: string, settings: GamesUploadProjectSettings | null, log: string[]) {
+  const root = settings?.rootDirectory ? join(workspace, settings.rootDirectory) : workspace;
+  if (!existsSync(join(root, "package.json"))) throw new Error("package_json_missing");
+  const install = settings?.installCommand ?? defaultInstallCommand(root);
+  const build = settings?.buildCommand ?? "npm run build";
+  const installCode = runCommand(root, install, log);
+  if (installCode !== 0) throw new Error("install_failed");
+  const buildCode = runCommand(root, build, log);
+  if (buildCode !== 0) throw new Error("build_failed");
+  const outputDir = settings?.outputDirectory ?? "dist";
+  const outputRoot = join(root, outputDir);
+  if (!existsSync(outputRoot) || !statSync(outputRoot).isDirectory()) throw new Error("build_output_missing");
+  return outputRoot;
+}
+
+async function runE2bBuild(workspace: string, settings: GamesUploadProjectSettings | null, log: string[]) {
+  if (!env.e2bApiKey || !env.e2bCreatorBuildTemplateId) throw new Error("e2b_not_configured");
+  const { Sandbox } = await import("@e2b/code-interpreter");
+  const sandbox = await Sandbox.create(env.e2bCreatorBuildTemplateId, {
+    apiKey: env.e2bApiKey,
+    timeoutMs: env.e2bSandboxTimeoutMs,
+  });
+  try {
+    const remoteRoot = "/home/user/project";
+    const root = settings?.rootDirectory ? `${remoteRoot}/${settings.rootDirectory.replace(/^\/+/, "")}` : remoteRoot;
+    async function uploadDir(local: string, remote: string) {
+      for (const entry of await readdir(local, { withFileTypes: true })) {
+        const localPath = join(local, entry.name);
+        const remotePath = `${remote}/${entry.name}`;
+        if (entry.isDirectory()) {
+          await sandbox.commands.run(`mkdir -p ${JSON.stringify(remotePath)}`);
+          await uploadDir(localPath, remotePath);
+        } else {
+          const body = await readFile(localPath);
+          const arrayBuffer = body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength);
+          await sandbox.files.write(remotePath, arrayBuffer as ArrayBuffer);
+        }
+      }
+    }
+    await sandbox.commands.run(`mkdir -p ${JSON.stringify(remoteRoot)}`);
+    await uploadDir(workspace, remoteRoot);
+    const install = settings?.installCommand ?? defaultInstallCommand(workspace);
+    const build = settings?.buildCommand ?? "npm run build";
+    const run = async (command: string, failureCode: string) => {
+      try {
+        const result = await sandbox.commands.run(command, { cwd: root, timeoutMs: env.e2bSandboxTimeoutMs });
+        log.push(result.stdout, result.stderr);
+        if (result.exitCode !== 0) throw new Error(failureCode);
+      } catch (error) {
+        const result = error as { stdout?: unknown; stderr?: unknown };
+        if (result.stdout) log.push(String(result.stdout));
+        if (result.stderr) log.push(String(result.stderr));
+        throw new Error(failureCode);
+      }
+    };
+    await run(install, "install_failed");
+    await run(build, "build_failed");
+    const outputDir = settings?.outputDirectory ?? "dist";
+    const remoteOutput = `${root}/${outputDir.replace(/^\/+/, "")}`;
+    const localOutput = join(workspace, "build-output");
+    mkdirSync(localOutput, { recursive: true });
+    const listResult = await sandbox.commands.run(`find ${JSON.stringify(remoteOutput)} -type f`, { cwd: root });
+    for (const line of listResult.stdout.split("\n").filter(Boolean)) {
+      const remoteFile = line.trim();
+      const rel = relative(remoteOutput, remoteFile).split(sep).join("/");
+      const localFile = join(localOutput, rel);
+      mkdirSync(resolve(localFile, ".."), { recursive: true });
+      const content = await sandbox.files.read(remoteFile);
+      await writeFile(localFile, typeof content === "string" ? content : Buffer.from(content));
+    }
+    return localOutput;
+  } finally {
+    await sandbox.kill();
+  }
+}
+
+export async function buildSourceArchive(
+  sourceZip: string,
+  temp: string,
+  settings: GamesUploadProjectSettings | null,
+) {
+  const log: string[] = [];
+  const workspace = join(temp, "workspace");
+  mkdirSync(workspace);
+  await extractZipArchive(sourceZip, workspace, { requireIndex: false });
+  let outputRoot: string;
+  try {
+    outputRoot = env.e2bApiKey && env.e2bCreatorBuildTemplateId
+      ? await runE2bBuild(workspace, settings, log)
+      : await runLocalBuild(workspace, settings, log);
+  } catch (error) {
+    const code = error instanceof Error ? error.message : "build_failed";
+    throw new SourceBuildError(code, truncateBuildLog(log.join("\n")));
+  }
+  const artifactPath = join(temp, "artifact.zip");
+  await zipDirectory(outputRoot, artifactPath);
+  return {
+    artifactPath,
+    sha256: await sha256File(artifactPath),
+    buildLog: truncateBuildLog(log.join("\n")),
+  };
+}

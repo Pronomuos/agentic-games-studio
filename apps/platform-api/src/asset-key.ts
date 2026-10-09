@@ -5,7 +5,7 @@ export function safeAssetKey(raw: string) {
   } catch {
     return null;
   }
-  if (!/^(?:releases|thumbnails)\//.test(key) || key.split("/").some((part) => !part || part === "." || part === "..")) {
+  if (!/^(?:games|releases|thumbnails)\//.test(key) || key.split("/").some((part) => !part || part === "." || part === "..")) {
     return null;
   }
   return key;

@@ -15,6 +15,62 @@
       "when": 1791362542160,
       "tag": "0001_oval_energizer",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1791450000000,
+      "tag": "0002_creator_build",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1791460000000,
+      "tag": "0003_oauth_mcp",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1791470000000,
+      "tag": "0004_auth_jwks",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1791480000000,
+      "tag": "0005_games_upload_rename",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1791560000000,
+      "tag": "0006_direct_game_publish",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1791570000000,
+      "tag": "0007_drop_legacy_publish_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1791580000000,
+      "tag": "0008_drop_game_archived_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1791590000000,
+      "tag": "0009_games_upload_client_constraints",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,148 @@
+# Flumen Platform on the games VM — replaces legacy api/miniapp/worker stack.
+# Domains: GAMES_APP_DOMAIN, GAMES_API_DOMAIN, GAMES_PLAY_DOMAIN (unchanged DNS).
+name: flumen-platform-prod
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: flumen
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: flumen_games
+    volumes:
+      - flumen_pg:/var/lib/postgresql/data
+    expose: ["5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U flumen -d flumen_games"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [backend]
+
+  platform-db-init:
+    image: postgres:16-alpine
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    command:
+      - sh
+      - -c
+      - |
+        psql -h postgres -U flumen -d postgres -tc "SELECT 1 FROM pg_database WHERE datname='flumen_platform'" | grep -q 1 \
+          || createdb -h postgres -U flumen flumen_platform
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [backend]
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [flumen_redis:/data]
+    expose: ["6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backend]
+
+  platform-api:
+    build: { context: .., dockerfile: infra/Dockerfile.platform-api }
+    restart: unless-stopped
+    env_file: [{ path: ../.env, required: false }]
+    environment:
+      NODE_ENV: production
+      PLATFORM_DATABASE_URL: postgresql://flumen:${POSTGRES_PASSWORD}@postgres:5432/flumen_platform
+      REDIS_URL: redis://redis:6379
+      PLATFORM_API_HOST: 0.0.0.0
+      PLATFORM_API_PORT: 3200
+      PLATFORM_WEB_PUBLIC_URL: ${PLATFORM_WEB_PUBLIC_URL:-https://games.flumen.tech}
+      PLATFORM_API_PUBLIC_URL: ${PLATFORM_API_PUBLIC_URL:-https://games.flumen.tech}
+      PLATFORM_PLAY_BASE_URL: ${PLATFORM_PLAY_BASE_URL:-https://share-games.flumen.tech}
+      FLUMEN_GAMES_UPLOAD_RESOURCE_URL: ${FLUMEN_GAMES_UPLOAD_RESOURCE_URL:?FLUMEN_GAMES_UPLOAD_RESOURCE_URL must be https://games.flumen.tech/api/games-upload}
+      FLUMEN_CLI_CLIENT_ID: ${FLUMEN_CLI_CLIENT_ID:-flumen-cli}
+      PLATFORM_LOCAL_UPLOADS_ROOT: /data/uploads
+      PLATFORM_LOCAL_RELEASES_ROOT: /data/releases
+    volumes:
+      - flumen_platform_uploads:/data/uploads
+      - flumen_platform_releases:/data/releases
+    expose: ["3200"]
+    depends_on:
+      platform-db-init: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3200/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks: [frontend, backend]
+
+  platform-worker:
+    build: { context: .., dockerfile: infra/Dockerfile.platform-worker }
+    restart: unless-stopped
+    env_file: [{ path: ../.env, required: false }]
+    environment:
+      PLATFORM_DATABASE_URL: postgresql://flumen:${POSTGRES_PASSWORD}@postgres:5432/flumen_platform
+      REDIS_URL: redis://redis:6379
+      PLATFORM_LOCAL_UPLOADS_ROOT: /data/uploads
+      PLATFORM_LOCAL_RELEASES_ROOT: /data/releases
+      PLATFORM_PLAY_BASE_URL: ${PLATFORM_PLAY_BASE_URL:-https://share-games.flumen.tech}
+      E2B_API_KEY: ${E2B_API_KEY:-}
+      E2B_CREATOR_BUILD_TEMPLATE_ID: ${E2B_CREATOR_BUILD_TEMPLATE_ID:-}
+      E2B_SANDBOX_TIMEOUT_MS: ${E2B_SANDBOX_TIMEOUT_MS:-1800000}
+    volumes:
+      - flumen_platform_uploads:/data/uploads
+      - flumen_platform_releases:/data/releases
+    depends_on:
+      platform-api: { condition: service_healthy }
+    networks: [backend]
+
+  platform-web:
+    build: { context: .., dockerfile: infra/Dockerfile.platform-web }
+    restart: unless-stopped
+    expose: ["8080"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks: [frontend]
+
+  migrate-platform:
+    build: { context: .., dockerfile: infra/Dockerfile.platform-migrate }
+    environment:
+      PLATFORM_DATABASE_URL: postgresql://flumen:${POSTGRES_PASSWORD}@postgres:5432/flumen_platform
+    depends_on:
+      platform-db-init: { condition: service_completed_successfully }
+    networks: [backend]
+    profiles: [tools]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      ACME_EMAIL: ${ACME_EMAIL:-admin@flumen.tech}
+      GAMES_API_DOMAIN: ${GAMES_API_DOMAIN:-games-api.flumen.tech}
+      GAMES_APP_DOMAIN: ${GAMES_APP_DOMAIN:-games.flumen.tech}
+      GAMES_PLAY_DOMAIN: ${GAMES_PLAY_DOMAIN:-share-games.flumen.tech}
+    volumes:
+      - ./caddy/Caddyfile.platform-prod:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      platform-api: { condition: service_healthy }
+      platform-web: { condition: service_healthy }
+    networks: [frontend]
+
+volumes:
+  flumen_pg:
+  flumen_redis:
+  flumen_platform_uploads:
+  flumen_platform_releases:
+  caddy_data:
+  caddy_config:
+
+networks:
+  frontend:
+  backend:

@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync, mkdirSync, statSync } from "node:fs";
 import { mkdtemp, readFile, readdir, rm, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -6,20 +6,30 @@ import { join, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { DeleteObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import yauzl from "yauzl";
-import { creatorDeployments, gameReleases, games, type PlatformDb } from "@flumen/platform-db";
+import { forbiddenCreatorArtifactSegment } from "@flumen/shared";
+import { creatorFollows, games, notifications, type PlatformDb } from "@flumen/platform-db";
+import { buildSourceArchive, SourceBuildError, truncateBuildLog } from "./build.js";
+import { enqueueArtifactCleanup } from "./cleanup.js";
 import { env } from "./env.js";
-import { storageClient, uploadRelease } from "./storage.js";
+import { storageClient, uploadGameArtifact } from "./storage.js";
 
 class InvalidArtifact extends Error { constructor(readonly code: string, message: string) { super(message); } }
 
-async function archiveToFile(key: string, deploymentId: string, destination: string) {
+export function publishUploadKey(gameId: string, generation: number, kind: "source" | "static") {
+  return `uploads/${gameId}/${generation}/${kind === "source" ? "source" : "artifact"}.zip`;
+}
+
+export function localPublishUploadPath(gameId: string, generation: number, kind: "source" | "static") {
+  return join(env.localUploadsRoot, `${gameId}.${generation}.${kind === "source" ? "source" : "artifact"}.zip`);
+}
+
+async function archiveToFile(key: string, localPath: string, destination: string) {
   const client = storageClient();
   if (!client) {
-    const source = join(env.localUploadsRoot, `${deploymentId}.zip`);
-    if (!existsSync(source)) throw new Error("uploaded_archive_missing");
-    await pipeline(createReadStream(source), createWriteStream(destination));
+    if (!existsSync(localPath)) throw new Error("uploaded_archive_missing");
+    await pipeline(createReadStream(localPath), createWriteStream(destination));
     return;
   }
   const object = await client.send(new GetObjectCommand({ Bucket: env.uploadBucket, Key: key }));
@@ -27,22 +37,22 @@ async function archiveToFile(key: string, deploymentId: string, destination: str
   await pipeline(object.Body as Readable, createWriteStream(destination));
 }
 
-async function removeArchive(key: string, deploymentId: string) {
+async function removeUpload(key: string, localPath: string) {
   const client = storageClient();
   if (client) await client.send(new DeleteObjectCommand({ Bucket: env.uploadBucket, Key: key }));
-  else await unlink(join(env.localUploadsRoot, `${deploymentId}.zip`)).catch(() => undefined);
+  else await unlink(localPath).catch(() => undefined);
 }
 
 function safeTarget(name: string, root: string) {
   if (!name || name.includes("\\") || name.includes("\0") || name.startsWith("/") || /^[a-z]:/i.test(name)) throw new InvalidArtifact("forbidden_path", `Unsafe path: ${name.slice(0, 120)}`);
   const parts = name.split("/").filter(Boolean);
-  if (parts.some((part) => { const lower = part.toLowerCase(); return lower === "." || lower === ".." || lower.startsWith(".") || lower === "node_modules" || /^(?:credentials|service-account)(?:[-_.]|$)/.test(lower) || /\.(?:pem|key|p12|pfx)$/.test(lower) || lower === "id_rsa" || lower === "id_ed25519"; })) throw new InvalidArtifact("forbidden_path", `Forbidden path: ${name.slice(0, 120)}`);
+  if (parts.some((part) => part === "." || part === ".." || forbiddenCreatorArtifactSegment(part))) throw new InvalidArtifact("forbidden_path", `Forbidden path: ${name.slice(0, 120)}`);
   const target = resolve(root, name);
   if (!target.startsWith(`${resolve(root)}${sep}`)) throw new InvalidArtifact("forbidden_path", `Unsafe path: ${name.slice(0, 120)}`);
   return target;
 }
 
-export async function extractArchive(archive: string, root: string) {
+export async function extractArchive(archive: string, root: string, options?: { requireIndex?: boolean }) {
   await new Promise<void>((resolveDone, rejectDone) => {
     yauzl.open(archive, { lazyEntries: true, validateEntrySizes: true }, (openError, zip) => {
       if (openError || !zip) return rejectDone(new InvalidArtifact("invalid_zip", openError?.message ?? "ZIP could not be opened"));
@@ -71,9 +81,15 @@ export async function extractArchive(archive: string, root: string) {
       zip.readEntry();
     });
   });
-  const index = join(root, "index.html");
-  if (!existsSync(index) || !statSync(index).isFile()) throw new InvalidArtifact("index_not_found", "index.html must be at the build root");
-  if (statSync(index).size > 2 * 1024 * 1024) throw new InvalidArtifact("index_too_large", "index.html exceeds 2 MiB");
+  if (options?.requireIndex !== false) {
+    const index = join(root, "index.html");
+    if (!existsSync(index) || !statSync(index).isFile()) throw new InvalidArtifact("index_not_found", "index.html must be at the build root");
+    if (statSync(index).size > 2 * 1024 * 1024) throw new InvalidArtifact("index_too_large", "index.html exceeds 2 MiB");
+  }
+}
+
+export async function extractZipArchive(archive: string, root: string, options?: { requireIndex?: boolean }) {
+  return extractArchive(archive, root, options);
 }
 
 export async function validateWebBuild(root: string, engine: string) {
@@ -85,7 +101,7 @@ export async function validateWebBuild(root: string, engine: string) {
     if (/^(?:https?:|data:|blob:|mailto:|#|\/\/)/i.test(reference)) continue;
     if (reference.startsWith("/")) throw new InvalidArtifact("absolute_asset_path", `Root-relative asset will not load: ${reference}`);
     let pathname: string;
-    try { pathname = decodeURIComponent(reference.split(/[?#]/, 1)[0]!); } catch { throw new InvalidArtifact("invalid_asset_path", `Invalid asset: ${reference}`); }
+    try { pathname = decodeURIComponent(reference.split(/[?#]/, 1)[0]!).replace(/^(?:\.\/)+/, ""); } catch { throw new InvalidArtifact("invalid_asset_path", `Invalid asset: ${reference}`); }
     if (pathname && (!existsSync(safeTarget(pathname, root)) || !statSync(safeTarget(pathname, root)).isFile())) throw new InvalidArtifact("missing_asset", `Missing asset: ${pathname}`);
   }
   if (engine === "unity_web" && !existsSync(join(root, "Build"))) throw new InvalidArtifact("invalid_unity_export", "Unity WebGL export must include Build/");
@@ -94,32 +110,110 @@ export async function validateWebBuild(root: string, engine: string) {
 
 async function sha256(path: string) { const hash = createHash("sha256"); for await (const chunk of createReadStream(path)) hash.update(chunk); return hash.digest("hex"); }
 
-export async function processDeployment(db: PlatformDb, deploymentId: string) {
-  const deployment = await db.query.creatorDeployments.findFirst({ where: eq(creatorDeployments.id, deploymentId) });
-  if (!deployment || !["uploaded", "validating"].includes(deployment.status)) return;
-  const [active] = await db.update(creatorDeployments).set({ status: "validating", updatedAt: new Date() }).where(and(eq(creatorDeployments.id, deployment.id), inArray(creatorDeployments.status, ["uploaded", "validating"]))).returning();
-  if (!active) return;
+async function currentPublish(db: PlatformDb, gameId: string, generation: number) {
+  return db.query.games.findFirst({ where: and(eq(games.id, gameId), eq(games.publishGeneration, generation)) });
+}
+
+export async function processPublish(db: PlatformDb, gameId: string, generation: number) {
+  let active = await currentPublish(db, gameId, generation);
+  if (!active || !active.publishKind || !active.publishEngine || !["building", "validating"].includes(active.publishStatus)) {
+    return;
+  }
+  const kind = active.publishKind;
+  const engine = active.publishEngine;
+  const requestedVisibility = active.publishVisibility ?? "public";
+  const previousPublishedAt = active.publishedAt;
+  const previousPrefix = active.artifactPrefix;
+  const firstPublic = active.visibility !== "public" && requestedVisibility === "public";
+  const uploadKey = publishUploadKey(gameId, generation, kind);
+  const localUpload = localPublishUploadPath(gameId, generation, kind);
   const temp = await mkdtemp(join(tmpdir(), "flumen-platform-"));
+  let buildLog = active.publishBuildLog ?? "";
+  let stagedPrefix: string | undefined;
+  let committed = false;
   try {
-    const archive = join(temp, "build.zip"); const root = join(temp, "web"); mkdirSync(root);
-    await archiveToFile(active.archiveKey, active.id, archive);
+    const uploadedArchive = join(temp, kind === "source" ? "source.zip" : "artifact.zip");
+    await archiveToFile(uploadKey, localUpload, uploadedArchive);
+    let archive = uploadedArchive;
+    let expectedHash = active.publishSha256;
+    if (kind === "source") {
+      const built = await buildSourceArchive(uploadedArchive, temp, active.publishSettings ?? null);
+      archive = built.artifactPath;
+      expectedHash = built.sha256;
+      buildLog = built.buildLog;
+      const [stillCurrent] = await db.update(games).set({
+        publishStatus: "validating",
+        publishBuildLog: built.buildLog,
+        publishUpdatedAt: new Date(),
+      }).where(and(eq(games.id, gameId), eq(games.publishGeneration, generation), eq(games.publishStatus, "building"))).returning();
+      if (!stillCurrent) {
+        await removeUpload(uploadKey, localUpload).catch(() => undefined);
+        return;
+      }
+      active = stillCurrent;
+    }
+    const root = join(temp, "web");
+    mkdirSync(root);
     if (statSync(archive).size > env.maxArchiveBytes) throw new InvalidArtifact("artifact_too_large", "Archive exceeds upload limit");
-    if (await sha256(archive) !== active.sha256) throw new InvalidArtifact("checksum_mismatch", "ZIP checksum mismatch");
-    await extractArchive(archive, root); await validateWebBuild(root, active.engine);
-    const releaseId = `rel_${active.id.slice(4)}`;
-    const artifactUrl = await uploadRelease(root, releaseId);
-    await db.transaction(async (tx) => {
-      await tx.insert(gameReleases).values({ id: releaseId, gameId: active.gameId, artifactUrl, sourceHash: active.sha256 }).onConflictDoNothing();
-      await tx.update(creatorDeployments).set({ status: "ready", releaseId, errorCode: null, errorMessage: null, updatedAt: new Date() }).where(eq(creatorDeployments.id, active.id));
-      await tx.update(games).set({ draftReleaseId: releaseId, engine: active.engine, updatedAt: new Date() }).where(eq(games.id, active.gameId));
-    });
-    await removeArchive(active.archiveKey, active.id).catch(() => undefined);
-  } catch (error) {
-    if (error instanceof InvalidArtifact) {
-      await db.update(creatorDeployments).set({ status: "failed", errorCode: error.code, errorMessage: error.message, updatedAt: new Date() }).where(eq(creatorDeployments.id, active.id));
-      await removeArchive(active.archiveKey, active.id).catch(() => undefined);
+    if (!expectedHash || await sha256(archive) !== expectedHash) throw new InvalidArtifact("checksum_mismatch", "ZIP checksum mismatch");
+    await extractArchive(archive, root);
+    await validateWebBuild(root, engine);
+    if (!await currentPublish(db, gameId, generation)) {
+      await removeUpload(uploadKey, localUpload).catch(() => undefined);
       return;
     }
-    throw error;
-  } finally { await rm(temp, { recursive: true, force: true }); }
+    const uploaded = await uploadGameArtifact(root, gameId, generation);
+    stagedPrefix = uploaded.artifactPrefix;
+    const [updated] = await db.transaction(async (tx) => {
+      const [row] = await tx.update(games).set({
+        artifactUrl: uploaded.artifactUrl,
+        artifactPrefix: uploaded.artifactPrefix,
+        engine,
+        visibility: requestedVisibility,
+        publishedAt: previousPublishedAt ?? new Date(),
+        publishStatus: "ready",
+        publishErrorCode: null,
+        publishErrorMessage: null,
+        publishBuildLog: buildLog,
+        publishUpdatedAt: new Date(),
+        updatedAt: new Date(),
+      }).where(and(eq(games.id, gameId), eq(games.publishGeneration, generation))).returning();
+      if (!row) return [];
+      if (firstPublic) {
+        const followers = await tx.select({ userId: creatorFollows.followerId }).from(creatorFollows).where(eq(creatorFollows.creatorId, row.ownerId));
+        for (const follower of followers) {
+          await tx.insert(notifications).values({
+            id: `ntf_${randomUUID().replaceAll("-", "")}`,
+            userId: follower.userId,
+            actorUserId: row.ownerId,
+            gameId: row.id,
+            type: "creator_published",
+            dedupeKey: `published:${row.id}:${generation}:${follower.userId}`,
+          }).onConflictDoNothing();
+        }
+      }
+      return [row];
+    });
+    committed = Boolean(updated);
+    if (!committed) await enqueueArtifactCleanup(stagedPrefix);
+    else if (previousPrefix && previousPrefix !== stagedPrefix) await enqueueArtifactCleanup(previousPrefix);
+    await removeUpload(uploadKey, localUpload).catch(() => undefined);
+  } catch (error) {
+    if (!committed) {
+      if (error instanceof SourceBuildError) buildLog = error.buildLog;
+      const code = error instanceof InvalidArtifact || error instanceof SourceBuildError ? error.code : kind === "source" ? "build_failed" : "publish_failed";
+      const message = error instanceof Error ? error.message : String(error);
+      await db.update(games).set({
+        publishStatus: "failed",
+        publishErrorCode: code,
+        publishErrorMessage: message,
+        publishBuildLog: truncateBuildLog(buildLog),
+        publishUpdatedAt: new Date(),
+      }).where(and(eq(games.id, gameId), eq(games.publishGeneration, generation)));
+      await enqueueArtifactCleanup(stagedPrefix);
+      await removeUpload(uploadKey, localUpload).catch(() => undefined);
+    }
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
 }

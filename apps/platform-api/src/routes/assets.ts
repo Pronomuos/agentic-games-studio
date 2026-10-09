@@ -29,7 +29,7 @@ export function registerAssetRoutes(app: FastifyInstance) {
       reply.type(object.ContentType ?? releaseContentHeaders(key).contentType);
       if (object.ContentEncoding) reply.header("Content-Encoding", object.ContentEncoding);
       if (object.ContentLength !== undefined) reply.header("Content-Length", object.ContentLength);
-      reply.header("Cache-Control", key.startsWith("releases/") ? "public, max-age=31536000, immutable" : "public, max-age=3600");
+      reply.header("Cache-Control", key.startsWith("games/") || key.startsWith("releases/") ? "public, max-age=31536000, immutable" : "public, max-age=3600");
       return reply.send(object.Body as Readable);
     }
 
@@ -41,7 +41,7 @@ export function registerAssetRoutes(app: FastifyInstance) {
     const headers = releaseContentHeaders(key);
     reply.type(headers.contentType);
     if (headers.contentEncoding) reply.header("Content-Encoding", headers.contentEncoding);
-    reply.header("Cache-Control", key.startsWith("releases/") ? "public, max-age=31536000, immutable" : "public, max-age=3600");
+    reply.header("Cache-Control", key.startsWith("games/") || key.startsWith("releases/") ? "public, max-age=31536000, immutable" : "public, max-age=3600");
     return reply.send(createReadStream(path));
   });
 }
