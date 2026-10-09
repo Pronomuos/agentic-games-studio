@@ -131,6 +131,7 @@ Copy [infra/env.server.example](infra/env.server.example) → `.env` (secrets ne
 | `pnpm run setup:vm` | First-time VM bootstrap |
 | `pnpm run preflight:server` | Validate production `.env` |
 | `pnpm e2b:template` | Rebuild E2B template (`flumen-game-sandbox`) |
+| `pnpm e2b:template:creator` | Rebuild platform creator build template (`flumen-creator-build`) |
 
 Yandex/GCP details: [infra/yandex/docs/STACK.md](infra/yandex/docs/STACK.md), [infra/gcp/](infra/gcp/).
 
@@ -144,11 +145,11 @@ Forgejo is internal-only in production. Run `pnpm bootstrap:forgejo` once after 
 
 In the Telegram Mini App, **Create → Publish from your agent** creates a game draft and displays a one-time connection code. The user must approve the requesting device in the Mini App. A connected device can list that user's external games and upload a ready browser build, but it cannot make a game public. Only the user can preview and press **Publish**. Revoking the device in the Mini App disables further uploads.
 
-The `packages/creator-tools` package provides both a local stdio MCP server and CLI. Once published as `@flumen/creator-tools`, an agent can run `npx -y @flumen/creator-tools mcp`, call `connect_flumen`, and publish a build with the high-level `publish_game` tool. CLI parity is available through `flumen login`, `games`, `publish`, `status`, and `logout`. For local package development, build with `pnpm --filter @flumen/creator-tools build` and run `node packages/creator-tools/dist/cli.js`. Set `FLUMEN_API_URL` to override the production API. Credentials are kept in `~/.config/flumen/credentials.json` (or `XDG_CONFIG_HOME/flumen`) with mode `0600` and are never passed in the game's ZIP.
+Flumen Platform game uploads use `@flumen-publish/games` CLI (`flumen-publish login`, `whoami`, `games publish`, `games list`, `games status`, `logout`). Set `FLUMEN_API_URL` and `FLUMEN_GAMES_UPLOAD_RESOURCE_URL`. Credentials: `~/.config/flumen/auth.json` or OS keyring; CI: `FLUMEN_TOKEN`.
 
-Pass the finished Web export directory, with `index.html` at its root. HTML/Three.js, Unity WebGL and Godot Web are supported. The CLI rejects links, secrets and oversized trees; the Worker verifies SHA-256, safely extracts the archive, checks its entrypoint and referenced static assets, and uploads an immutable release. Failures appear as actionable deployment errors; the agent must correct its build and redeploy. The server does not compile source or accept a Git repository in this flow.
+Pass either a finished Web export directory with `index.html` at its root, or a source project with `package.json`. HTML/Three.js, Unity WebGL and Godot Web exports are supported. Source projects are built in the isolated build environment. The CLI rejects links, secrets and oversized trees; the Worker verifies SHA-256, safely extracts the archive, checks its entrypoint and referenced static assets, and atomically switches the game to the new files. A failed publication reports an actionable error and build log while the previous working version stays online.
 
-Production setup additionally requires a public `CREATOR_R2_BUCKET`, a private `CREATOR_UPLOAD_BUCKET`, and `CREATOR_PLAY_BASE_URL` on a separate HTTPS origin mapped only to the public creator bucket. The R2 credentials must be able to put/get objects in both buckets; the custom domain must serve the `releases/` key prefix. In `RELEASE_STORAGE=local` mode, set `CREATOR_PLAY_BASE_URL=https://play.flumen.tech/static/releases` and point `GAMES_PLAY_DOMAIN` to the Caddy host. The Mini App/API domains must never serve external release HTML. The npm package still needs publication before the copyable `npx` instructions work outside the monorepo.
+Production setup additionally requires a public artifact bucket, a private upload bucket, and a cookie-free play origin. The R2 credentials must be able to put/get/delete objects in both buckets; the custom domain must serve the `games/` key prefix. The Mini App/API domains must never serve uploaded game HTML with application cookies.
 
 ## Monorepo layout
 
@@ -159,13 +160,13 @@ apps/worker       Builder orchestration in agent/, persistence in storage/, E2B 
 apps/miniapp      Telegram WebApp player + catalog
 apps/multiplayer  Colyseus server
 apps/web          Platform web UI (feed, studio)
-apps/platform-api Platform REST + legacy email auth + Better Auth (Google)
-apps/platform-worker Platform email queue, release validation, trending
+apps/platform-api Platform REST + Better Auth (Google, email OTP) + OAuth Games Upload
+apps/platform-worker Platform email queue, game publish, artifact cleanup, trending
 packages/platform-db Platform Postgres schema (Better Auth + social)
 packages/db       Drizzle schema + repos; Chat/Builder control plane is grouped in repos/agents/
 packages/queue    Server-only BullMQ queue names, policies and producers
 packages/repository Forgejo API and safe simple-git operations
-packages/creator-tools Local MCP + CLI for external game drafts
+packages/games-publish (`@flumen-publish/games`) CLI for external game uploads
 packages/shared   IDs, jobs, R2 keys, LLM env helpers
 packages/telegram Messages + inline keyboards
 templates/threejs Default game template copied into sandbox

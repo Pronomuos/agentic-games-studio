@@ -1,10 +1,11 @@
 {
-  "name": "@flumen/creator-tools",
-  "version": "0.2.0",
+  "name": "@flumen-publish/games",
+  "version": "2.1.0",
+  "description": "Publish browser games to Flumen with one CLI command",
   "type": "module",
   "publishConfig": { "access": "public" },
   "bin": {
-    "flumen": "./dist/cli.js"
+    "flumen-publish": "./dist/cli.js"
   },
   "exports": {
     ".": "./dist/index.js"
@@ -18,14 +19,19 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "^2.0.0",
+    "@napi-rs/keyring": "^1.2.0",
+    "open": "^10.1.0",
+    "yauzl": "^3.4.0",
     "yazl": "^3.3.1",
     "zod": "^4"
   },
   "devDependencies": {
-    "@modelcontextprotocol/client": "^2.0.0",
     "@types/node": "^22.10.2",
+    "@types/yauzl": "^3.2.4",
     "@types/yazl": "^3.3.1",
     "typescript": "^5.7.2"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

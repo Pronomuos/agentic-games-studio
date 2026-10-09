@@ -1,0 +1,13 @@
+export { detectDeployKind, packageBuild, packageFromVirtualFiles, packageSourceDir, type VirtualFile } from "./archive.js";
+export {
+  defaultDeviceName,
+  disconnect,
+  getCredentials,
+  listGames,
+  updateGame,
+} from "./client.js";
+export { loginWithDeviceGrant, logout } from "./login.js";
+export { whoami, fetchAccount } from "./whoami.js";
+export type { CreatorGame, GameMetadata } from "./client.js";
+export { publishGame, publishStatus } from "./publishing.js";
+export type { ProjectSettings, PublishGameInput, PublishStatus } from "./publishing.js";

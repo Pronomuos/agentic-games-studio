@@ -98,7 +98,7 @@ export function FeedPage() {
           <p>
             {tab === "saved"
               ? "Tap Save on a game in the feed to bookmark it here."
-              : `Games will show up here once creators publish through ${PRODUCT_NAME} Creator Tools.`}
+              : `Games will show up here once creators publish through ${PRODUCT_NAME} Studio or the Publish CLI.`}
           </p>
         </div>
       </div>

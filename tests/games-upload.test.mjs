@@ -1,0 +1,227 @@
+import assert from "node:assert/strict";
+import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { packageBuild, packageSourceDir, publishGame } from "../packages/games-publish/src/index.js";
+import { packageFromVirtualFiles } from "../packages/games-publish/src/archive.js";
+import { runWithAuthToken } from "../packages/games-publish/src/auth-context.js";
+import { extractArchive, validateWebBuild } from "../apps/worker/src/creator-deploy.ts";
+import { releaseContentHeaders } from "../packages/shared/src/release-mime.js";
+
+test("external web build packages and validates without source files", async () => {
+  const root = await mkdtemp(join(tmpdir(), "flumen-creator-test-"));
+  try {
+    const build = join(root, "dist");
+    const unpacked = join(root, "unpacked");
+    await mkdir(build);
+    await mkdir(unpacked);
+    await writeFile(join(build, "index.html"), '<script src="main.js"></script>');
+    await writeFile(join(build, "main.js"), "console.log('ready')");
+    const packaged = await packageBuild(build);
+    assert.equal(packaged.engine, "html5");
+    assert.match(packaged.sha256, /^[a-f0-9]{64}$/);
+    await extractArchive(packaged.archive, unpacked);
+    await validateWebBuild(unpacked, "html5");
+    assert.equal(await readFile(join(unpacked, "main.js"), "utf8"), "console.log('ready')");
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("missing assets and root-relative paths return actionable failures", async () => {
+  const root = await mkdtemp(join(tmpdir(), "flumen-creator-test-"));
+  try {
+    await writeFile(join(root, "index.html"), '<script src="missing.js"></script>');
+    await assert.rejects(validateWebBuild(root, "html5"), /missing file/);
+    await writeFile(join(root, "index.html"), '<script src="/main.js"></script>');
+    await assert.rejects(validateWebBuild(root, "html5"), /Root-relative asset/);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("relative dot asset paths from Vite builds are accepted", async () => {
+  const root = await mkdtemp(join(tmpdir(), "flumen-creator-test-"));
+  try {
+    await mkdir(join(root, "assets"));
+    await writeFile(join(root, "index.html"), '<script src="./assets/main.js"></script>');
+    await writeFile(join(root, "assets", "main.js"), "console.log('ready')");
+    await validateWebBuild(root, "html5");
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("creator packaging rejects symlinked content and missing index", async () => {
+  const root = await mkdtemp(join(tmpdir(), "flumen-creator-test-"));
+  try {
+    await assert.rejects(packageBuild(root), /index.html/);
+    await writeFile(join(root, "index.html"), "ok");
+    await symlink(join(root, "index.html"), join(root, "linked.html"));
+    await assert.rejects(packageBuild(root), /symbolic links and special files/);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("virtual source upload allows .gitignore", async () => {
+  const packaged = await packageFromVirtualFiles([
+    { path: "package.json", content: JSON.stringify({ name: "demo", scripts: { build: "vite build" } }) },
+    { path: ".gitignore", content: "node_modules\ndist\n" },
+    { path: "src/main.js", content: "export {};" },
+  ], "source");
+  assert.equal(packaged.kind, "source");
+  assert.match(packaged.sha256, /^[a-f0-9]{64}$/);
+});
+
+test("virtual Vite project with index.html is detected as source", async () => {
+  const packaged = await packageFromVirtualFiles([
+    { path: "package.json", content: JSON.stringify({ name: "vite-demo", scripts: { build: "vite build" } }) },
+    { path: "index.html", content: '<script type="module" src="/src/main.js"></script>' },
+    { path: "src/main.js", content: "export {};" },
+  ]);
+  assert.equal(packaged.kind, "source");
+  await rm(packaged.temp, { recursive: true, force: true });
+  await rm(packaged.materializedRoot, { recursive: true, force: true });
+});
+
+test("identical ready publication returns the current game without another upload", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    calls.push({ url, method: init.method ?? "GET", body: init.body });
+    if (url.endsWith("/api/games-upload/publish") && init.method === "POST") {
+      return Response.json({ gameId: "game_existing", requestKey: JSON.parse(String(init.body)).requestKey, status: "ready", publicUrl: "https://games.flumen.tech/games/game_existing/one-call", errorCode: null, errorMessage: null, buildLog: null });
+    }
+    return Response.json({ error: "unexpected_request" }, { status: 500 });
+  };
+  try {
+    const result = await runWithAuthToken("mcp-test-token", () => publishGame({
+      gameId: "game_existing",
+      kind: "static",
+      files: [{ path: "index.html", content: "<h1>Ready</h1>" }],
+    }));
+    assert.deepEqual(result, { gameId: "game_existing", publicUrl: "https://games.flumen.tech/games/game_existing/one-call", status: "ready" });
+    assert.deepEqual(calls.map(({ method }) => method), ["POST"]);
+    assert.equal("generation" in result, false);
+    assert.equal("deploymentId" in result, false);
+    assert.equal("releaseId" in result, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("publish sends thumbnail fields in POST /publish body", async () => {
+  const originalFetch = globalThis.fetch;
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+  const root = await mkdtemp(join(tmpdir(), "flumen-thumb-test-"));
+  const thumbPath = join(root, "cover.png");
+  await writeFile(thumbPath, png);
+  await writeFile(join(root, "index.html"), "<h1>ok</h1>");
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    if (url.endsWith("/api/games-upload/publish") && init.method === "POST") {
+      const body = JSON.parse(String(init.body));
+      assert.equal(body.thumbnailContentType, "image/png");
+      assert.match(body.thumbnailBase64, /^[A-Za-z0-9+/=]+$/);
+      return Response.json({ gameId: "game_thumb", requestKey: body.requestKey, status: "ready", publicUrl: "https://games.flumen.tech/games/game_thumb/t", errorCode: null, errorMessage: null, buildLog: null });
+    }
+    return Response.json({ error: "unexpected_request" }, { status: 500 });
+  };
+  try {
+    await runWithAuthToken("mcp-test-token", () => publishGame({
+      title: "With Cover",
+      buildDir: root,
+      thumbnailPath: thumbPath,
+    }));
+  } finally {
+    globalThis.fetch = originalFetch;
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("upload game creates, uploads, validates, and publishes in one call", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    calls.push({ url, method: init.method ?? "GET", body: init.body });
+    if (url.endsWith("/api/games-upload/publish") && init.method === "POST") {
+      return Response.json({ gameId: "game_created", requestKey: JSON.parse(String(init.body)).requestKey, status: "uploading", publicUrl: null, errorCode: null, errorMessage: null, buildLog: null, upload: { method: "PUT", url: "/api/games-upload/games/game_created/publish/archive", contentType: "application/zip", direct: false } });
+    }
+    if (url.endsWith("/api/games-upload/games/game_created/publish/archive") && init.method === "PUT") {
+      return Response.json({ gameId: "game_created", requestKey: "mock-request-key", status: "ready", publicUrl: "https://games.flumen.tech/games/game_created/one-call", errorCode: null, errorMessage: null, buildLog: null });
+    }
+    return Response.json({ error: "unexpected_request" }, { status: 500 });
+  };
+  try {
+    const result = await runWithAuthToken("mcp-test-token", () => publishGame({ title: "One Call", files: [{ path: "index.html", content: "<h1>Ready</h1>" }] }));
+    assert.equal(result.gameId, "game_created");
+    assert.equal(result.publicUrl, "https://games.flumen.tech/games/game_created/one-call");
+    assert.equal(result.status, "ready");
+    assert.deepEqual(calls.map(({ method }) => method), ["POST", "PUT"]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("failed publication returns a cause, corrective action, and build log", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    if (url.endsWith("/api/games-upload/publish") && init.method === "POST") {
+      return Response.json({ gameId: "game_existing", requestKey: JSON.parse(String(init.body)).requestKey, status: "failed", publicUrl: "https://games.flumen.tech/games/game_existing/old", errorCode: "build_failed", errorMessage: "npm run build exited with code 1", buildLog: "Missing module: pixi.js" });
+    }
+    return Response.json({ error: "unexpected_request" }, { status: 500 });
+  };
+  try {
+    await assert.rejects(runWithAuthToken("mcp-test-token", () => publishGame({
+      gameId: "game_existing",
+      files: [{ path: "index.html", content: "<h1>Published</h1>" }],
+    })), /build_failed[\s\S]*pixi\.js[\s\S]*previously published game.*still available/i);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("source directory packaging skips generated local directories", async () => {
+  const root = await mkdtemp(join(tmpdir(), "flumen-source-test-"));
+  try {
+    await mkdir(join(root, "src"));
+    await mkdir(join(root, "node_modules"));
+    await mkdir(join(root, ".git"));
+    await mkdir(join(root, "dist"));
+    await writeFile(join(root, "package.json"), JSON.stringify({ name: "demo" }));
+    await writeFile(join(root, "src", "main.js"), "export {};");
+    await writeFile(join(root, "node_modules", "ignored.js"), "ignored");
+    await writeFile(join(root, "dist", "index.html"), "ignored");
+    await writeFile(join(root, ".flumen-cache"), "ignored");
+    const packaged = await packageSourceDir(root);
+    assert.equal(packaged.fileCount, 2);
+    await rm(packaged.temp, { recursive: true, force: true });
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("static directory packaging ignores generated local directories", async () => {
+  const root = await mkdtemp(join(tmpdir(), "flumen-static-test-"));
+  try {
+    await mkdir(join(root, "node_modules"));
+    await mkdir(join(root, ".git"));
+    await mkdir(join(root, ".turbo"));
+    await writeFile(join(root, "index.html"), "<h1>Ready</h1>");
+    await writeFile(join(root, "node_modules", "ignored.js"), "ignored");
+    await writeFile(join(root, ".turbo", "cache"), "ignored");
+    const packaged = await packageBuild(root);
+    assert.equal(packaged.fileCount, 1);
+    await rm(packaged.temp, { recursive: true, force: true });
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("creator packaging rejects accidental credential files", async () => {
+  const root = await mkdtemp(join(tmpdir(), "flumen-creator-test-"));
+  try {
+    await writeFile(join(root, "index.html"), "ok");
+    await writeFile(join(root, "service-account.json"), "{}" );
+    await assert.rejects(packageBuild(root), /hidden or sensitive file/);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("Unity and Godot compressed assets have correct HTTP metadata", () => {
+  assert.deepEqual(releaseContentHeaders("game.wasm.br"), { contentType: "application/wasm", contentEncoding: "br" });
+  assert.deepEqual(releaseContentHeaders("game.data.gz"), { contentType: "application/octet-stream", contentEncoding: "gzip" });
+  assert.deepEqual(releaseContentHeaders("game.pck"), { contentType: "application/octet-stream" });
+});

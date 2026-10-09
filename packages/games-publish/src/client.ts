@@ -1,0 +1,129 @@
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
+import { homedir, hostname } from "node:os";
+import { basename, extname, resolve } from "node:path";
+import { apiUrl } from "./config.js";
+export { apiUrl } from "./config.js";
+import { gamesUploadResourceUrl } from "./auth-config.js";
+import { requireAccessToken } from "./session.js";
+import { logout as disconnect } from "./login.js";
+
+export type GameMetadata = { title?: string; description?: string; category?: string; tags?: string[] };
+export type CreatorGame = GameMetadata & {
+  id: string;
+  visibility: string;
+  thumbnailUrl: string | null;
+  artifactUrl: string | null;
+  publish: { status: string; errorCode: string | null; errorMessage: string | null; buildLog: string | null };
+};
+
+const API_ERROR_MESSAGES: Record<string, string> = {
+  unauthorized: "Your Flumen login is missing or expired. Run `flumen-publish login`, then try again.",
+  missing_scope: "Your login does not allow publishing games. Run `flumen-publish logout`, then `flumen-publish login` to grant the required permissions.",
+  not_found: "The requested game no longer exists, or belongs to another account. Run `flumen-publish games list` and retry with a valid ID.",
+  game_not_found: "This game no longer exists or was archived. Publish again without `--game` to create or reuse a game via idempotency, or pass an ID from `flumen-publish games list` with `--game`.",
+  invalid_input: "Flumen rejected the request because a required value is missing or invalid. Check the command arguments and try again.",
+  publish_superseded: "A newer publication for this game has started. Wait for it or run the publish command again with the files you want to keep.",
+  artifact_too_large: "The uploaded archive is larger than the server limit. Remove unused files and try again.",
+  upload_missing_or_too_large: "The upload is missing or exceeds the server limit. Check the path and archive size, then try again.",
+  game_not_ready: "The game has no successful build yet. Fix the build error and run the publish command again.",
+};
+
+export class FlumenApiError extends Error {
+  constructor(public readonly code: string, public readonly status: number, detail?: string) {
+    const help = API_ERROR_MESSAGES[code];
+    super(help ? `${help} (${code})` : `${detail || `Flumen API request failed with HTTP ${status}`} (${code})`);
+    this.name = "FlumenApiError";
+  }
+}
+
+export async function readState<T>(path: string): Promise<T | null> {
+  try { return JSON.parse(await readFile(path, "utf8")) as T; } catch { return null; }
+}
+export async function saveState(path: string, value: unknown) {
+  await mkdir(resolve(path, ".."), { recursive: true, mode: 0o700 });
+  await writeFile(path, JSON.stringify(value), { mode: 0o600 });
+  await chmod(path, 0o600);
+}
+export async function requestJson<T>(path: string, init: RequestInit = {}, authToken?: string | null): Promise<T> {
+  let token = authToken;
+  if (token === undefined) {
+    try {
+      const { resolveAuthToken } = await import("./auth-context.js");
+      token = await resolveAuthToken();
+    } catch {
+      token = undefined;
+    }
+  }
+  const resource = gamesUploadResourceUrl();
+  const response = await fetch(`${apiUrl}${path}`, {
+    ...init,
+    headers: {
+      ...(init.body ? { "Content-Type": "application/json" } : {}),
+      ...(token ? { Authorization: `Bearer ${token}`, Resource: resource } : {}),
+      ...init.headers,
+    },
+  });
+  const body = await response.text();
+  let data: T & { error?: string | { code?: string; message?: string }; message?: string; error_description?: string };
+  try {
+    data = (body ? JSON.parse(body) : {}) as typeof data;
+  } catch {
+    if (!response.ok) throw new FlumenApiError("invalid_response", response.status, body.slice(0, 300));
+    throw new Error("Flumen returned an invalid JSON response. Please retry; if the problem continues, check the service status.");
+  }
+  if (!response.ok) {
+    const code = typeof data.error === "string" ? data.error : data.error?.code ?? `http_${response.status}`;
+    const detail = typeof data.error === "object" ? data.error.message : data.message ?? data.error_description;
+    throw new FlumenApiError(code, response.status, detail);
+  }
+  return data;
+}
+
+export async function getCredentials() {
+  const token = await requireAccessToken();
+  const { getStoredSession } = await import("./session.js");
+  const session = await getStoredSession();
+  if (!session) throw new Error("Flumen is not connected. Run flumen-publish login.");
+  return {
+    token,
+    deviceId: session.clientId,
+    scopes: session.scope,
+    apiUrl: session.apiUrl,
+    refreshToken: session.refreshToken,
+    expiresAt: session.expiresAt,
+  };
+}
+
+export function defaultDeviceName() { return `${basename(homedir())}@${hostname()}`; }
+
+export { disconnect };
+
+async function creatorAccessToken() {
+  const { resolveAuthToken } = await import("./auth-context.js");
+  return resolveAuthToken();
+}
+
+export async function listGames(query?: string) {
+  const rows = await requestJson<CreatorGame[]>("/api/games-upload/games", {}, await creatorAccessToken());
+  const normalized = query?.trim().toLowerCase();
+  return normalized ? rows.filter((game) => game.title?.toLowerCase().includes(normalized) || game.id === query) : rows;
+}
+export async function updateGame(gameId: string, metadata: GameMetadata & { thumbnailPath?: string; thumbnailBase64?: string }) {
+  const token = await creatorAccessToken();
+  const game = await requestJson<CreatorGame>(`/api/games-upload/games/${encodeURIComponent(gameId)}`, { method: "PATCH", body: JSON.stringify(metadata) }, token);
+  if (metadata.thumbnailBase64) {
+    const match = /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/i.exec(metadata.thumbnailBase64) ?? [null, "image/png", metadata.thumbnailBase64] as const;
+    const contentType = match[1] ?? "image/png";
+    const bytes = Buffer.from(match[2] ?? metadata.thumbnailBase64, "base64");
+    const response = await fetch(`${apiUrl}/api/games-upload/games/${encodeURIComponent(gameId)}/thumbnail`, { method: "PUT", headers: { Authorization: `Bearer ${token}`, "Content-Type": contentType, Resource: gamesUploadResourceUrl() }, body: bytes });
+    if (!response.ok) throw new Error(`Thumbnail upload failed: ${await response.text()}`);
+  } else if (metadata.thumbnailPath) {
+    const bytes = await readFile(resolve(metadata.thumbnailPath));
+    const extension = extname(metadata.thumbnailPath).toLowerCase();
+    const contentType = extension === ".jpg" || extension === ".jpeg" ? "image/jpeg" : extension === ".webp" ? "image/webp" : extension === ".png" ? "image/png" : null;
+    if (!contentType) throw new Error("Thumbnail must be PNG, JPEG, or WebP");
+    const response = await fetch(`${apiUrl}/api/games-upload/games/${encodeURIComponent(gameId)}/thumbnail`, { method: "PUT", headers: { Authorization: `Bearer ${token}`, "Content-Type": contentType, Resource: gamesUploadResourceUrl() }, body: bytes });
+    if (!response.ok) throw new Error(`Thumbnail upload failed: ${await response.text()}`);
+  }
+  return game;
+}

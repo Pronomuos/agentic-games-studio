@@ -11,7 +11,7 @@ import {
   markCreatorDeploymentValidating, pollCreatorClaim, revokeCreatorDevice,
   getCreatorDeployment, getGameById,
 } from "../packages/db/dist/index.js";
-import { packageBuild } from "../packages/creator-tools/dist/index.js";
+import { packageBuild } from "../packages/games-publish/dist/index.js";
 
 const url = process.env.TEST_CREATOR_DATABASE_URL;
 test("external game, pairing, idempotent deployment and revocation", { skip: !url }, async (t) => {

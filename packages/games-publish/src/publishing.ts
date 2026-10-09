@@ -1,0 +1,204 @@
+import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { extname, resolve } from "node:path";
+import { readFile, rm } from "node:fs/promises";
+import { packageArchiveFile, packageBuild, packageFromVirtualFiles, packageSourceDir, type VirtualFile } from "./archive.js";
+import { apiUrl, requestJson, type GameMetadata } from "./client.js";
+import { gamesUploadResourceUrl } from "./auth-config.js";
+
+export type ProjectSettings = { framework?: string; installCommand?: string; buildCommand?: string; outputDirectory?: string; rootDirectory?: string };
+export type PublishStatus = {
+  gameId: string;
+  status: "idle" | "uploading" | "processing" | "ready" | "failed";
+  publicUrl: string | null;
+  errorCode: string | null;
+  errorMessage: string | null;
+  buildLog: string | null;
+};
+
+type PublishStartResponse = PublishStatus & {
+  requestKey: string | null;
+  upload?: { url: string; method: "PUT"; contentType: string; direct: boolean };
+};
+
+type PackagedArchive = {
+  archive: string;
+  temp: string | null;
+  sha256: string;
+  engine: "unity_web" | "godot_web" | "html5";
+  fileCount: number;
+  kind?: "source" | "static";
+  materializedRoot?: string;
+};
+
+export type PublishGameInput = GameMetadata & {
+  gameId?: string;
+  buildDir?: string;
+  sourceDir?: string;
+  archivePath?: string;
+  files?: VirtualFile[];
+  engine?: string;
+  kind?: "source" | "static";
+  projectSettings?: ProjectSettings;
+  thumbnailPath?: string;
+  thumbnailBase64?: string;
+  visibility?: "public" | "unlisted";
+};
+
+function publishRequestKey(input: {
+  gameId?: string;
+  sha256: string;
+  kind: "source" | "static";
+  engine: string;
+  visibility: "public" | "unlisted";
+  projectSettings?: ProjectSettings;
+  title?: string;
+  description?: string;
+  category?: string;
+  tags?: string[];
+}) {
+  return createHash("sha256").update(JSON.stringify({
+    gameId: input.gameId ?? null,
+    title: input.title ?? null,
+    description: input.description ?? null,
+    category: input.category ?? null,
+    tags: input.tags ?? null,
+    sha256: input.sha256,
+    kind: input.kind,
+    engine: input.engine,
+    visibility: input.visibility,
+    projectSettings: input.projectSettings ?? null,
+  })).digest("hex");
+}
+
+function visibleStatus(status: PublishStartResponse): PublishStatus {
+  const { requestKey: _requestKey, upload: _upload, ...visible } = status;
+  return visible;
+}
+
+async function fetchPublishStatus(gameId: string) {
+  const { resolveAuthToken } = await import("./auth-context.js");
+  return requestJson<PublishStartResponse>(`/api/games-upload/games/${encodeURIComponent(gameId)}/publish`, {}, await resolveAuthToken());
+}
+
+export async function publishStatus(gameId: string): Promise<PublishStatus> {
+  return visibleStatus(await fetchPublishStatus(gameId));
+}
+
+async function waitForPublish(gameId: string, requestKey: string) {
+  for (let attempt = 0; attempt < 180; attempt += 1) {
+    const result = await fetchPublishStatus(gameId);
+    if (result.requestKey !== requestKey) {
+      throw new Error("Publish was superseded by a newer publication for this game. Run the command again if these files should be current.");
+    }
+    if (result.status === "ready" || result.status === "failed") return result;
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, 2_000));
+  }
+  throw new Error("Publishing is still running after 6 minutes. Check it with `flumen-publish games status <gameId>`.");
+}
+
+async function publishThumbnailPayload(input: PublishGameInput) {
+  if (input.thumbnailBase64) {
+    const match = /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/i.exec(input.thumbnailBase64)
+      ?? [null, "image/png", input.thumbnailBase64] as const;
+    return {
+      thumbnailContentType: match[1] ?? "image/png",
+      thumbnailBase64: match[2] ?? input.thumbnailBase64,
+    };
+  }
+  if (!input.thumbnailPath) return undefined;
+  const bytes = await readFile(resolve(input.thumbnailPath));
+  const extension = extname(input.thumbnailPath).toLowerCase();
+  const contentType = extension === ".jpg" || extension === ".jpeg" ? "image/jpeg"
+    : extension === ".webp" ? "image/webp"
+      : extension === ".png" ? "image/png"
+        : null;
+  if (!contentType) throw new Error("Thumbnail must be PNG, JPEG, or WebP");
+  return { thumbnailContentType: contentType, thumbnailBase64: bytes.toString("base64") };
+}
+
+async function startPublish(input: PublishGameInput & {
+  archive: string;
+  sha256: string;
+  kind: "source" | "static";
+  engine: string;
+  visibility: "public" | "unlisted";
+}) {
+  const { resolveAuthToken } = await import("./auth-context.js");
+  const token = await resolveAuthToken();
+  const requestKey = publishRequestKey(input);
+  const thumbnail = await publishThumbnailPayload(input);
+  const started = await requestJson<PublishStartResponse>("/api/games-upload/publish", {
+    method: "POST",
+    body: JSON.stringify({
+      gameId: input.gameId,
+      title: input.title,
+      description: input.description,
+      category: input.category,
+      tags: input.tags,
+      engine: input.engine,
+      sha256: input.sha256,
+      kind: input.kind,
+      projectSettings: input.projectSettings,
+      requestKey,
+      visibility: input.visibility,
+      ...thumbnail,
+    }),
+  }, token);
+
+  if (started.status === "ready" || started.status === "failed") return started;
+  if (started.status === "processing") return waitForPublish(started.gameId, requestKey);
+  if (!started.upload) throw new Error("Flumen did not provide an upload URL. Retry the publish command.");
+
+  const destination = new URL(started.upload.url, `${apiUrl}/`);
+  const upload = await fetch(destination, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/zip",
+      ...(started.upload.direct ? {} : { Authorization: `Bearer ${token}`, Resource: gamesUploadResourceUrl() }),
+    },
+    body: createReadStream(input.archive) as unknown as RequestInit["body"],
+    duplex: "half",
+  } as RequestInit);
+  if (!upload.ok) throw new Error(`Game upload failed (${upload.status}): ${(await upload.text()).slice(0, 300)}. Check the archive size and retry.`);
+
+  if (started.upload.direct) {
+    return waitForPublish(started.gameId, requestKey);
+  }
+
+  const afterUpload = await upload.json().catch(() => null) as PublishStartResponse | null;
+  if (afterUpload?.status === "ready" || afterUpload?.status === "failed") return afterUpload;
+  return waitForPublish(started.gameId, requestKey);
+}
+
+async function packageInput(input: PublishGameInput): Promise<PackagedArchive> {
+  if (input.files?.length) return packageFromVirtualFiles(input.files, input.kind);
+  if (input.sourceDir) return packageSourceDir(input.sourceDir);
+  if (input.archivePath) return packageArchiveFile(input.archivePath, input.kind);
+  if (input.buildDir) return { ...(await packageBuild(input.buildDir)), kind: "static" };
+  throw new Error("Provide buildDir, sourceDir, archivePath, or files.");
+}
+
+export async function publishGame(input: PublishGameInput): Promise<{ gameId: string; publicUrl: string; status: "ready" }> {
+  const packaged = await packageInput(input);
+  try {
+    const result = await startPublish({
+      ...input,
+      archive: packaged.archive,
+      sha256: packaged.sha256,
+      kind: packaged.kind ?? "static",
+      engine: input.engine ?? packaged.engine,
+      visibility: input.visibility ?? "public",
+    });
+    if (result.status !== "ready" || !result.publicUrl) {
+      const code = result.errorCode ?? "publish_failed";
+      const reason = result.errorMessage ?? "The game could not be built or validated.";
+      const log = result.buildLog?.trim() ? `\nBuild log:\n${result.buildLog.trim()}` : "";
+      throw new Error(`Publish failed (${code}): ${reason}${log}\nFix the reported issue, then run the same publish command again. The previously published game, if any, is still available.`);
+    }
+    return { gameId: result.gameId, publicUrl: result.publicUrl, status: "ready" };
+  } finally {
+    if (packaged.temp) await rm(packaged.temp, { recursive: true, force: true });
+    if (packaged.materializedRoot) await rm(packaged.materializedRoot, { recursive: true, force: true });
+  }
+}

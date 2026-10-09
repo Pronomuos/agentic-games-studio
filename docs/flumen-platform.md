@@ -4,9 +4,9 @@
 
 - `apps/web` — публичный каталог, player, social UX и Creator Studio;
 - `apps/platform-api` — Better Auth (Google), discovery, social, Studio и scoped Creator API;
-- `apps/platform-worker` — проверка архивов, immutable releases, reconciliation и trending;
+- `apps/platform-worker` — сборка исходников, проверка архивов, атомарное переключение текущей версии, reconciliation и trending;
 - `packages/platform-db` — схема отдельной БД `flumen_platform`;
-- `packages/creator-tools` — локальный stdio MCP и CLI, единственный канал загрузки build-файлов.
+- `packages/games-publish` — npm `@flumen-publish/games`, CLI (`flumen-publish`) и SDK; единственный канал загрузки (`/api/games-upload/*`).
 
 ## Реальные игры в mock-ленте (dev)
 
@@ -16,7 +16,7 @@
 
 Найденные на машине примеры путей — в `local-games.manifest.example.json` (echo-station, three-js-8, capybara-slide, volt-mosquito, threejs-template).
 
-Для **настоящего** API: положи build в `data/platform-releases/releases/<releaseId>/`, `PLATFORM_RELEASE_STORAGE=local`, миграции platform DB, либо `pnpm import:platform:legacy <game-id>` из legacy `@flumen/db`.
+Для **настоящего** API используйте CLI или `pnpm import:platform:legacy <game-id>` из legacy `@flumen/db`. Локальные артефакты хранятся под `data/platform-releases/games/<gameId>/<generation>/`, но поколение является внутренней деталью.
 
 ## Локальный запуск
 
@@ -29,9 +29,9 @@ Web открывается на `http://localhost:5175`, API — на `http://lo
 
 ### Авторизация
 
-Сейчас только **Google OAuth** (Better Auth, cookie-сессия, `/api/auth/*`).
+**Google OAuth** и **email + пароль с OTP** (Better Auth, cookie-сессия, `/api/auth/*`). CLI использует OAuth 2.0 device flow (`/device`, `/sign-in`, `/oauth/consent`).
 
-Регистрация **email + код** (черновик под `flumen_backend` в `apps/platform-api/src/routes/auth-legacy.ts`) **отключена** — роуты не подключены в `app.ts`. Включим снова, когда заработает доставка писем.
+Черновик **email + код** из `apps/platform-api/src/routes/auth-legacy.ts` по-прежнему **не подключён** в `app.ts` — отдельный flow от Better Auth email OTP.
 
 ### Звук в playable feed
 
@@ -47,32 +47,29 @@ window.addEventListener("message", (event) => {
 
 Выбранные пользователем mute и volume сохраняются между играми в ленте. Платформа не передаёт через это сообщение токены или пользовательские данные.
 
-## Публикация из агента
+## Публикация (Games Upload CLI)
 
-Конфигурация MCP:
-
-```json
-{
-  "mcpServers": {
-    "flumen": {
-      "command": "npx",
-      "args": ["-y", "@flumen/creator-tools", "mcp"]
-    }
-  }
-}
+```bash
+npx @flumen-publish/games login
+flumen-publish games publish --dir ./dist --title "My Game"
+flumen-publish games status GAME_ID
 ```
 
-После `connect_flumen` пользователь вручную подтверждает устройство и scopes в Studio. `publish_game` принимает директорию готового Web build с корневым `index.html`; исходники и credentials загружать не нужно.
+OAuth device login; REST API: `POST /api/games-upload/publish` (создать/обновить игру, опционально `thumbnailContentType` + `thumbnailBase64`, начать публикацию), `PUT .../games/:gameId/publish/archive` (локальный storage), `GET .../games/:gameId/publish` (статус). Статусы снаружи: `idle`, `uploading`, `processing`, `ready`, `failed` (`building`/`validating` сливаются в `processing`). Отдельного `complete` и `generation` в протоколе нет — после загрузки worker сам подхватывает архив. У игры одна текущая версия; CLI возвращает `{ gameId, publicUrl, status: "ready" }`. Resource для токенов: `FLUMEN_GAMES_UPLOAD_RESOURCE_URL` (prod: `https://games.flumen.tech/api/games-upload`).
 
 CLI предлагает тот же flow:
 
 ```bash
-flumen login
-flumen publish --dir ./dist --title "My Game"
-flumen games
-flumen status <deployment-id>
-flumen logout
+flumen-publish login
+flumen-publish games publish --dir ./dist --title "My Game"
+flumen-publish games list
+flumen-publish games status <game-id>
+flumen-publish logout
 ```
+
+## Creator Studio: удаление игры
+
+`DELETE /api/studio/games/:gameId` **безвозвратно** удаляет строку игры (каскадом — лайки, комментарии, метрики). Артефакты, превью и upload-zip ставятся в очередь на очистку storage. Повторный `flumen-publish games publish` с тем же title создаёт **новую** игру с новым `gameId`. Publish во время удаления допустим: worker не переключит live-версию, если строки игры уже нет.
 
 ## Production
 
