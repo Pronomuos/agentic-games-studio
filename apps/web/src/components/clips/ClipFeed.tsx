@@ -37,6 +37,8 @@ export function ClipFeed({
   const loadMoreRef = useRef<HTMLDivElement>(null);
 
   const initialIndex = initialGameId ? Math.max(0, games.findIndex((g) => g.id === initialGameId)) : 0;
+  const activeIndexRef = useRef(initialIndex);
+  const internallySelectedGameIdRef = useRef<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(initialIndex);
   const [commentsGame, setCommentsGame] = useState<Game | null>(null);
   const [detailsGame, setDetailsGame] = useState<Game | null>(null);
@@ -90,8 +92,13 @@ export function ClipFeed({
 
   useEffect(() => {
     if (!initialGameId) return;
+    if (internallySelectedGameIdRef.current === initialGameId) {
+      internallySelectedGameIdRef.current = null;
+      return;
+    }
     const index = games.findIndex((g) => g.id === initialGameId);
     if (index < 0) return;
+    activeIndexRef.current = index;
     setActiveIndex(index);
     requestAnimationFrame(() => {
       slideRefs.current[index]?.scrollIntoView({ behavior: "auto" });
@@ -123,9 +130,14 @@ export function ClipFeed({
           if (!best || entry.intersectionRatio > best.ratio) best = { index, ratio: entry.intersectionRatio };
         }
         if (best && best.ratio >= 0.5) {
+          if (best.index === activeIndexRef.current) return;
+          activeIndexRef.current = best.index;
           setActiveIndex(best.index);
           const game = games[best.index];
-          if (game) setParams(feedSearchParams(tab, game.id), { replace: true });
+          if (game) {
+            internallySelectedGameIdRef.current = game.id;
+            setParams(feedSearchParams(tab, game.id), { replace: true });
+          }
         }
       },
       { root, threshold: [0.5, 0.75] },
