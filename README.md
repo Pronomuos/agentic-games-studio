@@ -119,6 +119,8 @@ pnpm dev:platform          # docker + platform-db build + web :5175, api :3200, 
 pnpm dev:platform:mock
 ```
 
+**Local game files:** `PLATFORM_RELEASE_STORAGE=local` → `data/platform-uploads` and `data/platform-releases`. **Production platform** (`pnpm deploy:platform:vm`) requires **R2 only** — no Docker volumes for game artifacts; see [infra/env.platform-prod.example](infra/env.platform-prod.example).
+
 **Auth:** Google OAuth via Better Auth (`/api/auth/*`). Email+code registration is **disabled** for now (legacy routes commented out in `platform-api`).
 
 ## Production deploy

@@ -73,7 +73,11 @@ flumen-publish logout
 
 ## Production
 
-`infra/docker-compose.platform.yml` — самостоятельный стек без Chat Agent, Builder, E2B и Forgejo. Перед запуском обязательно настройте два независимых R2 bucket, Google OAuth, SMTP, длинные auth/visitor secrets и cookie-free `PLATFORM_PLAY_BASE_URL`.
+Деплой: [`infra/docker-compose.platform-prod.yml`](../infra/docker-compose.platform-prod.yml) + `bash scripts/deploy-platform-server.sh` (Postgres/Redis/Caddy/API/worker/web в Docker).
+
+**Хранение игр:** только **Cloudflare R2** (`PLATFORM_RELEASE_STORAGE=r2`, upload + release buckets, `R2_*` keys). Docker volumes для upload/release **не используются** — опубликованные билды и zip-загрузки живут в R2; play origin `PLATFORM_PLAY_BASE_URL` (cookie-free).
+
+Перед запуском: Google OAuth, SMTP, длинные `PLATFORM_AUTH_SECRET` / `PLATFORM_VISITOR_SECRET`, `node scripts/configure-platform-production-env.mjs` (упадёт без R2).
 
 Legacy-игры импортируются только явным списком:
 

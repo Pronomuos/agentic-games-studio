@@ -4,9 +4,10 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { gameDailyMetrics, games, createPlatformDb } from "@flumen/platform-db";
 import { runArtifactCleanup } from "./cleanup.js";
 import { processPublish } from "./deploy.js";
-import { env } from "./env.js";
+import { assertPlatformWorkerConfigured, env } from "./env.js";
 import { reconcileWaitingUploads } from "./publish-reconcile.js";
 
+assertPlatformWorkerConfigured();
 const db = createPlatformDb(env.databaseUrl);
 const connection = { url: env.redisUrl };
 const prefix = "flumen-platform";

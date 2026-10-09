@@ -24,4 +24,18 @@ export const env = {
   e2bApiKey: process.env.E2B_API_KEY ?? "",
   e2bCreatorBuildTemplateId: process.env.E2B_CREATOR_BUILD_TEMPLATE_ID ?? "",
   e2bSandboxTimeoutMs: Number(optional("E2B_SANDBOX_TIMEOUT_MS", String(30 * 60_000))),
+  nodeEnv: optional("NODE_ENV", "development"),
 };
+
+export function assertPlatformWorkerConfigured() {
+  if (env.nodeEnv !== "production") return;
+  if (env.releaseStorage !== "r2") {
+    throw new Error("Production requires PLATFORM_RELEASE_STORAGE=r2 (game artifacts are not stored on Docker volumes)");
+  }
+  if (!env.r2AccountId || !env.r2AccessKeyId || !env.r2SecretAccessKey) {
+    throw new Error("R2 credentials (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY) are required in production");
+  }
+  if (!env.uploadBucket || !env.releaseBucket) {
+    throw new Error("PLATFORM_UPLOAD_BUCKET and PLATFORM_RELEASE_BUCKET are required in production");
+  }
+}

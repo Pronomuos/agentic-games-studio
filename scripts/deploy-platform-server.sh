@@ -17,6 +17,28 @@ if ! grep -q '^PLATFORM_AUTH_SECRET=' .env || grep -q 'development-only-platform
   exit 1
 fi
 
+require_env() {
+  local key="$1"
+  if ! grep -q "^${key}=" .env; then
+    echo "Missing ${key} in .env (production game storage requires Cloudflare R2)." >&2
+    exit 1
+  fi
+  local value
+  value="$(grep "^${key}=" .env | head -1 | cut -d= -f2-)"
+  if [[ -z "${value// /}" || "${value}" == CHANGE_ME* || "${value}" == REPLACE_WITH* ]]; then
+    echo "Set ${key} in .env before platform deploy." >&2
+    exit 1
+  fi
+}
+
+if ! grep -q '^PLATFORM_RELEASE_STORAGE=r2' .env; then
+  echo "PLATFORM_RELEASE_STORAGE must be r2 in .env (Docker volumes are not used for game artifacts)." >&2
+  exit 1
+fi
+for key in R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY PLATFORM_UPLOAD_BUCKET PLATFORM_RELEASE_BUCKET; do
+  require_env "$key"
+done
+
 echo "Stopping legacy stack (api, miniapp, worker, …)…"
 "${LEGACY[@]}" down --remove-orphans 2>/dev/null || true
 

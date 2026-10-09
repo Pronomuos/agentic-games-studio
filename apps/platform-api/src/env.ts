@@ -47,8 +47,14 @@ export function assertPlatformConfigured() {
   if (env.nodeEnv !== "production") return;
   const unsafe = [env.authSecret, env.visitorSecret].some((value) => value.startsWith("development-") || value.length < 32);
   if (unsafe) throw new Error("Production platform secrets must be at least 32 characters");
-  if (env.releaseStorage === "r2" && (!env.r2AccountId || !env.r2AccessKeyId || !env.r2SecretAccessKey)) {
-    throw new Error("R2 credentials are required for platform storage");
+  if (env.releaseStorage !== "r2") {
+    throw new Error("Production requires PLATFORM_RELEASE_STORAGE=r2 (game artifacts are not stored on Docker volumes)");
+  }
+  if (!env.r2AccountId || !env.r2AccessKeyId || !env.r2SecretAccessKey) {
+    throw new Error("R2 credentials (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY) are required in production");
+  }
+  if (!env.uploadBucket || !env.releaseBucket) {
+    throw new Error("PLATFORM_UPLOAD_BUCKET and PLATFORM_RELEASE_BUCKET are required in production");
   }
   const resource = env.gamesUploadResourceUrl.replace(/\/$/, "");
   if (!resource.startsWith("https://")) {

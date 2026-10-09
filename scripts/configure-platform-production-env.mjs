@@ -31,7 +31,12 @@ function r2Configured() {
   return Boolean(id && key && secret);
 }
 
-const releaseStorage = r2Configured() ? "r2" : "local";
+if (!r2Configured()) {
+  console.error(
+    "Production platform requires Cloudflare R2. Set R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, and R2_SECRET_ACCESS_KEY in .env.",
+  );
+  process.exit(1);
+}
 
 const defaults = {
   ACME_EMAIL: "admin@flumen.tech",
@@ -41,7 +46,7 @@ const defaults = {
   FLUMEN_GAMES_UPLOAD_RESOURCE_URL: "https://games.flumen.tech/api/games-upload",
   FLUMEN_CLI_CLIENT_ID: "flumen-cli",
   FLUMEN_API_URL: "https://games.flumen.tech",
-  PLATFORM_RELEASE_STORAGE: releaseStorage,
+  PLATFORM_RELEASE_STORAGE: "r2",
   PLATFORM_UPLOAD_BUCKET: "flumen-platform-uploads",
   PLATFORM_RELEASE_BUCKET: "flumen-platform-releases",
   E2B_CREATOR_BUILD_TEMPLATE_ID: "flumen-creator-build",
@@ -103,9 +108,6 @@ if (!values.get("SMTP_HOST") || !values.get("SMTP_PASSWORD")) {
   missingAuth.push("SMTP_* (email sign-in / verification)");
 }
 console.log(`Updated ${envPath} with platform production keys (secrets preserved where set).`);
-if (releaseStorage === "local") {
-  console.warn("Warning: R2 credentials missing — PLATFORM_RELEASE_STORAGE=local (uploads on VM volume).");
-}
 if (missingAuth.length) {
   console.warn("Warning: OAuth sign-in may not work until you set:", missingAuth.join("; "));
 }
