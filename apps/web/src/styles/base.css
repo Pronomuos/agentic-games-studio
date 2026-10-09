@@ -221,6 +221,18 @@ a{text-decoration:none}
 .connect-card{max-width:530px;margin:50px auto;border:3px solid var(--ink);box-shadow:8px 8px 0 var(--ink);background:#fff;padding:38px;text-align:center}
 .connect-card h1{font:31px 'Archivo Black',sans-serif}
 .connect-card p{line-height:1.5;color:#666}
+.connect-muted{color:#68635c;font-size:15px;margin:0 0 8px}
+.connect-card.device-card{max-width:530px;margin:40px auto;padding:32px 28px;font-size:15px}
+.device-card h1,
+.device-card .device-code{margin:0 0 14px;font:31px 'Archivo Black',sans-serif;color:var(--ink)}
+.device-code-caption{margin:0 0 8px;line-height:1.5;text-align:center;color:#666}
+.device-card-notes{text-align:left;margin:0 0 12px}
+.device-card-notes p{margin:0 0 8px;line-height:1.5;color:#666}
+.device-card-notes p:last-child{margin-bottom:0}
+.device-scope-list{margin:0 0 8px;padding:0;list-style:none;display:grid;gap:2px;line-height:1.5;color:#666}
+.device-actions{display:grid;gap:8px;margin-top:16px;width:100%}
+.device-actions button:disabled{opacity:.62;cursor:wait}
+@media (max-width:620px){.connect-card.device-card{margin:24px 14px;padding:26px 20px}}
 .connect-icon{font-size:55px;color:var(--purple)}
 .scope-list{text-align:left;background:#f2ecdf;border:2px solid var(--ink);padding:15px;margin:25px 0;display:grid;gap:10px;font-size:13px}
 .wide{width:100%}
