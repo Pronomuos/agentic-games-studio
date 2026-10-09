@@ -187,9 +187,23 @@ to{transform:translateY(0)}
 .feed-shorts-more{margin:0 0 0 4px;padding:0;border:0;background:transparent;font:inherit;font-size:13px;font-weight:800;color:var(--yellow);cursor:pointer;text-shadow:0 1px 3px #000;vertical-align:baseline}
 .feed-shorts-pause-play{position:absolute;left:50%;top:50%;z-index:6;width:58px;height:58px;margin:0;padding:0;border:2px solid var(--ink);border-radius:50%;background:#fffdf8f0;color:var(--ink);box-shadow:4px 4px 0 var(--ink);transform:translate(-50%,-50%);display:grid;place-items:center;cursor:pointer}
 .feed-shorts-pause-play .icon{width:26px;height:26px;margin-left:3px}
-@media(max-width:760px){.discover-grid-shell{padding:18px 14px 80px}
+@media(max-width:760px){.layout-clips .sidebar-clips{width:auto}
+.discover-grid-shell{padding:18px 14px 24px}
 .feed-clip-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px}
 .feed-grid-head h1{font-size:26px}
 .clip-feed-close{top:68px;right:12px}
-.clip-feed-slide{padding-top:62px;height:calc(100dvh - 63px)}
+.discover-feed-page{height:calc(100dvh - var(--mobile-topbar-height,62px) - var(--mobile-nav-height,64px))}
+.discover-feed-page .discover-feed{height:100%}
+.feed-slide-wrap{height:100%;padding:8px 8px 10px;align-items:stretch}
+.feed-slide-wrap>.feed-slide{height:100%;max-height:100%;border-width:2px;box-shadow:3px 3px 0 var(--ink)}
+.clip-feed-slide{height:calc(100dvh - var(--mobile-nav-height,64px));padding:calc(var(--mobile-topbar-height,62px) + 8px) 8px 10px}
+.feed-slide-tiktok-ux{--feed-tiktok-rail-gap:16px;--feed-tiktok-rail-bottom:8px}
+.feed-rail-tiktok-overlay{right:5px}
+.feed-rail-action-tiktok{width:44px}
+.feed-rail-icon-btn{width:44px;height:44px}
+.feed-rail-icon-btn .icon{width:22px;height:22px}
+.feed-rail-avatar{width:46px;height:46px;border-width:2px;box-shadow:2px 2px 0 var(--ink)}
+.feed-rail-stat{min-width:44px;font-size:10px}
+.feed-meta.feed-meta-shorts{left:10px;right:62px;bottom:8px;padding-bottom:8px}
+.feed-fullscreen-controls{top:12px;right:12px}
 }

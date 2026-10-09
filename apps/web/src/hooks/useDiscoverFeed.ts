@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../lib/api";
+import {
+  addPlayFeedSeenIds,
+  clearPlayFeedSeenIds,
+  getPlayFeedSeenIds,
+} from "../lib/feed-seen";
 import { fetchGameDetail, getSavedGameIds, SAVED_GAMES_CHANGED } from "../lib/game-social";
 import type { Game } from "../types";
 
@@ -20,16 +25,32 @@ export function useDiscoverFeed(tab: string, focusGameId: string | null = null) 
   const [error, setError] = useState("");
   const cursorRef = useRef<string | null>(null);
 
-  const fetchPage = useCallback(async (nextCursor: string | null, append: boolean) => {
-    const qs = new URLSearchParams({ tab });
-    if (nextCursor) qs.set("cursor", nextCursor);
-    const data = await api<FeedResponse>(`/api/feed?${qs}`);
-    setGames((prev) => (append ? [...prev, ...data.items] : data.items));
-    cursorRef.current = data.nextCursor;
-    setCursor(data.nextCursor);
-    setError("");
-    return data;
-  }, [tab]);
+  const fetchPage = useCallback(
+    async (nextCursor: string | null, append: boolean, excludeIds: string[] = []) => {
+      const qs = new URLSearchParams({ tab });
+      if (tab === "trending") {
+        if (excludeIds.length) qs.set("exclude", excludeIds.join(","));
+        if (nextCursor) qs.set("cursor", nextCursor);
+      } else if (nextCursor) {
+        qs.set("cursor", nextCursor);
+      }
+      const data = await api<FeedResponse>(`/api/feed?${qs}`);
+      if (tab === "trending" && data.items.length) {
+        addPlayFeedSeenIds(data.items.map((g) => g.id));
+      }
+      setGames((prev) => {
+        if (!append) return data.items;
+        const seen = new Set(prev.map((g) => g.id));
+        const fresh = data.items.filter((g) => !seen.has(g.id));
+        return [...prev, ...fresh];
+      });
+      cursorRef.current = data.nextCursor;
+      setCursor(data.nextCursor);
+      setError("");
+      return data;
+    },
+    [tab],
+  );
 
   const fetchSaved = useCallback(async () => {
     const ids = getSavedGameIds();
@@ -70,12 +91,25 @@ export function useDiscoverFeed(tab: string, focusGameId: string | null = null) 
     setGames([]);
     cursorRef.current = null;
     setCursor(null);
-    void fetchPage(null, false)
-      .catch((err) => {
+    const loadInitial = async () => {
+      try {
+        if (tab === "trending") {
+          let exclude = getPlayFeedSeenIds();
+          let data = await fetchPage(null, false, exclude);
+          if (!data.items.length && exclude.length) {
+            clearPlayFeedSeenIds();
+            exclude = [];
+            data = await fetchPage(null, false, exclude);
+          }
+          return;
+        }
+        await fetchPage(null, false);
+      } catch (err) {
         if (err instanceof ApiError && err.status === 401) setError("auth");
         else setError("Could not load feed");
-      })
-      .finally(() => setLoading(false));
+      }
+    };
+    void loadInitial().finally(() => setLoading(false));
   }, [tab, fetchPage, fetchSaved]);
 
   useEffect(() => {
@@ -85,26 +119,31 @@ export function useDiscoverFeed(tab: string, focusGameId: string | null = null) 
     void fetchGameDetail(focusGameId)
       .then((detail) => {
         if (cancelled) return;
+        if (tab === "trending") addPlayFeedSeenIds([focusGameId]);
         setGames((prev) => (prev.some((g) => g.id === focusGameId) ? prev : [detail, ...prev]));
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [focusGameId, loading, games]);
+  }, [focusGameId, loading, games, tab]);
 
   const loadMore = useCallback(async () => {
     if (tab === "saved") return;
     if (!cursorRef.current || loadingMore) return;
     setLoadingMore(true);
     try {
-      await fetchPage(cursorRef.current, true);
+      const exclude =
+        tab === "trending"
+          ? [...new Set([...getPlayFeedSeenIds(), ...games.map((g) => g.id)])]
+          : [];
+      await fetchPage(cursorRef.current, true, exclude);
     } catch {
       setError("Could not load more games");
     } finally {
       setLoadingMore(false);
     }
-  }, [fetchPage, loadingMore, tab]);
+  }, [fetchPage, games, loadingMore, tab]);
 
   return { games, loading, loadingMore, error, cursor, loadMore };
 }

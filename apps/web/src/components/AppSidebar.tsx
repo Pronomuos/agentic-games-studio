@@ -27,7 +27,13 @@ export function AppSidebar() {
             ? location.pathname === "/" && !params.get("game") && !params.get("tab")
             : location.pathname === "/play" && feedTab === item.tab;
           return (
-            <Link key={item.id} to={item.href} className={active ? "active" : ""}>
+            <Link
+              key={item.id}
+              to={item.href}
+              className={[active ? "active" : "", item.id === "saved" ? "mobile-nav-hidden" : ""]
+                .filter(Boolean)
+                .join(" ")}
+            >
               <Icon name={item.icon} />
               {item.label}
             </Link>
