@@ -231,7 +231,7 @@ services:
       ACME_EMAIL: ${ACME_EMAIL:-admin@flumen.tech}
       GAMES_API_DOMAIN: ${GAMES_API_DOMAIN:-games-api.flumen.tech}
       GAMES_APP_DOMAIN: ${GAMES_APP_DOMAIN:-games.flumen.tech}
-      GAMES_PLAY_DOMAIN: ${GAMES_PLAY_DOMAIN:-play.flumen.tech}
+      GAMES_PLAY_DOMAIN: ${GAMES_PLAY_DOMAIN:-share-games.flumen.tech}
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

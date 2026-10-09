@@ -41,7 +41,7 @@
 }
 
 # Isolated origin for user-supplied HTML/WebGL builds in local-storage mode.
-{$GAMES_PLAY_DOMAIN:play.flumen.tech} {
+{$GAMES_PLAY_DOMAIN:share-games.flumen.tech} {
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"

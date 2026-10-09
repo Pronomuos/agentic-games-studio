@@ -38,7 +38,7 @@ pnpm terraform:games output games_external_ip
 
 ## 4. DNS и приложение
 
-- A-записи: `games.flumen.tech`, `games-api.flumen.tech` → `games_external_ip`
+- A-записи: `games`, `games-api`, `share-games` → `games_external_ip`
 - Ansible + flumen-games: [STACK.md](STACK.md)
 
 ## 5. Снести
