@@ -1,0 +1,158 @@
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
+/** Better Auth OAuth 2.1 provider (@better-auth/oauth-provider, Games Upload CLI). */
+export const oauthClients = pgTable("platform_oauth_clients", {
+  id: text("id").primaryKey(),
+  clientId: text("client_id").notNull().unique(),
+  clientSecret: text("client_secret"),
+  clientDiscoveryId: text("client_discovery_id"),
+  disabled: boolean("disabled").default(false),
+  skipConsent: boolean("skip_consent"),
+  enableEndSession: boolean("enable_end_session"),
+  subjectType: text("subject_type"),
+  scopes: jsonb("scopes").$type<string[]>(),
+  clientCredentialsScopes: jsonb("client_credentials_scopes").$type<string[]>().default([]),
+  userId: text("user_id"),
+  name: text("name"),
+  uri: text("uri"),
+  icon: text("icon"),
+  contacts: jsonb("contacts").$type<string[]>(),
+  tos: text("tos"),
+  policy: text("policy"),
+  softwareId: text("software_id"),
+  softwareVersion: text("software_version"),
+  softwareStatement: text("software_statement"),
+  redirectUris: jsonb("redirect_uris").$type<string[]>().notNull(),
+  postLogoutRedirectUris: jsonb("post_logout_redirect_uris").$type<string[]>(),
+  backchannelLogoutUri: text("backchannel_logout_uri"),
+  backchannelLogoutSessionRequired: boolean("backchannel_logout_session_required"),
+  tokenEndpointAuthMethod: text("token_endpoint_auth_method"),
+  applicationType: text("application_type"),
+  jwks: text("jwks"),
+  jwksUri: text("jwks_uri"),
+  grantTypes: jsonb("grant_types").$type<string[]>(),
+  responseTypes: jsonb("response_types").$type<string[]>(),
+  requirePKCE: boolean("require_pkce"),
+  dpopBoundAccessTokens: boolean("dpop_bound_access_tokens").default(false),
+  referenceId: text("reference_id"),
+  metadata: jsonb("metadata"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+}, (table) => [index("platform_oauth_clients_user_idx").on(table.userId)]);
+
+export const oauthResources = pgTable("platform_oauth_resources", {
+  id: text("id").primaryKey(),
+  identifier: text("identifier").notNull().unique(),
+  name: text("name").notNull(),
+  accessTokenTtl: integer("access_token_ttl"),
+  refreshTokenTtl: integer("refresh_token_ttl"),
+  signingAlgorithm: text("signing_algorithm"),
+  signingKeyId: text("signing_key_id"),
+  allowedScopes: jsonb("allowed_scopes").$type<string[]>(),
+  customClaims: jsonb("custom_claims"),
+  dpopBoundAccessTokensRequired: boolean("dpop_bound_access_tokens_required").default(false),
+  disabled: boolean("disabled").default(false),
+  policyVersion: integer("policy_version").default(0),
+  metadata: jsonb("metadata"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+});
+
+export const oauthClientResources = pgTable("platform_oauth_client_resources", {
+  id: text("id").primaryKey(),
+  clientId: text("client_id").notNull().references(() => oauthClients.id, { onDelete: "cascade" }),
+  resourceId: text("resource_id").notNull().references(() => oauthResources.id, { onDelete: "cascade" }),
+  metadata: jsonb("metadata"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+}, (table) => [uniqueIndex("platform_oauth_client_resource_unique").on(table.clientId, table.resourceId)]);
+
+export const oauthRefreshTokens = pgTable("platform_oauth_refresh_tokens", {
+  id: text("id").primaryKey(),
+  token: text("token").notNull().unique(),
+  clientId: text("client_id").notNull().references(() => oauthClients.id),
+  sessionId: text("session_id"),
+  userId: text("user_id").notNull(),
+  referenceId: text("reference_id"),
+  authorizationCodeId: text("authorization_code_id"),
+  resources: jsonb("resources").$type<string[]>(),
+  requestedUserInfoClaims: jsonb("requested_user_info_claims").$type<string[]>(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  revoked: timestamp("revoked", { withTimezone: true }),
+  rotatedAt: timestamp("rotated_at", { withTimezone: true }),
+  rotationReplayResponse: text("rotation_replay_response"),
+  rotationReplayExpiresAt: timestamp("rotation_replay_expires_at", { withTimezone: true }),
+  authTime: timestamp("auth_time", { withTimezone: true }),
+  confirmation: jsonb("confirmation"),
+  scopes: jsonb("scopes").$type<string[]>().notNull(),
+}, (table) => [
+  index("platform_oauth_refresh_client_idx").on(table.clientId),
+  index("platform_oauth_refresh_user_idx").on(table.userId),
+]);
+
+export const oauthAccessTokens = pgTable("platform_oauth_access_tokens", {
+  id: text("id").primaryKey(),
+  token: text("token").unique(),
+  clientId: text("client_id").notNull().references(() => oauthClients.id),
+  sessionId: text("session_id"),
+  userId: text("user_id"),
+  referenceId: text("reference_id"),
+  authorizationCodeId: text("authorization_code_id"),
+  resources: jsonb("resources").$type<string[]>(),
+  requestedUserInfoClaims: jsonb("requested_user_info_claims").$type<string[]>(),
+  refreshId: text("refresh_id"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  revoked: timestamp("revoked", { withTimezone: true }),
+  confirmation: jsonb("confirmation"),
+  scopes: jsonb("scopes").$type<string[]>().notNull(),
+}, (table) => [
+  index("platform_oauth_access_client_idx").on(table.clientId),
+  index("platform_oauth_access_user_idx").on(table.userId),
+]);
+
+export const oauthConsents = pgTable("platform_oauth_consents", {
+  id: text("id").primaryKey(),
+  clientId: text("client_id").notNull().references(() => oauthClients.id),
+  userId: text("user_id"),
+  referenceId: text("reference_id"),
+  resources: jsonb("resources").$type<string[]>(),
+  requestedUserInfoClaims: jsonb("requested_user_info_claims").$type<string[]>(),
+  scopes: jsonb("scopes").$type<string[]>().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+}, (table) => [
+  index("platform_oauth_consents_client_idx").on(table.clientId),
+  index("platform_oauth_consents_user_idx").on(table.userId),
+]);
+
+export const oauthClientAssertions = pgTable("platform_oauth_client_assertions", {
+  id: text("id").primaryKey(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
+
+export const deviceCodes = pgTable("platform_device_codes", {
+  id: text("id").primaryKey(),
+  deviceCode: text("device_code").notNull().unique(),
+  userCode: text("user_code").notNull().unique(),
+  userId: text("user_id"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  status: text("status").notNull(),
+  lastPolledAt: timestamp("last_polled_at", { withTimezone: true }),
+  pollingInterval: integer("polling_interval"),
+  clientId: text("client_id"),
+  scope: text("scope"),
+  oauthClientId: text("oauth_client_id"),
+  resources: jsonb("resources").$type<string[]>(),
+}, (table) => [
+  uniqueIndex("platform_device_codes_device_idx").on(table.deviceCode),
+  uniqueIndex("platform_device_codes_user_idx").on(table.userCode),
+]);

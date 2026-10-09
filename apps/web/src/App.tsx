@@ -7,6 +7,9 @@ import { FeedPage } from "./pages/FeedPage";
 import { HomePage } from "./pages/HomePage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { SearchPage } from "./pages/SearchPage";
+import { DeviceApprovalPage } from "./pages/DeviceApprovalPage";
+import { OAuthConsentPage } from "./pages/OAuthConsentPage";
+import { SignInPage } from "./pages/SignInPage";
 import { ConnectPage, StudioGamePage, StudioPage } from "./pages/studio";
 import { feedGamePath } from "./lib/feed-path";
 import { useAuth } from "./state/auth";
@@ -53,6 +56,9 @@ export default function App() {
           <Route path="/studio/publish" element={<ConnectPage />} />
           <Route path="/studio/connect" element={<Navigate to="/studio/publish" replace />} />
           <Route path="/connect" element={<ConnectPage />} />
+          <Route path="/sign-in" element={<SignInPage />} />
+          <Route path="/oauth/consent" element={<OAuthConsentPage />} />
+          <Route path="/device" element={<DeviceApprovalPage />} />
           <Route path="/studio" element={<RequireAuth><StudioPage /></RequireAuth>} />
           <Route path="/studio/games/:gameId" element={<RequireAuth><StudioGamePage /></RequireAuth>} />
           <Route path="/notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />

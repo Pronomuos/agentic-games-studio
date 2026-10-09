@@ -28,13 +28,30 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const contentType = response.headers.get("content-type") ?? "";
   if (response.status !== 204 && !contentType.includes("application/json")) throw new ApiError(502, "invalid_api_response");
   const data = response.status === 204 ? null : await response.json();
-  if (!response.ok) throw new ApiError(response.status, data?.error ?? data?.detail ?? `http_${response.status}`);
+  if (!response.ok) throw new ApiError(response.status, data?.error ?? `http_${response.status}`);
   return data as T;
 }
 
 export const authApi = {
   session: () => api<Session>("/api/auth/get-session"),
   profile: () => api<ViewerProfile>("/api/studio/profile"),
+  signIn: (email: string, password: string, oauthQuery?: string) => api("/api/auth/sign-in/email", {
+    method: "POST",
+    body: JSON.stringify({ email, password, ...(oauthQuery ? { oauth_query: oauthQuery } : {}) }),
+  }),
+  signUp: (name: string, email: string, password: string, oauthQuery?: string) => api("/api/auth/sign-up/email", {
+    method: "POST",
+    body: JSON.stringify({ name, email, password, ...(oauthQuery ? { oauth_query: oauthQuery } : {}) }),
+  }),
+  sendOtp: (email: string, type: "email-verification" | "forget-password" = "email-verification", oauthQuery?: string) => api("/api/auth/email-otp/send-verification-otp", {
+    method: "POST",
+    body: JSON.stringify({ email, type, ...(oauthQuery ? { oauth_query: oauthQuery } : {}) }),
+  }),
+  verifyEmail: (email: string, otp: string, oauthQuery?: string) => api("/api/auth/email-otp/verify-email", {
+    method: "POST",
+    body: JSON.stringify({ email, otp, ...(oauthQuery ? { oauth_query: oauthQuery } : {}) }),
+  }),
+  resetPassword: (email: string, otp: string, password: string) => api("/api/auth/email-otp/reset-password", { method: "POST", body: JSON.stringify({ email, otp, password }) }),
   google: () => api<{ url?: string }>("/api/auth/sign-in/social", { method: "POST", body: JSON.stringify({ provider: "google", callbackURL: window.location.href }) }),
   signOut: () => api("/api/auth/sign-out", { method: "POST", body: "{}" }),
 };

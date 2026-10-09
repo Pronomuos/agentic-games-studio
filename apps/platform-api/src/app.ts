@@ -1,52 +1,69 @@
-import Fastify from "fastify";
+import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import cors from "@fastify/cors";
 import cookie from "@fastify/cookie";
+import formbody from "@fastify/formbody";
 import rateLimit from "@fastify/rate-limit";
 import { createPlatformDb } from "@flumen/platform-db";
 import { createAuth } from "./auth.js";
+import { authIssuer, forwardAuthHandler } from "./auth-forward.js";
 import { assertPlatformConfigured, env } from "./env.js";
 import { registerAssetRoutes } from "./routes/assets.js";
-import { registerCreatorRoutes } from "./routes/creator.js";
+import { registerGamesUploadRoutes } from "./routes/games-upload.js";
 import { registerPublicRoutes } from "./routes/public.js";
 import { registerSocialRoutes } from "./routes/social.js";
 import { registerStudioRoutes } from "./routes/studio.js";
+import { ensureFlumenCliOAuthClient } from "./ensure-flumen-cli-client.js";
 // Legacy email+code auth (flumen_backend-style) — disabled until SMTP flow is ready.
 // import { registerLegacyAuthRoutes } from "./routes/auth-legacy.js";
+
+function registerAuthProxy(
+  app: ReturnType<typeof Fastify>,
+  auth: ReturnType<typeof createAuth>,
+) {
+  const issuer = authIssuer();
+
+  app.route({
+    method: ["GET", "POST", "DELETE", "PUT", "PATCH"],
+    url: "/api/auth/*",
+    handler: async (request: FastifyRequest, reply: FastifyReply) => forwardAuthHandler(request, reply, auth, new URL(request.url, env.apiPublicUrl).toString()),
+  });
+
+  app.route({
+    method: ["GET", "HEAD"],
+    url: "/.well-known/oauth-authorization-server",
+    handler: async (request: FastifyRequest, reply: FastifyReply) =>
+      forwardAuthHandler(request, reply, auth, `${issuer}/.well-known/oauth-authorization-server`),
+  });
+}
 
 export async function createPlatformApp() {
   assertPlatformConfigured();
   const app = Fastify({ logger: true, bodyLimit: env.archiveLimit });
-  await app.register(cors, { origin: [env.webPublicUrl], credentials: true });
+  const corsOrigins = [env.webPublicUrl, new URL(env.gamesUploadResourceUrl).origin].filter(Boolean);
+  await app.register(cors, { origin: corsOrigins.length ? corsOrigins : true, credentials: true });
+  await app.register(formbody);
   await app.register(cookie, { secret: env.visitorSecret });
-  await app.register(rateLimit, { max: 200, timeWindow: "1 minute" });
+  await app.register(rateLimit, {
+    max: 200,
+    timeWindow: "1 minute",
+    allowList: (request) => {
+      const path = request.url.split("?", 1)[0] ?? "";
+      return path.startsWith("/api/auth/device");
+    },
+  });
   app.addContentTypeParser("application/zip", (_request, payload, done) => done(null, payload));
   app.addContentTypeParser(["image/png", "image/jpeg", "image/webp"], { parseAs: "buffer", bodyLimit: 10 * 1024 * 1024 }, (_request, body, done) => done(null, body));
 
   const db = createPlatformDb(env.databaseUrl);
+  await ensureFlumenCliOAuthClient(db);
   const auth = createAuth(db);
-  app.route({
-    method: ["GET", "POST"],
-    url: "/api/auth/*",
-    async handler(request, reply) {
-      const url = new URL(request.url, env.apiPublicUrl);
-      const headers = new Headers();
-      for (const [key, value] of Object.entries(request.headers)) {
-        if (typeof value === "string") headers.set(key, value);
-        else if (Array.isArray(value)) for (const item of value) headers.append(key, item);
-      }
-      const body = request.method === "GET" || request.method === "HEAD" ? undefined : JSON.stringify(request.body ?? {});
-      const response = await auth.handler(new Request(url, { method: request.method, headers, body }));
-      reply.code(response.status);
-      response.headers.forEach((value, key) => reply.header(key, value));
-      return reply.send(response.body ? await response.text() : null);
-    },
-  });
-
+  registerAuthProxy(app, auth);
   // await registerLegacyAuthRoutes(app, db);
+
   registerAssetRoutes(app);
   registerPublicRoutes(app, db, auth);
   registerSocialRoutes(app, db, auth);
-  registerCreatorRoutes(app, db);
+  registerGamesUploadRoutes(app, db, auth);
   registerStudioRoutes(app, db, auth);
   return app;
 }

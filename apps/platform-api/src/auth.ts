@@ -1,26 +1,45 @@
 import { randomUUID } from "node:crypto";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
+import { oauthDeviceAuthorization, oauthProvider } from "@better-auth/oauth-provider";
+import { oauthProviderResourceClient } from "@better-auth/oauth-provider/resource-client";
+import { emailOTP, jwt } from "better-auth/plugins";
 import { eq } from "drizzle-orm";
 import type { FastifyRequest } from "fastify";
 import {
   authAccounts,
+  authJwks,
   authSessions,
   authUsers,
   authVerifications,
+  deviceCodes,
+  oauthAccessTokens,
+  oauthClientAssertions,
+  oauthClientResources,
+  oauthClients,
+  oauthConsents,
+  oauthRefreshTokens,
+  oauthResources,
   profiles,
   users,
   type PlatformDb,
 } from "@flumen/platform-db";
+import { gamesUploadResourceIdentifiers } from "./games-upload-resource.js";
 import { env } from "./env.js";
+import { emailQueue } from "./queue.js";
 import { id, slugify } from "./ids.js";
 
+const GAMES_UPLOAD_OAUTH_SCOPES = ["games:read", "games:write", "games:publish", "offline_access"] as const;
+
 export function createAuth(db: PlatformDb) {
+  const webOrigin = env.webPublicUrl.replace(/\/$/, "");
+  const uploadResources = gamesUploadResourceIdentifiers();
+  const resourceOrigin = new URL(env.gamesUploadResourceUrl).origin;
   return betterAuth({
     baseURL: env.apiPublicUrl,
     basePath: "/api/auth",
     secret: env.authSecret,
-    trustedOrigins: [env.webPublicUrl],
+    trustedOrigins: [webOrigin, resourceOrigin],
     database: drizzleAdapter(db, {
       provider: "pg",
       schema: {
@@ -28,13 +47,67 @@ export function createAuth(db: PlatformDb) {
         session: authSessions,
         account: authAccounts,
         verification: authVerifications,
+        jwks: authJwks,
+        oauthClient: oauthClients,
+        oauthResource: oauthResources,
+        oauthClientResource: oauthClientResources,
+        oauthRefreshToken: oauthRefreshTokens,
+        oauthAccessToken: oauthAccessTokens,
+        oauthConsent: oauthConsents,
+        oauthClientAssertion: oauthClientAssertions,
+        deviceCode: deviceCodes,
       },
     }),
-    emailAndPassword: { enabled: false },
+    emailAndPassword: { enabled: true, requireEmailVerification: true },
+    emailVerification: { sendOnSignUp: true, autoSignInAfterVerification: true },
     socialProviders: env.googleClientId && env.googleClientSecret ? {
       google: { clientId: env.googleClientId, clientSecret: env.googleClientSecret },
     } : {},
     session: { expiresIn: 60 * 60 * 24 * 7 },
+    plugins: [
+      jwt(),
+      oauthProvider({
+        loginPage: `${webOrigin}/sign-in`,
+        consentPage: `${webOrigin}/oauth/consent`,
+        resources: uploadResources,
+        scopes: [...GAMES_UPLOAD_OAUTH_SCOPES],
+        allowDynamicClientRegistration: true,
+        allowUnauthenticatedClientRegistration: true,
+        clientRegistrationDefaultScopes: [...GAMES_UPLOAD_OAUTH_SCOPES],
+        clientRegistrationRequirePKCE: true,
+        validateRedirectUri(uri, _registered, defaultResult) {
+          if (defaultResult) return true;
+          try {
+            const parsed = new URL(uri);
+            if (parsed.protocol === "http:" && (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1" || parsed.hostname === "[::1]")) {
+              return true;
+            }
+          } catch {
+            return false;
+          }
+          return false;
+        },
+      }),
+      oauthDeviceAuthorization({
+        verificationUri: `${webOrigin}/device`,
+      }),
+      oauthProviderResourceClient(),
+      emailOTP({
+        expiresIn: 600,
+        otpLength: 6,
+        allowedAttempts: 5,
+        storeOTP: "hashed",
+        sendVerificationOnSignUp: true,
+        async sendVerificationOTP({ email, otp, type }) {
+          const purpose = type === "forget-password" ? "восстановления пароля" : "подтверждения email";
+          await emailQueue.add("otp", {
+            to: email,
+            subject: "Код Flumen",
+            text: `Ваш код для ${purpose}: ${otp}. Он действует 10 минут.`,
+          });
+        },
+      }),
+    ],
   });
 }
 
@@ -59,14 +132,16 @@ export async function availableHandle(db: PlatformDb, name: string) {
   return `player${randomUUID().slice(0, 8)}`;
 }
 
-async function productUserFromAuthUser(db: PlatformDb, authUser: { id: string; name: string; email: string; image: string | null }) {
-  const existing = await db.query.users.findFirst({ where: eq(users.authUserId, authUser.id) });
+export async function productUserFromAuthUserId(db: PlatformDb, authUserId: string) {
+  const authUser = await db.query.authUsers.findFirst({ where: eq(authUsers.id, authUserId) });
+  if (!authUser?.emailVerified) return null;
+  const existing = await db.query.users.findFirst({ where: eq(users.authUserId, authUserId) });
   if (existing) return existing;
   const handle = await availableHandle(db, authUser.name || authUser.email.split("@")[0] || "player");
   return db.transaction(async (tx) => {
-    const current = await tx.query.users.findFirst({ where: eq(users.authUserId, authUser.id) });
+    const current = await tx.query.users.findFirst({ where: eq(users.authUserId, authUserId) });
     if (current) return current;
-    const [created] = await tx.insert(users).values({ id: id("usr"), authUserId: authUser.id }).returning();
+    const [created] = await tx.insert(users).values({ id: id("usr"), authUserId }).returning();
     await tx.insert(profiles).values({
       userId: created!.id,
       handle,
@@ -79,13 +154,6 @@ async function productUserFromAuthUser(db: PlatformDb, authUser: { id: string; n
 
 export async function productUser(request: FastifyRequest, db: PlatformDb, auth: PlatformAuth) {
   const session = await getAuthSession(request, auth);
-  if (!session?.user?.id) return null;
-  const authUser = await db.query.authUsers.findFirst({ where: eq(authUsers.id, session.user.id) });
-  if (!authUser) return null;
-  return productUserFromAuthUser(db, {
-    id: authUser.id,
-    name: authUser.name,
-    email: authUser.email,
-    image: authUser.image,
-  });
+  if (!session?.user?.id || !session.user.emailVerified) return null;
+  return productUserFromAuthUserId(db, session.user.id);
 }

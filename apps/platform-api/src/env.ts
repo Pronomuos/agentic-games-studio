@@ -16,6 +16,10 @@ export const env = {
   redisUrl: optional("REDIS_URL", "redis://localhost:6379"),
   webPublicUrl: optional("PLATFORM_WEB_PUBLIC_URL", "http://localhost:5180"),
   apiPublicUrl: optional("PLATFORM_API_PUBLIC_URL", "http://localhost:3200"),
+  gamesUploadResourceUrl: optional(
+    "FLUMEN_GAMES_UPLOAD_RESOURCE_URL",
+    `${optional("PLATFORM_API_PUBLIC_URL", "http://localhost:3200").replace(/\/$/, "")}/api/games-upload`,
+  ),
   playBaseUrl: optional("PLATFORM_PLAY_BASE_URL", "http://localhost:3200/platform-assets"),
   authSecret: optional("PLATFORM_AUTH_SECRET", "development-only-platform-secret-change-me"),
   visitorSecret: optional("PLATFORM_VISITOR_SECRET", "development-only-visitor-secret-change-me"),
@@ -35,6 +39,7 @@ export const env = {
   smtpUser: process.env.SMTP_USER ?? process.env.EMAIL_INFO ?? "",
   smtpPassword: process.env.SMTP_PASSWORD ?? process.env.EMAIL_INFO_PASSWORD ?? "",
   smtpFrom: optional("SMTP_FROM", process.env.EMAIL_INFO ?? "Flumen <noreply@flumen.games>"),
+  cliOAuthClientId: optional("FLUMEN_CLI_CLIENT_ID", "flumen-cli"),
 };
 
 export function assertPlatformConfigured() {
@@ -44,5 +49,15 @@ export function assertPlatformConfigured() {
   if (unsafe) throw new Error("Production platform secrets must be at least 32 characters");
   if (env.releaseStorage === "r2" && (!env.r2AccountId || !env.r2AccessKeyId || !env.r2SecretAccessKey)) {
     throw new Error("R2 credentials are required for platform storage");
+  }
+  const resource = env.gamesUploadResourceUrl.replace(/\/$/, "");
+  if (!resource.startsWith("https://")) {
+    throw new Error("FLUMEN_GAMES_UPLOAD_RESOURCE_URL must be an https URL in production");
+  }
+  if (resource !== "https://games.flumen.tech/api/games-upload") {
+    throw new Error("FLUMEN_GAMES_UPLOAD_RESOURCE_URL must be https://games.flumen.tech/api/games-upload in production");
+  }
+  if (env.cliOAuthClientId !== "flumen-cli") {
+    throw new Error("FLUMEN_CLI_CLIENT_ID must be flumen-cli in production");
   }
 }
