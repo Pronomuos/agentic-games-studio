@@ -5,6 +5,7 @@ COPY package.json pnpm-workspace.yaml pnpm-lock.yaml turbo.json tsconfig.base.js
 COPY patches ./patches
 COPY packages/shared ./packages/shared
 COPY packages/mock_data ./packages/mock_data
+COPY apps/platform-api/src/services/game-player.ts ./apps/platform-api/src/services/game-player.ts
 COPY apps/web ./apps/web
 RUN pnpm install --frozen-lockfile
 RUN pnpm --filter @flumen/shared build && pnpm --filter @flumen/mock-data build && pnpm --filter @flumen/web build

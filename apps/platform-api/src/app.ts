@@ -12,6 +12,7 @@ import { registerGamesUploadRoutes } from "./routes/games-upload.js";
 import { registerPublicRoutes } from "./routes/public.js";
 import { registerSocialRoutes } from "./routes/social.js";
 import { registerStudioRoutes } from "./routes/studio.js";
+import { registerSharingRoutes } from "./routes/sharing.js";
 import { ensureFlumenCliOAuthClient } from "./ensure-flumen-cli-client.js";
 // Legacy email+code auth (flumen_backend-style) — disabled until SMTP flow is ready.
 // import { registerLegacyAuthRoutes } from "./routes/auth-legacy.js";
@@ -62,6 +63,7 @@ export async function createPlatformApp() {
 
   registerAssetRoutes(app);
   registerPublicRoutes(app, db, auth);
+  registerSharingRoutes(app, db);
   registerSocialRoutes(app, db, auth);
   registerGamesUploadRoutes(app, db, auth);
   registerStudioRoutes(app, db, auth);

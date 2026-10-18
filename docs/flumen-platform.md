@@ -79,6 +79,16 @@ flumen-publish logout
 
 Перед запуском: Google OAuth, SMTP, длинные `PLATFORM_AUTH_SECRET` / `PLATFORM_VISITOR_SECRET`, `node scripts/configure-platform-production-env.mjs` (упадёт без R2).
 
+### Game sharing and X Player Cards
+
+Share → **Post on X** opens the X composer with `/share/<gameId>`. Posting is confirmed by the user in X; no X API token is needed. **Copy link** copies the same public URL.
+
+The API server renders share metadata directly into HTML for crawlers. `/embed/<gameId>` serves a compact Flumen player. Both routes accept public/unlisted games with a published artifact and reject private/missing games. Game code loads only after **Play**, and that click records a play through the existing deduplicated endpoint. **Expand** requests fullscreen on the existing player, preserving its running iframe. Where an outer iframe denies fullscreen, it opens a standalone player in a new tab; game state is not transferred between tabs. Standalone mobile browsers without fullscreen support use an expanded viewport.
+
+`PLATFORM_X_PLAYER_CARDS_ENABLED=true` adds experimental `twitter:card=player` metadata when a thumbnail exists. Set it to `false` for an ordinary image card. X decides whether to render a Player Card: metadata alone does not guarantee inline gameplay, approval, or support across clients. Historical Player Card rules limited the format to linear video/audio and excluded games; do not treat the experiment as an officially supported game integration. Validate a real HTTPS URL in X on desktop/mobile before announcing inline support. Localhost cannot be crawled by X.
+
+The app domain proxies `/share/*` and `/embed/*` to platform-api. Builds continue to run on the isolated play origin; its CSP permits the app and explicitly listed X ancestors so the nested iframe can load. The player sends no auth tokens to game code. Share HTML is not cached so a visibility change is checked on the next request. An already running iframe is not revoked mid-session.
+
 Legacy-игры импортируются только явным списком:
 
 ```bash
