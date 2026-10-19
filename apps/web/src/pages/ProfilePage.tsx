@@ -18,14 +18,15 @@ export function ProfilePage() {
   const [collectionId, setCollectionId] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [following, setFollowing] = useState(false);
-  const { session, showAuth, refresh } = useAuth();
+  const { session, profile: viewer, loading: authLoading, showAuth, refresh } = useAuth();
   useEffect(() => {
     let active = true;
     setProfile(null); setError(false); setTab("worlds"); setCollectionId(null);
+    if (authLoading) return;
     async function load() {
       try {
         const value = await api<Profile>(`/api/creators/${encodeURIComponent(handle)}`);
-        if (value.userId === session?.user.id) {
+        if (value.userId === viewer?.userId) {
           const owned = await api<Game[]>("/api/studio/games");
           value.games = owned.filter((world) => world.publishedAt).map((world) => ({ ...world, creator: { id: value.userId, handle: value.handle, displayName: value.displayName, avatarUrl: value.avatarUrl } })).sort((a, b) => Number(b.id.startsWith("world-")) - Number(a.id.startsWith("world-")));
         }
@@ -34,8 +35,8 @@ export function ProfilePage() {
     }
     void load();
     return () => { active = false; };
-  }, [handle, session?.user.id]);
-  const ownProfile = profile?.userId === session?.user.id;
+  }, [handle, viewer?.userId, authLoading]);
+  const ownProfile = !!profile && profile.userId === viewer?.userId;
   async function follow() {
     if (!profile) return;
     const current = profile;

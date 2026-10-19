@@ -19,12 +19,12 @@ export function WorldPage() {
   const [about, setAbout] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
-  const { profile } = useAuth();
+  const { profile, session } = useAuth();
   useEffect(() => {
     let active = true; setWorld(null); setStarted(false); setError(false); setAbout(false); setExpanded(false);
     api<GameDetail>(`/api/games/${encodeURIComponent(gameId)}`).then((value) => { if (active) setWorld(value); }).catch(() => { if (active) setError(true); });
     return () => { active = false; };
-  }, [gameId]);
+  }, [gameId, session?.user.id]);
   useEffect(() => {
     const update = () => setExpanded(document.fullscreenElement === stage.current);
     document.addEventListener("fullscreenchange", update);

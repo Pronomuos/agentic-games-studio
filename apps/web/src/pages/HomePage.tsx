@@ -5,6 +5,7 @@ import { worldPath } from "../lib/worlds";
 import { useAuth } from "../state/auth";
 import { useRecentWorlds } from "../state/recent-worlds";
 import { useWorldEngagement } from "../state/world-engagement";
+import { useWorldFeed } from "../state/world-feed";
 import { Icon } from "../components/Icon";
 import { GameCoverPlaceholder } from "../components/GameCoverPlaceholder";
 import { WorldComments } from "../components/worlds/WorldComments";
@@ -51,20 +52,12 @@ function RecentlyOpened() {
 }
 
 export function HomePage() {
-  const { session, loading: authLoading } = useAuth();
-  const [worlds, setWorlds] = useState<Game[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
-  const [retry, setRetry] = useState(0);
-  useEffect(() => {
-    if (authLoading) return;
-    let active = true; setLoading(true); setError(false);
-    api<{ items: Game[] }>("/api/feed?tab=new").then((data) => { if (active) setWorlds(data.items); }).catch(() => { if (active) setError(true); }).finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [authLoading, session?.user.id, retry]);
+  const { worlds, loading, error, retry, hasMore, more, moreError, loadMore } = useWorldFeed();
   return <div className="world-social-page world-story-feed">
     <div className="world-social-feed"><h1>For you</h1>
-      {loading || authLoading ? <div className="world-social-skeleton" aria-busy="true" aria-label="Loading your feed"><div /><span /><div /></div> : error ? <div className="world-empty"><h2>Couldn't load your little corner.</h2><button type="button" className="world-button" onClick={() => setRetry(retry + 1)}>Try again</button></div> : worlds.length ? worlds.map((world) => <WorldFeedCard key={world.id} world={world} />) : <div className="world-empty"><Icon name="globe" /><h2>A little quiet here, for now.</h2><p>New worlds will appear here as people share them.</p><Link to="/explore" className="world-button">Find a little inspiration<Icon name="arrow" /></Link></div>}
+      {loading ? <div className="world-social-skeleton" aria-busy="true" aria-label="Loading your feed"><div /><span /><div /></div> : error ? <div className="world-empty"><h2>Couldn't load your little corner.</h2><button type="button" className="world-button" onClick={retry}>Try again</button></div> : worlds.length ? worlds.map((world) => <WorldFeedCard key={world.id} world={world} />) : <div className="world-empty"><Icon name="globe" /><h2>A little quiet here, for now.</h2><p>New worlds will appear here as people share them.</p><Link to="/explore" className="world-button">Find a little inspiration<Icon name="arrow" /></Link></div>}
+      {moreError && <p className="world-form-error" role="alert">Couldn't load more worlds. Your feed is still here.</p>}
+      {!loading && !error && hasMore && <button type="button" className="world-button world-feed-more" disabled={more} onClick={() => void loadMore()}>{more ? "Loading…" : moreError ? "Try again" : "More worlds"}</button>}
     </div>
     <RecentlyOpened />
   </div>;

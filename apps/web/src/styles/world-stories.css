@@ -84,4 +84,5 @@
 .world-detail-reactions .world-icon-button .icon { width:21px; height:21px; }
 .world-detail-reactions .world-reactions-share { margin-left:auto; }
 .world-detail-reactions .world-reactions-save { margin-left:0; }
+.world-feed-more { display:flex; margin:28px auto 0; }
 @media(max-width:600px) { .world-detail-reactions .world-reactions { gap:6px; }.world-detail-reactions .world-icon-button { gap:6px; padding:9px 10px; font-size:12px; }.world-detail-reactions .world-icon-button .icon { width:18px; height:18px; } }

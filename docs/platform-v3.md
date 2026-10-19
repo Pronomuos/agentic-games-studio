@@ -159,3 +159,32 @@ Both views continue using the existing world API entity and /worlds/:id link. No
 Recently opened records actual interactive launches on this device, scoped to the current viewer. It stores only world IDs and visit times, resolves current world access through the API, skips unavailable worlds, and has an honest empty state. It is not fabricated activity or cross-device history.
 
 Validation: mock-data build, production web build and 24 focused contract tests pass. Chrome checks cover identical stories across feed/discovery/detail, shared likes, threaded comments and posting, sharing, bookmarks, filters, recent launches and reload persistence, hover and keyboard previews, and layouts at 1536/1024/768/390/320px with no page errors. Browser checks use mock mode; no live database deployment was performed.
+
+## Verification against the real platform (2026-10-19)
+
+The v3 branch was checked against a new disposable PostgreSQL 16 database and Redis 7 instance, with the actual API, publishing worker, CLI and web app in non-mock mode. Tests used local storage, loopback URLs and synthetic accounts; no production database or external account was changed.
+
+Issues found and fixed:
+
+- Search used PostgreSQL's `similarity()` without installing its extension on a fresh database. Migration `0011_search_trigrams.sql` installs `pg_trgm`. Apply platform migrations before deploying these changes.
+- Profile ownership and private saved-world filtering compared product user IDs with Better Auth IDs. They now use the viewer's product profile ID; own-profile editing and published private/unlisted worlds work with real accounts.
+- For you and Explore ignored feed cursors after the first 24 entries. Both now offer More worlds with deduplication, error/retry handling and stale-request protection.
+- The world page refetches access when the authentication session changes.
+
+Checks passed:
+
+- `pnpm build:platform`: API, worker, CLI, database/shared packages and production web build.
+- `node --import tsx --test tests/*.test.ts`: 79 passed, 2 unrelated optional/legacy suites skipped.
+- CLI/upload/environment regression suites: 26 passed, 2 legacy database cases skipped. The current platform lifecycle was exercised separately with the live integration suite.
+- `tests/platform-live.test.mjs`: 7 passed (suite plus six scenarios), using real HTTP, sessions, PostgreSQL, Redis and worker processing. It verifies source validation, link publishing and idempotency, ownership, reactions, threaded/idempotent comments, notifications, ZIP processing, bad-update preservation, search, metrics, private access and paginated feeds.
+- Chrome against the real web app: owner-profile editing, private worlds, agent device approval and scoped token, ZIP with cover, artifact launch, saving, comments, people search, Workspace/Notifications, and 320px layouts. Real For you/Explore loaded more than 24 worlds without duplicates.
+- Actual agent CLI: authenticated source publication, successful build and artifact serving, plus intentional source-build failure preserving the working artifact and returning its build log.
+- Existing mock-browser checks still pass at 1536/1024/768/390/320px.
+
+To rerun the live integration suite, start an API and worker with the same isolated database, Redis and storage settings, then run:
+
+```sh
+RUN_PLATFORM_LIVE=1 node --env-file=/absolute/path/to/test.env --test tests/platform-live.test.mjs
+```
+
+The test refuses a database whose name does not contain `flumen_test`, and refuses a non-loopback API. It creates and cleans up its own synthetic users. SMTP delivery, Google sign-in, production R2/CORS and E2B remote builds were not exercised; local source builds were. Load testing and a production deployment were outside this check.
