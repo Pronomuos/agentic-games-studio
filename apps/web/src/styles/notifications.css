@@ -1,0 +1,86 @@
+/* A small, personal inbox, with the world kept beside each conversation. */
+.notifications-page { max-width:1180px; margin:0; padding:26px 40px 50px; }
+.notifications-heading { display:flex; align-items:center; justify-content:space-between; gap:24px; margin-bottom:8px; }
+.notifications-heading h1 { margin:0 0 7px; font:650 36px/1.15 Inter,system-ui,sans-serif; letter-spacing:-1.2px; }
+.notifications-heading p { margin:0; color:var(--world-muted); font-size:17px; line-height:1.5; }
+.notifications-heading>button { border:0; background:none; color:var(--world-muted); padding:10px 0 10px 12px; font-size:13px; white-space:nowrap; }
+.notifications-heading>button:hover:enabled { color:var(--world-coral); }
+.notifications-heading>button:disabled { opacity:.45; cursor:default; }
+.notifications-tabs { display:flex; gap:40px; border-bottom:1px solid var(--world-line); margin-bottom:22px; }
+.notifications-tabs>button { display:flex; align-items:center; gap:10px; background:none; border:0; border-bottom:2px solid transparent; color:var(--world-muted); padding:16px 0; margin-bottom:-1px; font-size:14px; }
+.notifications-tabs>button[aria-selected=true] { border-bottom-color:var(--world-coral); color:var(--world-ink); font-weight:600; }
+.notifications-tabs>button>span,.notification-nav-count { display:grid; place-items:center; min-width:19px; height:19px; padding:0 4px; background:var(--world-coral); color:#fff; border-radius:20px; font-size:11px; font-weight:500; }
+.world-sidebar-secondary>button.is-active { background:#fdf0ed; color:#dc5b4a; }
+.world-sidebar-secondary>button:has(.notification-nav-count) { gap:10px; padding-right:10px; }
+.notification-nav-count { margin-left:auto; min-width:17px; height:17px; font-size:10px; }
+.world-account-unread { margin-left:10px; display:inline-grid; place-items:center; min-width:18px; height:18px; padding:0 4px; border-radius:20px; background:var(--world-coral); color:#fff; font-size:10px; }
+.notification-section { margin-bottom:26px; }
+.notification-section>h2 { margin:0 0 8px; font:550 14px/1.5 Inter,system-ui,sans-serif; color:var(--world-muted); }
+.notification-section>ul { padding:0; margin:0; list-style:none; border-radius:8px; overflow:hidden; }
+.notification-row { position:relative; border-bottom:1px solid #e8e9eb; }
+.notification-row.is-unread { background:#fff7f5; }
+.notification-row:last-child { border-bottom:0; }
+.notification-main { display:flex; align-items:flex-start; gap:24px; padding:18px 34px 18px 18px; min-height:120px; color:inherit; }
+a.notification-main:hover { background:#20242803; }
+.notification-row:has(.notification-reply) .notification-copy { padding-bottom:20px; }
+.notification-actor { display:grid; place-items:center; flex-shrink:0; width:60px; height:60px; border-radius:50%; overflow:hidden; background:#edf0f2; color:#83908b; font-size:21px; }
+.notification-actor img { width:100%; height:100%; object-fit:cover; }
+.notification-copy { display:flex; flex-direction:column; align-items:flex-start; gap:5px; min-width:0; flex:1; font-size:14px; line-height:1.45; padding-top:1px; overflow-wrap:anywhere; }
+.notification-event strong { font-weight:650; }
+.notification-quote { color:#424951; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; white-space:pre-line; }
+.notification-meta { font-size:12px; color:var(--world-muted); }
+.notification-cover { display:grid; place-items:center; width:150px; height:90px; border-radius:7px; overflow:hidden; flex-shrink:0; background:#f0f1f2; color:#989e9c; margin-top:-5px; }
+.notification-cover img { display:block; width:100%; height:100%; object-fit:cover; }
+.notification-cover>.icon { width:28px; height:28px; }
+.notification-reply { position:absolute; left:102px; bottom:14px; font-size:13px; color:#e45e4c; line-height:1.5; }
+.notification-reply:hover { text-decoration:underline; }
+.notification-unread-dot { position:absolute; right:7px; top:50%; transform:translateY(-50%); width:24px; height:36px; background:none; border:0; padding:0; display:grid; place-items:center; border-radius:5px; }
+.notification-unread-dot:before { content:""; display:block; width:9px; height:9px; background:var(--world-coral); border-radius:50%; }
+.notification-unread-dot:hover { background:#f4665415; }
+.notification-unread-dot:disabled { opacity:.5; }
+.notification-people { display:flex; padding-top:1px; }
+.notification-people>span { display:grid; place-items:center; overflow:hidden; width:27px; height:27px; border-radius:50%; border:2px solid #fff7f5; background:#e5e9ed; font-size:10px; }
+.notification-people>span+span { margin-left:-5px; }
+.notification-people img { width:100%; height:100%; object-fit:cover; }
+.notifications-footer { display:flex; flex-direction:column; align-items:center; gap:10px; padding:6px 0 20px; color:#8c9399; font-size:12px; text-align:center; }
+.notifications-footer>.icon { width:24px; height:24px; padding:4px; border:1.5px solid currentColor; border-radius:50%; }
+.notifications-footer p { margin:0; }
+.notifications-empty,.notifications-loading { padding:75px 20px; text-align:center; color:var(--world-muted); font-size:14px; }
+.notifications-empty>.icon { width:32px; height:32px; margin-bottom:12px; }
+.notifications-empty h2 { margin:0 0 10px; color:var(--world-ink); font-size:20px; font-weight:550; }
+.notifications-empty p { margin:0 0 20px; line-height:1.6; }
+.notification-row:focus-within { z-index:1; }
+.comment-world { scroll-margin-top:100px; }
+.comment-world:target { border-radius:8px; background:#fff7f5; box-shadow:0 0 0 8px #fff7f5; }
+@media(min-width:601px) and (max-width:1150px) {
+  .world-sidebar-secondary>button:has(.notification-nav-count) { position:relative; gap:14px; padding-right:16px; }
+  .notification-nav-count { position:absolute; top:5px; left:28px; margin:0; border:2px solid #fff; box-sizing:content-box; }
+}
+@media(max-width:1100px) {
+  .notifications-page { padding:28px; }
+  .notification-main { gap:18px; }
+  .notification-actor { width:48px; height:48px; }
+  .notification-reply { left:84px; }
+  .notification-cover { width:112px; height:76px; }
+}
+@media(max-width:700px) {
+  .notifications-page { padding:24px 18px 45px; }
+  .notifications-heading { align-items:flex-start; flex-wrap:wrap; gap:10px; margin-bottom:10px; }
+  .notifications-heading h1 { font-size:29px; letter-spacing:-.8px; }
+  .notifications-heading p { font-size:14px; }
+  .notifications-heading>button { padding:6px 0; font-size:12px; }
+  .notifications-tabs { gap:30px; margin-bottom:19px; }
+  .notifications-tabs>button { font-size:13px; padding:13px 0; }
+  .notification-section { margin-bottom:22px; }
+  .notification-main { gap:11px; padding:16px 22px 16px 10px; min-height:112px; }
+  .notification-actor { width:35px; height:35px; font-size:16px; }
+  .notification-copy { font-size:12px; gap:5px; }
+  .notification-meta { font-size:10px; }
+  .notification-quote { -webkit-line-clamp:3; }
+  .notification-cover { width:66px; height:54px; margin-top:0; border-radius:5px; }
+  .notification-reply { left:56px; bottom:12px; font-size:12px; }
+  .notification-unread-dot { right:0; width:22px; }
+  .notification-unread-dot:before { width:7px; height:7px; }
+  .notification-people>span { width:23px; height:23px; }
+}
+@media(prefers-reduced-motion:no-preference) { .notification-row { transition:background-color .15s; } }

@@ -1,101 +1,40 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { GameCoverPlaceholder } from "../../components/GameCoverPlaceholder";
 import { Icon } from "../../components/Icon";
-import { api, formatCount } from "../../lib/api";
-
-type StudioGame = {
-  id: string;
-  title: string;
-  thumbnailUrl: string | null;
-  playCount: number;
-  likeCount: number;
-  commentCount: number;
-};
+import { WorkspaceNotes } from "../../components/worlds/WorkspaceNotes";
+import { api, timeAgo } from "../../lib/api";
+import { copyLink, visibilityLabels, worldPath } from "../../lib/worlds";
+import { hasWorldBuild, workspacePath, worldStatus, type WorkspaceWorld } from "../../lib/workspace";
+import { useAuth } from "../../state/auth";
 
 export function StudioPage() {
-  const [games, setGames] = useState<StudioGame[]>([]);
-  const [loaded, setLoaded] = useState(false);
-  const [analytics, setAnalytics] = useState({ plays: 0, likes: 0, comments: 0, subscribers: 0 });
-  const studioEmpty = loaded && games.length === 0;
-
+  const [worlds, setWorlds] = useState<WorkspaceWorld[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [params, setParams] = useSearchParams();
+  const { profile } = useAuth();
+  const filter = params.get("filter") ?? "all";
   useEffect(() => {
-    void Promise.all([api<StudioGame[]>("/api/studio/games"), api<typeof analytics>("/api/studio/analytics")]).then(
-      ([gameRows, totals]) => {
-        setGames(gameRows);
-        setAnalytics(totals);
-        setLoaded(true);
-      },
-    );
-  }, []);
-  return (
-    <div className="page studio-page">
-      <div className="studio-heading">
-        <div>
-          <span className="eyebrow">CREATOR STUDIO</span>
-          <h1>Your games</h1>
-          <p>Stats and game details.</p>
-        </div>
-        {loaded && !studioEmpty && <StudioGameCta label="Add game" />}
-      </div>
-      {loaded && !studioEmpty && (
-        <div className="metric-grid">
-          <Metric label="Plays" value={analytics.plays} />
-          <Metric label="Likes" value={analytics.likes} />
-          <Metric label="Comments" value={analytics.comments} />
-          <Metric label="Subscribers" value={analytics.subscribers} />
-        </div>
-      )}
-      {loaded && (
-      <section className={studioEmpty ? "studio-empty-panel" : "studio-list"}>
-        {games.length > 0 && (
-          <div className="studio-list-head"><b>Game</b><b>Engagement</b><span /></div>
-        )}
-        {games.length ? games.map((game) => (
-          <div className="studio-row" key={game.id}>
-            <div className="studio-game">
-              <div className="studio-thumb">
-                {game.thumbnailUrl ? (
-                  <img src={game.thumbnailUrl} alt="" />
-                ) : (
-                  <GameCoverPlaceholder gameId={game.id} title={game.title} variant="square" />
-                )}
-              </div>
-              <span><b>{game.title}</b></span>
-            </div>
-            <span className="studio-engagement">
-              <span className="studio-engagement-stat">
-                <Icon name="play" className="studio-engagement-icon" />
-                {formatCount(game.playCount)}
-              </span>
-              <span className="studio-engagement-stat">
-                <Icon name="heart" className="studio-engagement-icon" />
-                {formatCount(game.likeCount)}
-              </span>
-              <span className="studio-engagement-stat">
-                <Icon name="message" className="studio-engagement-icon" />
-                {formatCount(game.commentCount)}
-              </span>
-            </span>
-            <Link to={`/studio/games/${game.id}`}>Manage →</Link>
-          </div>
-        )) : (
-          <div className="studio-empty-state"><b>Publish your first game</b><StudioGameCta label="Publish game" /></div>
-        )}
-      </section>
-      )}
-    </div>
-  );
-}
-
-function StudioGameCta({ label }: { label: string }) {
-  return (
-    <Link className="primary studio-add-game" to="/studio/publish">
-      {label}
-    </Link>
-  );
-}
-
-function Metric({ label, value }: { label: string; value: number }) {
-  return <div className="metric"><span>{label}</span><b>{formatCount(value)}</b><i>all time</i></div>;
+    let active = true; setLoading(true); setError(false);
+    api<WorkspaceWorld[]>("/api/studio/games").then((rows) => { if (active) setWorlds(rows); }).catch(() => { if (active) setError(true); }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [attempt]);
+  const visible = worlds.filter((world) => filter === "published" ? Boolean(world.publishedAt) : filter === "drafts" ? !world.publishedAt : true);
+  return <div className="workspace-page">
+    <div className="workspace-index-layout"><section className="workspace-index-main">
+      <header className="workspace-heading"><div><h1>Workspace</h1><p>Your worlds, a little behind the scenes.</p></div>{profile && <Link className="workspace-accent-link" to={`/@${profile.handle}`}>View profile<Icon name="arrow" /></Link>}</header>
+      <div className="workspace-filter-tabs" aria-label="Filter worlds">{[["all", "All worlds"], ["published", "Published"], ["drafts", "Drafts"]].map(([id, label]) => <button type="button" key={id} aria-pressed={filter === id} onClick={() => setParams(id === "all" ? {} : { filter: id })}>{label}</button>)}</div>
+      {loading ? <div className="workspace-loading" role="status">Loading your worlds…</div> : error ? <div className="world-empty" role="alert"><h2>Couldn't load your worlds.</h2><button type="button" className="world-button" onClick={() => setAttempt(attempt + 1)}>Try again</button></div> : visible.length ? <div className="workspace-world-list">
+        <div className="workspace-list-labels" aria-hidden="true"><span>World</span><span>Visibility</span><span>Last updated</span><span /></div>
+        {visible.map((world) => { const audience = visibilityLabels[world.visibility]; const state = worldStatus(world); return <article className="workspace-world-row" key={world.id}>
+          <Link className="workspace-world-info" to={workspacePath(world.id)}><div className="workspace-world-thumb">{world.thumbnailUrl ? <img src={world.thumbnailUrl} alt="" /> : world.publishedAt ? <GameCoverPlaceholder gameId={world.id} title={world.title} variant="landscape" /> : <span className="workspace-draft-art"><Icon name="cube" /></span>}</div><span className="workspace-world-copy"><strong>{world.title}</strong><span>{world.description || "An idea still taking shape."}</span>{state !== "Published" && <small className={state === "Publish failed" ? "workspace-status-error" : ""}>{state}</small>}</span></Link>
+          <span className={`workspace-visibility visibility-${world.visibility}`}><Icon name={audience.icon} />{audience.label}</span>
+          <time className="workspace-world-date" dateTime={world.updatedAt ?? world.publishedAt ?? undefined}>{world.updatedAt || world.publishedAt ? timeAgo(world.updatedAt ?? world.publishedAt) : "Not published"}</time>
+          <div className="workspace-row-actions">{hasWorldBuild(world) && world.visibility !== "private" ? <button type="button" className="workspace-copy-link" onClick={() => void copyLink(worldPath(world))} aria-label={`Copy link to ${world.title}`}><Icon name="link" /><span>Copy link</span></button> : <Link className="workspace-accent-link" to={workspacePath(world.id)}>Continue</Link>}<Link className="world-icon-button" to={`${workspacePath(world.id)}?tab=details`} aria-label={`Edit ${world.title}`}><Icon name="edit" /></Link></div>
+        </article>; })}
+      </div> : <div className="world-empty"><Icon name="globe" /><h2>{worlds.length ? "No worlds here yet." : "Every little world starts somewhere."}</h2><p>{filter === "drafts" ? "Your unpublished worlds will appear here." : "A model, a garden, a small experiment. Give it a home and a link to share."}</p><Link className="world-button primary-world" to="/workspace/publish"><Icon name="plus" />Publish a world</Link></div>}
+    </section><aside className="workspace-index-aside">{!loading && !error && <WorkspaceNotes worlds={worlds} />}<div className="workspace-aside-note"><h2>Ready to share something?</h2><p>Publish a build, add a little context, and send the link to your people.</p><Link className="workspace-accent-link" to="/workspace/publish">Publish a world<Icon name="arrow" /></Link></div></aside></div>
+  </div>;
 }

@@ -1,188 +1,52 @@
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { PRODUCT_NAME } from "../lib/brand";
+import { Link, useSearchParams } from "react-router-dom";
+import { api, ApiError } from "../lib/api";
 import { useAuth } from "../state/auth";
+import { AccessCard, AccessPermissions } from "../components/AccessCard";
+import { Icon } from "../components/Icon";
 
-type DeviceStatus = {
-  user_code: string;
-  status: string;
-  client_id?: string;
-  client_name?: string;
-  scope?: string;
-  resources?: string[];
-  expires_at?: string;
-};
-
-type DeviceResponse = Partial<DeviceStatus> & {
-  error?: string;
-  error_description?: string;
-  message?: string;
-};
-
-const SCOPE_LABELS: Record<string, string> = {
-  "games:read": "View your games",
-  offline_access: "Stay connected until you revoke access",
-};
-
-/** Shown on approve screen only; write/publish are implied for the publishing tool. */
-const HIDDEN_DEVICE_SCOPES = new Set(["games:write", "games:publish"]);
-
-function friendlyDeviceError(raw: string, httpStatus?: number): string {
-  if (httpStatus === 429 || raw.includes("too_many")) {
-    return "Too many attempts. Wait a few minutes, then start sign-in again in your terminal.";
-  }
-  if (raw.includes("device_lookup") || raw.includes("not_found") || raw.includes("expired")) {
-    return "This code is invalid or expired. Return to your terminal and start the connection again.";
-  }
-  if (raw.includes("device_action")) {
-    return "We couldn’t save your choice. Refresh the page and try again.";
-  }
-  if (raw === "Failed to fetch" || raw.includes("NetworkError")) {
-    return "Could not reach the server. Check your connection and try again.";
-  }
-  return "Something went wrong. Return to your terminal and start the connection again.";
+type DeviceStatus = { user_code: string; status: string; client_name?: string; scope?: string; expires_at?: string };
+function deviceError(cause: unknown) {
+  if (cause instanceof ApiError && cause.status === 429) return "Too many attempts. Wait a moment, then start the connection again.";
+  if (cause instanceof ApiError && (cause.status === 404 || /expired|invalid|not_found/.test(cause.code))) return "This code is invalid or expired. Start the connection again in your AI assistant or terminal.";
+  return "Couldn't reach the connection. Please try again.";
 }
-
-async function responsePayload(response: Response): Promise<DeviceResponse> {
-  const body = await response.text();
-  if (!body) return {};
-  try {
-    return JSON.parse(body) as DeviceResponse;
-  } catch {
-    return {};
-  }
-}
-
 export function DeviceApprovalPage() {
   const [params] = useSearchParams();
-  const userCode = params.get("user_code") ?? params.get("userCode") ?? "";
-  const { session, profile, loading, showAuth } = useAuth();
+  const code = params.get("user_code") ?? params.get("userCode") ?? "";
+  const { session, profile, loading: authLoading, showAuth } = useAuth();
   const [status, setStatus] = useState<DeviceStatus | null>(null);
-  const [done, setDone] = useState(false);
   const [outcome, setOutcome] = useState<"approved" | "denied" | null>(null);
   const [error, setError] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
-    if (!userCode) return;
-    if (loading || !session) return;
-    const controller = new AbortController();
-    void fetch(`/api/auth/device?user_code=${encodeURIComponent(userCode)}`, {
-      credentials: "include",
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        const payload = await responsePayload(response);
-        if (!response.ok) {
-          const raw = payload.error_description ?? payload.message ?? payload.error ?? "device_lookup_failed";
-          throw new Error(friendlyDeviceError(raw, response.status));
-        }
-        setStatus(payload as DeviceStatus);
-      })
-      .catch((err) => {
-        if (err instanceof Error && err.name === "AbortError") return;
-        const message = err instanceof Error ? err.message : String(err);
-        setError(message.includes("_") ? friendlyDeviceError(message) : message);
-      });
-    return () => controller.abort();
-  }, [loading, userCode, session]);
-
-  const approve = async (accept: boolean) => {
-    if (!userCode || submitting) return;
-    setError("");
-    setSubmitting(true);
-    try {
-      const path = accept ? "/api/auth/device/approve" : "/api/auth/device/deny";
-      const response = await fetch(path, {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userCode }),
-      });
-      if (!response.ok) {
-        const payload = await responsePayload(response);
-        const raw = payload.error_description ?? payload.message ?? payload.error ?? "device_action_failed";
-        setError(friendlyDeviceError(raw, response.status));
-        return;
-      }
-      setOutcome(accept ? "approved" : "denied");
-      setDone(true);
-    } catch (err) {
-      setError(friendlyDeviceError(err instanceof Error ? err.message : String(err)));
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const pendingApproval = !done && !loading && !error && session && status?.status === "pending";
+    let active = true;
+    setStatus(null); setError(""); setOutcome(null);
+    if (!code || !session || authLoading) { setLoading(false); return; }
+    setLoading(true);
+    api<DeviceStatus>(`/api/auth/device?user_code=${encodeURIComponent(code)}`).then((value) => { if (active) setStatus(value); }).catch((cause) => { if (active) setError(deviceError(cause)); }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [code, session?.user.id, authLoading, retry]);
   const clientName = status?.client_name?.trim() || "Flumen Publish";
-  const requestedScopes = (status?.scope ?? "")
-    .split(/\s+/)
-    .filter(Boolean)
-    .filter((scope) => !HIDDEN_DEVICE_SCOPES.has(scope))
-    .map((scope) => SCOPE_LABELS[scope] ?? scope);
-  const accountLabel = profile?.handle ? `@${profile.handle}` : session?.user?.email;
-
-  return (
-    <div className="page connect-page">
-      <section className="connect-card device-card">
-        {done ? (
-          <>
-            <h1>{outcome === "denied" ? "Request denied" : `${clientName} is connected`}</h1>
-            <p>{outcome === "denied"
-              ? "No access was granted. You can close this tab."
-              : "You can close this tab and return to your terminal or AI assistant to continue."}</p>
-          </>
-        ) : loading ? (
-          <>
-            <h1>Connecting</h1>
-            <p className="connect-muted">Loading authorization details…</p>
-          </>
-        ) : error ? (
-          <>
-            <h1>Couldn’t connect</h1>
-            <p className="error-text">{error}</p>
-          </>
-        ) : !session ? (
-          <>
-            <h1>Sign in to connect</h1>
-            <p className="connect-muted">You or your AI assistant on your computer.</p>
-            <button className="primary wide" type="button" onClick={() => showAuth()}>
-              Sign in to {PRODUCT_NAME}
-            </button>
-          </>
-        ) : !userCode ? (
-          <>
-            <h1>Invalid link</h1>
-            <p className="connect-muted">Return to your terminal and start the connection again.</p>
-          </>
-        ) : pendingApproval ? (
-          <>
-            <h1>Connect {clientName}?</h1>
-            <p className="device-code-caption">Confirmation code</p>
-            <p className="device-code" aria-label="Confirmation code">{userCode}</p>
-            <div className="device-card-notes">
-              {requestedScopes.length > 0 && (
-                <>
-                  <p>This will allow it to:</p>
-                  <ul className="device-scope-list">
-                    {requestedScopes.map((scope) => <li key={scope}>{scope}</li>)}
-                  </ul>
-                </>
-              )}
-              {accountLabel && <p>Signed in as {accountLabel}</p>}
-            </div>
-            <div className="device-actions">
-              <button className="primary wide" type="button" disabled={submitting} onClick={() => void approve(true)}>
-                {submitting ? "Authorizing…" : `Authorize ${clientName}`}
-              </button>
-              <button className="secondary wide" type="button" disabled={submitting} onClick={() => void approve(false)}>
-                Deny
-              </button>
-            </div>
-          </>
-        ) : null}
-      </section>
-    </div>
-  );
+  async function respond(accept: boolean) {
+    if (busy || status?.status !== "pending") return;
+    setBusy(true); setError("");
+    try { await api(accept ? "/api/auth/device/approve" : "/api/auth/device/deny", { method: "POST", body: JSON.stringify({ userCode: code }) }); setOutcome(accept ? "approved" : "denied"); }
+    catch (cause) { setError(deviceError(cause)); }
+    finally { setBusy(false); }
+  }
+  const avatar = profile?.avatarUrl ?? session?.user.image;
+  return <AccessCard>
+    <span className="access-tool-icon"><Icon name={outcome === "approved" ? "check" : "cube"} /></span>
+    {authLoading || loading ? <><h1>Connecting</h1><p role="status">Loading connection details…</p></> : outcome ? <><h1>{outcome === "approved" ? `${clientName} is connected` : "Request cancelled"}</h1><p>{outcome === "approved" ? "You can return to your AI assistant or terminal to continue." : "No access was granted. You can close this tab."}</p><Link className="world-button" to="/workspace">Back to Workspace</Link></> : !session ? <><h1>Sign in to connect</h1><p>Connect the tool you're using to publish your worlds.</p><button type="button" className="world-button primary-world access-wide" onClick={() => showAuth()}>Sign in to Flumen</button></> : !code ? <><h1>This link needs a code.</h1><p>Start the connection from your AI assistant or terminal, then open the link it gives you.</p><Link className="world-button" to="/workspace">Back to Workspace</Link></> : status?.status === "pending" ? <>
+      <h1>Connect {clientName}?</h1><p>Let your publishing tool work on your worlds for you.</p>
+      <div className="access-code" aria-label="Confirmation code">{code}</div><small>Check this code matches your AI assistant or terminal.</small>
+      <AccessPermissions scope={status.scope ?? ""} />
+      <div className="access-account"><span className="world-comment-avatar">{avatar ? <img src={avatar} alt="" /> : session.user.name.slice(0, 1)}</span><span>Signed in as {profile?.handle ? `@${profile.handle}` : session.user.email}</span></div>
+      {error && <p className="access-error" role="alert">{error}</p>}
+      <div className="access-actions"><button type="button" className="world-button primary-world" disabled={busy} onClick={() => void respond(true)}>{busy ? "Saving…" : "Allow access"}</button><button type="button" className="world-button" disabled={busy} onClick={() => void respond(false)}>Cancel</button></div>
+    </> : <><h1>{error ? "Couldn't connect" : "This request is no longer pending."}</h1><p className={error ? "access-error" : ""} role={error ? "alert" : undefined}>{error || "Start a new connection in your AI assistant or terminal."}</p><button type="button" className="world-button" onClick={() => setRetry(retry + 1)}>Try again</button></>}
+  </AccessCard>;
 }

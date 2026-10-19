@@ -18,7 +18,7 @@ export const visibilityEnum = pgEnum("platform_game_visibility", ["private", "un
 export const publishStatusEnum = pgEnum("platform_publish_status", ["idle", "uploading", "building", "validating", "ready", "failed"]);
 export const publishKindEnum = pgEnum("platform_publish_kind", ["source", "static"]);
 export const authorizationStatusEnum = pgEnum("platform_authorization_status", ["pending", "approved", "consumed", "expired"]);
-export const notificationTypeEnum = pgEnum("platform_notification_type", ["game_comment", "comment_reply", "new_follower", "creator_published"]);
+export const notificationTypeEnum = pgEnum("platform_notification_type", ["game_comment", "comment_reply", "new_follower", "creator_published", "game_like"]);
 
 // Better Auth tables. They are deliberately isolated from product profiles.
 export const authUsers = pgTable("platform_auth_users", {

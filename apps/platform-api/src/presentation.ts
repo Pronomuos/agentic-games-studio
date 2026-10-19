@@ -1,3 +1,4 @@
+import { worldKind } from "./services/world-kind.js";
 export type GameCardRow = {
   id: string;
   title: string;
@@ -28,6 +29,7 @@ export function gameCard(row: GameCardRow) {
     slug: row.slug,
     description: row.description,
     category: row.category,
+    experienceType: worldKind(row.category),
     tags: row.tags,
     engine: row.engine,
     visibility: row.visibility,

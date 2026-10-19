@@ -15,6 +15,7 @@ import {
 import type { PlatformAuth } from "../auth.js";
 import { productUser } from "../auth.js";
 import { id } from "../ids.js";
+import { notificationPreview } from "../services/notification-preview.js";
 
 async function requireUser(request: FastifyRequest, reply: FastifyReply, db: PlatformDb, auth: PlatformAuth) {
   const user = await productUser(request, db, auth);
@@ -44,6 +45,10 @@ export function registerSocialRoutes(app: FastifyInstance, db: PlatformDb, auth:
       if (created) {
         await tx.update(games).set({ likeCount: sql`${games.likeCount} + 1` }).where(eq(games.id, game.id));
         await tx.insert(gameDailyMetrics).values({ gameId: game.id, day: today(), likes: 1 }).onConflictDoUpdate({ target: [gameDailyMetrics.gameId, gameDailyMetrics.day], set: { likes: sql`${gameDailyMetrics.likes} + 1` } });
+        if (game.ownerId !== user.id) await tx.insert(notifications).values({
+          id: id("ntf"), userId: game.ownerId, actorUserId: user.id, gameId: game.id, type: "game_like",
+          dedupeKey: `like:${game.id}:${user.id}`,
+        }).onConflictDoNothing();
       }
       const current = await tx.query.games.findFirst({ where: eq(games.id, game.id) });
       return current!.likeCount;
@@ -220,19 +225,22 @@ export function registerSocialRoutes(app: FastifyInstance, db: PlatformDb, auth:
   app.get("/api/notifications", async (request, reply) => {
     const user = await requireUser(request, reply, db, auth);
     if (!user) return;
-    const items = await db.select({ notification: notifications, actor: profiles }).from(notifications)
+    const rows = await db.select({ notification: notifications, actor: profiles, world: games, comment: comments }).from(notifications)
       .leftJoin(profiles, eq(profiles.userId, notifications.actorUserId))
-      .where(eq(notifications.userId, user.id)).orderBy(desc(notifications.createdAt)).limit(50);
+      .leftJoin(games, eq(games.id, notifications.gameId))
+      .leftJoin(comments, eq(comments.id, notifications.commentId))
+      .where(eq(notifications.userId, user.id)).orderBy(desc(notifications.createdAt)).limit(51);
     const unread = await db.select({ value: sql<number>`count(*)::int` }).from(notifications).where(and(eq(notifications.userId, user.id), isNull(notifications.readAt)));
-    return { items, unread: unread[0]?.value ?? 0 };
+    return { items: rows.slice(0, 50).map((row) => notificationPreview(row, user.id)), unread: unread[0]?.value ?? 0, hasMore: rows.length > 50 };
   });
 
   app.post<{ Body: { ids?: string[]; all?: boolean } }>("/api/notifications", async (request, reply) => {
     const user = await requireUser(request, reply, db, auth);
     if (!user) return;
-    const ids = Array.isArray(request.body?.ids) ? request.body.ids.slice(0, 100) : [];
+    const ids = Array.isArray(request.body?.ids) ? request.body.ids.filter((value) => typeof value === "string").slice(0, 100) : [];
     await db.update(notifications).set({ readAt: new Date() }).where(and(
       eq(notifications.userId, user.id),
+      isNull(notifications.readAt),
       request.body?.all ? undefined : ids.length ? inArray(notifications.id, ids) : eq(notifications.id, ""),
     ));
     return { ok: true };

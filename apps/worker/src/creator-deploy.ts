@@ -80,7 +80,7 @@ export async function validateWebBuild(root: string, engine: string) {
       throw new InvalidArtifact("absolute_asset_path", `Root-relative asset ${reference} will not load from a release subpath`);
     }
     let pathname: string;
-    try { pathname = decodeURIComponent(reference.split(/[?#]/, 1)[0]!); }
+    try { pathname = decodeURIComponent(reference.split(/[?#]/, 1)[0]!).replace(/^(?:\.\/)+/, ""); }
     catch { throw new InvalidArtifact("invalid_asset_path", `Invalid asset reference: ${reference}`); }
     if (!pathname) continue;
     const target = validateEntryName(pathname, root);

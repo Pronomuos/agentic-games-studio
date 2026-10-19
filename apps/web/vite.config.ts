@@ -74,13 +74,15 @@ const disabledMockModuleId = "\0flumen-mock-data-disabled";
 
 function optionalMockData(enabled: boolean): Plugin {
   const mockPlayHtml = new URL("../../packages/mock_data/src/platform/assets/mock-play.html", import.meta.url);
+  const mockWorldHtml = new URL("../../packages/mock_data/src/platform/assets/mock-world.html", import.meta.url);
   const serveMockPlay = (server: { middlewares: { use: (handler: (request: { url?: string }, response: { statusCode: number; setHeader: (name: string, value: string) => void; end: (body?: string) => void }, next: () => void) => void) => void } }) => {
     if (!enabled) return;
     server.middlewares.use((request, response, next) => {
-      if (request.url?.split("?", 1)[0] !== "/mock-play.html") return next();
+      const pathname = request.url?.split("?", 1)[0];
+      if (pathname !== "/mock-play.html" && pathname !== "/mock-world.html") return next();
       response.statusCode = 200;
       response.setHeader("Content-Type", "text/html; charset=utf-8");
-      response.end(readFileSync(mockPlayHtml, "utf8"));
+      response.end(readFileSync(pathname === "/mock-world.html" ? mockWorldHtml : mockPlayHtml, "utf8"));
     });
   };
   return {

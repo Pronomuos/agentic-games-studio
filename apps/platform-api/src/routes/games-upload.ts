@@ -6,15 +6,16 @@ import { pipeline } from "node:stream/promises";
 import { DeleteObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { and, desc, eq, sql } from "drizzle-orm";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { advancePublishAfterUpload, authUsers, games, profiles, users, type GamesUploadProjectSettings, type PlatformDb } from "@flumen/platform-db";
-import type { PlatformAuth } from "../auth.js";
+import { productUser, type PlatformAuth } from "../auth.js";
 import { env } from "../env.js";
 import { gamesUploadClient, GAMES_UPLOAD_SCOPES as SCOPES } from "../games-upload-auth.js";
 import { digest, id, normalizeTags, slugify, token } from "../ids.js";
 import { enqueueArtifactCleanup, enqueuePublish } from "../queue.js";
 import { gameArtifactPrefix, shouldReuseActivePublish } from "../publish-state.js";
 import { gameDto, publishFields } from "../services/games.js";
+import { linkedWorldUrl, validBrowserPublication, validLinkedPublication } from "../services/browser-publication.js";
 
 const ENGINES = ["threejs", "unity_web", "godot_web", "html5"] as const;
 
@@ -41,7 +42,7 @@ async function removeSupersededUpload(gameId: string, generation: number, kind: 
 }
 
 function publicUrl(game: typeof games.$inferSelect) {
-  return game.artifactUrl ? `${env.webPublicUrl.replace(/\/$/, "")}/games/${game.id}/${game.slug}` : null;
+  return game.artifactUrl ? `${env.webPublicUrl.replace(/\/$/, "")}/worlds/${game.id}/${game.slug}` : null;
 }
 
 function publishDto(game: typeof games.$inferSelect) {
@@ -54,6 +55,7 @@ function publishDto(game: typeof games.$inferSelect) {
 }
 
 type PublishStartBody = {
+  url?: string;
   gameId?: string;
   title?: string;
   description?: string;
@@ -204,7 +206,7 @@ async function startPublishForGame(
   };
 }
 
-export function registerGamesUploadRoutes(app: FastifyInstance, db: PlatformDb, _auth: PlatformAuth) {
+export function registerGamesUploadRoutes(app: FastifyInstance, db: PlatformDb, auth: PlatformAuth) {
   app.get("/api/games-upload/me", async (request, reply) => {
     const device = await gamesUploadClient(request, db, "games:read");
     if (!device) return reply.code(401).send({ error: "unauthorized" });
@@ -259,9 +261,57 @@ export function registerGamesUploadRoutes(app: FastifyInstance, db: PlatformDb, 
     return { thumbnailUrl: url };
   });
 
-  app.post<{ Body: PublishStartBody }>("/api/games-upload/publish", async (request, reply) => {
-    const device = await gamesUploadClient(request, db, "games:publish");
+  async function publishingActor(request: FastifyRequest, scope: "games:read" | "games:write" | "games:publish", base: string) {
+    if (base === "/api/games-upload") return gamesUploadClient(request, db, scope);
+    const origin = request.headers.origin;
+    if (origin && ![new URL(env.webPublicUrl).origin, new URL(env.apiPublicUrl).origin].includes(origin)) return null;
+    if (request.method === "POST" && !request.headers["content-type"]?.startsWith("application/json")) return null;
+    const user = await productUser(request, db, auth);
+    if (!user) return null;
+    const rawKey = (request.body as PublishStartBody | undefined)?.requestKey;
+    const requestKey = typeof rawKey === "string" ? rawKey.slice(0, 128) : "";
+    return { userId: user.id, id: `browser:${user.id}:${requestKey}` };
+  }
+
+  app.post<{ Body: PublishStartBody }>("/api/studio/publish/link", async (request, reply) => {
+    const actor = await publishingActor(request, "games:publish", "/api/studio");
+    if (!actor) return reply.code(403).send({ error: "unauthorized" });
+    const body = request.body;
+    if (!validLinkedPublication(body)) return reply.code(400).send({ error: "invalid_input" });
+    const thumbnail = parsePublishThumbnail(body);
+    if (thumbnail && "error" in thumbnail) return reply.code(400).send({ error: thumbnail.error });
+    const world = await resolvePublishGame(db, actor.userId, actor.id, body);
+    if (!world) return reply.code(404).send({ error: "world_not_found" });
+    const thumbnailUrl = thumbnail && !("error" in thumbnail) ? await storeGameThumbnail(world.id, thumbnail.bytes, thumbnail.contentType) : undefined;
+    const updated = await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${world.id}))`);
+      const current = await tx.query.games.findFirst({ where: and(eq(games.id, world.id), eq(games.ownerId, actor.userId)) });
+      if (!current) return null;
+      if (current.publishRequestKey === body.requestKey && current.publishStatus === "ready") return current;
+      const title = body.title?.trim();
+      const now = new Date();
+      const [row] = await tx.update(games).set({
+        ...(title ? { title, slug: slugify(title) } : {}),
+        ...(body.description !== undefined ? { description: body.description.trim() } : {}),
+        ...(body.category !== undefined ? { category: body.category.trim() || "other" } : {}),
+        ...(thumbnailUrl ? { thumbnailUrl } : {}),
+        artifactUrl: linkedWorldUrl(body.url), artifactPrefix: null,
+        engine: "html5", visibility: body.visibility as "public" | "unlisted",
+        publishGeneration: current.publishGeneration + 1, publishStatus: "ready", publishKind: null, publishEngine: null,
+        publishVisibility: body.visibility as "public" | "unlisted", publishRequestKey: body.requestKey,
+        publishSha256: null, publishSettings: null, publishErrorCode: null, publishErrorMessage: null, publishBuildLog: null,
+        publishStartedAt: now, publishUpdatedAt: now, publishedAt: current.publishedAt ?? now, updatedAt: now,
+      }).where(eq(games.id, current.id)).returning();
+      return row;
+    });
+    return updated ? { ...publishDto(updated), generation: updated.publishGeneration } : reply.code(404).send({ error: "world_not_found" });
+  });
+  // The browser uses the same publication lifecycle, with a cookie session instead of a CLI token.
+  for (const base of ["/api/games-upload", "/api/studio"]) {
+  app.post<{ Body: PublishStartBody }>(`${base}/publish`, async (request, reply) => {
+    const device = await publishingActor(request, "games:publish", base);
     if (!device) return reply.code(403).send({ error: "missing_scope" });
+    if (base === "/api/studio" && !validBrowserPublication(request.body)) return reply.code(400).send({ error: "invalid_input" });
     const game = await resolvePublishGame(db, device.userId, device.id, request.body ?? {});
     if (!game) return reply.code(request.body?.gameId ? 404 : 400).send({ error: request.body?.gameId ? "game_not_found" : "invalid_input" });
     if (request.body?.title || request.body?.description !== undefined || request.body?.category || request.body?.tags) {
@@ -282,11 +332,11 @@ export function registerGamesUploadRoutes(app: FastifyInstance, db: PlatformDb, 
     }
     const started = await startPublishForGame(db, game.id, device.userId, request.body ?? {});
     if ("error" in started) return reply.code(started.error === "invalid_input" ? 400 : 404).send({ error: started.error });
-    return { ...publishDto(started.game), upload: started.upload };
+    return { ...publishDto(started.game), generation: started.game.publishGeneration, upload: started.upload && !started.upload.direct ? { ...started.upload, url: started.upload.url!.replace("/api/games-upload/", base + "/") } : started.upload };
   });
 
-  app.put<{ Params: { gameId: string } }>("/api/games-upload/games/:gameId/publish/archive", async (request, reply) => {
-    const device = await gamesUploadClient(request, db, "games:publish");
+  app.put<{ Params: { gameId: string } }>(`${base}/games/:gameId/publish/archive`, async (request, reply) => {
+    const device = await publishingActor(request, "games:publish", base);
     if (!device) return reply.code(403).send({ error: "missing_scope" });
     if (env.releaseStorage !== "local") return reply.code(404).send({ error: "not_found" });
     const game = await db.query.games.findFirst({ where: and(eq(games.id, request.params.gameId), eq(games.ownerId, device.userId), eq(games.publishStatus, "uploading")) });
@@ -296,6 +346,8 @@ export function registerGamesUploadRoutes(app: FastifyInstance, db: PlatformDb, 
     const partial = `${target}.${token(6)}.partial`;
     let size = 0;
     const limiter = new Transform({ transform(chunk: Buffer, _encoding, callback) { size += chunk.length; callback(size > env.archiveLimit ? new Error("artifact_too_large") : null, chunk); } });
+    const declaredGeneration = request.headers["x-publish-generation"];
+    if (base === "/api/studio" && String(game.publishGeneration) !== declaredGeneration) return reply.code(409).send({ error: "publish_superseded" });
     try {
       await pipeline(request.body as Readable, limiter, createWriteStream(partial, { flags: "wx" }));
       await rename(partial, target);
@@ -308,12 +360,13 @@ export function registerGamesUploadRoutes(app: FastifyInstance, db: PlatformDb, 
     return publishDto(updated);
   });
 
-  app.get<{ Params: { gameId: string } }>("/api/games-upload/games/:gameId/publish", async (request, reply) => {
-    const device = await gamesUploadClient(request, db, "games:read");
+  app.get<{ Params: { gameId: string } }>(`${base}/games/:gameId/publish`, async (request, reply) => {
+    const device = await publishingActor(request, "games:read", base);
     if (!device) return reply.code(401).send({ error: "unauthorized" });
     const game = await db.query.games.findFirst({ where: and(eq(games.id, request.params.gameId), eq(games.ownerId, device.userId)) });
     return game ? publishDto(game) : reply.code(404).send({ error: "game_not_found" });
   });
+  }
 }
 
 export { SCOPES };

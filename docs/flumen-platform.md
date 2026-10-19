@@ -1,6 +1,8 @@
 # Flumen Platform
 
-Новый web-first продукт изолирован от legacy Telegram/harness stack. Основной discovery UX — вертикальная playable clip-лента; Explore сохраняет компактную сетку для поиска игр.
+Web-first продукт изолирован от legacy Telegram/harness stack. В v3 главная — социальная лента миров, Explore — сетка с фильтрами, а профиль — личное пространство автора. Мир может быть моделью, садом, атмосферной сценой, экспериментом или игрой. Описание доступно в карточке и перед входом в мир. Предыдущая вертикальная playable clip-лента сохранена на `/play`.
+
+Концепция, адреса мокового превью и границы реализации: [Platform v3](platform-v3.md).
 
 - `apps/web` — публичный каталог, player, social UX и Creator Studio;
 - `apps/platform-api` — Better Auth (Google), discovery, social, Studio и scoped Creator API;

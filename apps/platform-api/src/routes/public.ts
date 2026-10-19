@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, gte, ilike, inArray, isNotNull, lt, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, ilike, inArray, isNotNull, lt, notInArray, or, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import {
   creatorFollows,
@@ -103,9 +103,9 @@ export function registerPublicRoutes(app: FastifyInstance, db: PlatformDb, auth:
     };
   });
 
-  app.get<{ Querystring: { q?: string; cursor?: string } }>("/api/search", async (request) => {
+  app.get<{ Querystring: { q?: string; cursor?: string; peopleCursor?: string } }>("/api/search", async (request) => {
     const query = request.query.q?.trim().slice(0, 100) ?? "";
-    if (!query) return { items: [], nextCursor: null };
+    if (!query) return { items: [], people: [], nextCursor: null, peopleNextCursor: null };
     const cursor = decodeCursor(request.query.cursor);
     const rank = sql<number>`greatest(similarity(${games.title}, ${query}), similarity(${profiles.handle}, ${query}), similarity(${games.description}, ${query}))`;
     const rows = await db.select({ ...cardSelection(), rank }).from(games)
@@ -118,7 +118,15 @@ export function registerPublicRoutes(app: FastifyInstance, db: PlatformDb, auth:
       .orderBy(desc(rank), desc(games.id)).limit(PAGE_SIZE + 1);
     const items = rows.slice(0, PAGE_SIZE);
     const last = items.at(-1);
-    return { items: items.map(gameCard), nextCursor: rows.length > PAGE_SIZE && last ? encodeCursor(last.rank, last.id) : null };
+    const peopleCursor = decodeCursor(request.query.peopleCursor);
+    const matchingPeople = await db.select({ id: profiles.userId, handle: profiles.handle, displayName: profiles.displayName, avatarUrl: profiles.avatarUrl, bio: profiles.bio }).from(profiles)
+      .where(and(
+        or(ilike(profiles.handle, `%${query}%`), ilike(profiles.displayName, `%${query}%`), ilike(profiles.bio, `%${query}%`)),
+        peopleCursor ? or(gt(profiles.handle, peopleCursor[0]), and(eq(profiles.handle, peopleCursor[0]), gt(profiles.userId, peopleCursor[1]))) : undefined,
+      )).orderBy(asc(profiles.handle), asc(profiles.userId)).limit(PAGE_SIZE + 1);
+    const people = matchingPeople.slice(0, PAGE_SIZE);
+    const lastPerson = people.at(-1);
+    return { items: items.map(gameCard), people, nextCursor: rows.length > PAGE_SIZE && last ? encodeCursor(last.rank, last.id) : null, peopleNextCursor: matchingPeople.length > PAGE_SIZE && lastPerson ? encodeCursor(lastPerson.handle, lastPerson.id) : null };
   });
 
   app.get<{ Params: { gameId: string } }>("/api/games/:gameId", async (request, reply) => {

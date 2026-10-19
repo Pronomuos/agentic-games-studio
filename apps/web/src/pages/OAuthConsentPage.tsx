@@ -1,50 +1,31 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { PRODUCT_NAME } from "../lib/brand";
+import { AccessCard, AccessPermissions } from "../components/AccessCard";
+import { Icon } from "../components/Icon";
 import { extractOAuthQuery, followOAuthRedirect, submitOAuthConsent } from "../lib/oauth-flow";
 import { useAuth } from "../state/auth";
-
 export function OAuthConsentPage() {
   const [params] = useSearchParams();
   const oauthQuery = extractOAuthQuery(params);
-  const { session, showAuth } = useAuth();
+  const { session, profile, loading, showAuth } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    if (!session) showAuth();
-  }, [session, showAuth]);
-
-  const respond = async (accept: boolean) => {
-    if (!session || !oauthQuery) return;
-    setBusy(true);
-    setError("");
+  useEffect(() => { if (!loading && !session) showAuth(); }, [loading, session, showAuth]);
+  const scope = new URLSearchParams(oauthQuery).get("scope") ?? "";
+  async function respond(accept: boolean) {
+    if (!session || !oauthQuery || busy) return;
+    setBusy(true); setError("");
     try {
-      followOAuthRedirect(await submitOAuthConsent(oauthQuery, accept));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="page connect-page">
-      <section className="connect-card">
-        <span className="eyebrow">OAUTH CONSENT</span>
-        <h1>Allow this app?</h1>
-        <p>A Games Upload client (CLI or tool) is requesting access to your {PRODUCT_NAME} account (publish games, read drafts).</p>
-        {error && <p className="error-text">{error}</p>}
-        {!oauthQuery && <p className="error-text">Authorization link expired or invalid. Run <code>flumen-publish login</code> again.</p>}
-        {!session ? (
-          <button className="primary wide" onClick={() => showAuth()}>Sign in to continue</button>
-        ) : (
-          <div className="scope-list">
-            <button className="primary wide" disabled={busy || !oauthQuery} onClick={() => void respond(true)}>Allow</button>
-            <button className="secondary wide" disabled={busy || !oauthQuery} onClick={() => void respond(false)}>Deny</button>
-          </div>
-        )}
-      </section>
-    </div>
-  );
+      const url = await submitOAuthConsent(oauthQuery, accept);
+      if (url) followOAuthRedirect(url); else setError("Couldn't continue. Open the connection link again.");
+    } catch { setError("Couldn't save your choice. Please try again."); }
+    finally { setBusy(false); }
+  }
+  return <AccessCard><span className="access-tool-icon"><Icon name="cube" /></span><h1>Allow this connection?</h1><p>Connect the publishing tool that sent you here to your Flumen account.</p>
+    {scope && <AccessPermissions scope={scope} />}
+    {session && <div className="access-account"><span className="world-comment-avatar">{profile?.avatarUrl ? <img src={profile.avatarUrl} alt="" /> : session.user.name.slice(0, 1)}</span><span>Signed in as {profile?.handle ? `@${profile.handle}` : session.user.email}</span></div>}
+    {!oauthQuery && <p className="access-error" role="alert">This connection link has expired or is incomplete. Start a new connection in your publishing tool.</p>}
+    {error && <p className="access-error" role="alert">{error}</p>}
+    {!session ? <button type="button" className="world-button primary-world access-wide" onClick={() => showAuth()}>Sign in to continue</button> : <div className="access-actions"><button type="button" className="world-button primary-world" disabled={busy || !oauthQuery} onClick={() => void respond(true)}>{busy ? "Saving…" : "Allow access"}</button><button type="button" className="world-button" disabled={busy || !oauthQuery} onClick={() => void respond(false)}>Cancel</button></div>}
+  </AccessCard>;
 }

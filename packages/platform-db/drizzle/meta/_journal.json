@@ -71,6 +71,13 @@
       "when": 1791590000000,
       "tag": "0009_games_upload_client_constraints",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1792281600000,
+      "tag": "0010_world_like_notifications",
+      "breakpoints": true
     }
   ]
 }
