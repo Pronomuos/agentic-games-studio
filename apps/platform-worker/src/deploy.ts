@@ -6,7 +6,7 @@ import { join, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { DeleteObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import yauzl from "yauzl";
 import { forbiddenCreatorArtifactSegment } from "@flumen/shared";
 import { creatorFollows, games, notifications, type PlatformDb } from "@flumen/platform-db";
@@ -162,15 +162,24 @@ export async function processPublish(db: PlatformDb, gameId: string, generation:
       await removeUpload(uploadKey, localUpload).catch(() => undefined);
       return;
     }
-    const uploaded = await uploadGameArtifact(root, gameId, generation);
+    const uploaded = await uploadGameArtifact(root, gameId, generation, active.uploadToDraft);
     stagedPrefix = uploaded.artifactPrefix;
     const [updated] = await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${gameId}))`);
+      const current = await tx.query.games.findFirst({ where: eq(games.id, gameId) });
+      if (!current || current.publishGeneration !== generation) return [];
+      const draft = current.draftRevision;
+      if (active!.uploadToDraft && !draft) throw new Error("draft_revision_missing");
       const [row] = await tx.update(games).set({
+        ...(active!.uploadToDraft && draft ? {
+          draftRevision: { ...draft, artifactPrefix: uploaded.artifactPrefix, version: draft.version + 1 },
+        } : {
         artifactUrl: uploaded.artifactUrl,
         artifactPrefix: uploaded.artifactPrefix,
         engine,
         visibility: requestedVisibility,
         publishedAt: previousPublishedAt ?? new Date(),
+        }),
         publishStatus: "ready",
         publishErrorCode: null,
         publishErrorMessage: null,
@@ -179,7 +188,7 @@ export async function processPublish(db: PlatformDb, gameId: string, generation:
         updatedAt: new Date(),
       }).where(and(eq(games.id, gameId), eq(games.publishGeneration, generation))).returning();
       if (!row) return [];
-      if (firstPublic) {
+      if (firstPublic && !active!.uploadToDraft) {
         const followers = await tx.select({ userId: creatorFollows.followerId }).from(creatorFollows).where(eq(creatorFollows.creatorId, row.ownerId));
         for (const follower of followers) {
           await tx.insert(notifications).values({
@@ -196,7 +205,7 @@ export async function processPublish(db: PlatformDb, gameId: string, generation:
     });
     committed = Boolean(updated);
     if (!committed) await enqueueArtifactCleanup(stagedPrefix);
-    else if (previousPrefix && previousPrefix !== stagedPrefix) await enqueueArtifactCleanup(previousPrefix);
+    else if (!active.uploadToDraft && previousPrefix && previousPrefix !== stagedPrefix) await enqueueArtifactCleanup(previousPrefix);
     await removeUpload(uploadKey, localUpload).catch(() => undefined);
   } catch (error) {
     if (!committed) {

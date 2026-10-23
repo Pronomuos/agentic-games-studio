@@ -49,25 +49,39 @@ window.addEventListener("message", (event) => {
 
 Выбранные пользователем mute и volume сохраняются между играми в ленте. Платформа не передаёт через это сообщение токены или пользовательские данные.
 
-## Публикация (Games Upload CLI)
+## CLI upload, drafts and manual publication
+
+CLI/SDK version 3 uploads a private draft and returns `{ gameId, editorUrl, status: "draft" }`. The editor opens at `/workspace/worlds/:gameId/draft`; `--no-open` or global `--json` suppresses browser opening. The compatibility names `games publish` and `publishGame` also upload drafts. Old clients cannot bypass this server-side rule; use version 3 for the editor URL and versioned updates.
 
 ```bash
-npx @flumen-publish/games login
-flumen-publish games publish --dir ./dist --title "My Game"
-flumen-publish games status GAME_ID
+npx @flumen-publish/games@3 login
+npx @flumen-publish/games@3 games upload --dir ./dist --title "My little world"
+npx @flumen-publish/games@3 games draft WORLD_ID
+npx @flumen-publish/games@3 games update WORLD_ID --version VERSION --video ./preview.mp4
 ```
 
-OAuth device login; REST API: `POST /api/games-upload/publish` (создать/обновить игру, опционально `thumbnailContentType` + `thumbnailBase64`, начать публикацию), `PUT .../games/:gameId/publish/archive` (локальный storage), `GET .../games/:gameId/publish` (статус). Статусы снаружи: `idle`, `uploading`, `processing`, `ready`, `failed` (`building`/`validating` сливаются в `processing`). Отдельного `complete` и `generation` в протоколе нет — после загрузки worker сам подхватывает архив. У игры одна текущая версия; CLI возвращает `{ gameId, publicUrl, status: "ready" }`. Resource для токенов: `FLUMEN_GAMES_UPLOAD_RESOURCE_URL` (prod: `https://games.flumen.tech/api/games-upload`).
+The upload transport remains `POST /api/games-upload/publish`, local `PUT .../games/:gameId/publish/archive` or a signed R2 upload, and `GET .../games/:gameId/publish`. Its `ready` status means the build is ready, not published. Source projects still build through the worker. Draft metadata is saved independently of published title, story, build and video.
 
-CLI предлагает тот же flow:
+Owner APIs: `GET/PATCH /api/{studio|games-upload}/games/:gameId/draft`; PATCH requires the current `version` and returns 409 `draft_conflict` for stale edits. `PUT .../draft/video` and `PUT .../draft/cover` require `X-Draft-Version`. The API checks video using ffprobe: MP4 H.264 or WebM VP8/VP9/AV1, up to 60 seconds and 100 MB. Invalid replacement media leaves the previous file and version intact. The API Docker image includes ffmpeg; local non-Docker API development needs ffprobe in PATH.
+
+Only an owner browser cookie session can call `POST /api/studio/games/:gameId/draft/publish` with the current `version`. Publication requires a ready build, title, nonempty personal story and video. It is idempotent for the same version. New drafts default to unlisted after publication; updates retain the live audience. Existing published worlds continue working without a video requirement until they enter the new draft workflow.
+
+Draft revisions live in `platform_games.draft_revision`. Files live under `drafts/` in the private upload bucket (local: uploads root). Exclude this prefix from automatic upload-expiration rules. Owner preview URLs contain a short-lived signature (30-60 minutes), never login credentials; the editor refreshes them. On production's separate play origin the sandbox can support ordinary world asset loading; same-origin API development remains more restricted. The public asset endpoint rejects draft paths. Publishing copies files to the release bucket, then atomically switches public metadata. Failed builds and stale edits leave the live world intact. Comments, likes and the world ID remain attached to that world.
+
+The chosen editor has no tags. It supports autosaved title/story, video upload/replacement, a video frame or image cover, testing/fullscreen and optional copied instructions for an existing agent. Agents prepare drafts; authors publish. Browser recording is outside this version. Public cards preview video muted on hover/expansion, with image covers retained for older worlds.
+
+Mock examples: `/workspace/worlds/world-cli-garden-draft/draft` and `/workspace/worlds/world-ship-study/draft`. Draft changes and files persist in this browser's IndexedDB.
+
+Checks: `pnpm test`; SDK checks use `node --import tsx --test tests/games-upload.test.mjs tests/game-publish.test.mjs tests/cli-auth.test.mjs tests/platform-env.test.mjs`. Run the integration test only against a migrated local database containing `flumen_test` in its name:
 
 ```bash
-flumen-publish login
-flumen-publish games publish --dir ./dist --title "My Game"
-flumen-publish games list
-flumen-publish games status <game-id>
-flumen-publish logout
+RUN_WORLD_DRAFTS_INTEGRATION=1 TEST_PLATFORM_DATABASE_URL=postgresql://.../flumen_test_drafts \
+  node --experimental-test-module-mocks --import tsx --test tests/world-drafts.integration.mjs
+RUN_WORLD_DRAFTS_BROWSER=1 PLAYWRIGHT_MODULE=/absolute/path/to/playwright/index.mjs \
+  node --test tests/world-drafts.browser.mjs
 ```
+
+The integration check exercises real PostgreSQL, HTTP, JWT verification, private files, ffprobe and the build worker. Redis delivery is replaced with synchronous worker invocation; browser cookie-session lookup uses a test adapter. Deploy API/worker/web with migration `0012_world_drafts.sql` before releasing CLI 3.0.0. Production deployment and npm publication are separate release steps.
 
 ## Creator Studio: удаление игры
 

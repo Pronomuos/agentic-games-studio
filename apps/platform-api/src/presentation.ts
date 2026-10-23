@@ -9,6 +9,7 @@ export type GameCardRow = {
   engine: string;
   visibility: string;
   thumbnailUrl: string | null;
+  previewVideoUrl?: string | null;
   playCount: number;
   likeCount: number;
   commentCount: number;
@@ -34,6 +35,7 @@ export function gameCard(row: GameCardRow) {
     engine: row.engine,
     visibility: row.visibility,
     thumbnailUrl: row.thumbnailUrl,
+    previewVideoUrl: row.previewVideoUrl ?? null,
     playCount: row.playCount,
     likeCount: row.likeCount,
     commentCount: row.commentCount,

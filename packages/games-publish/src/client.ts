@@ -17,6 +17,11 @@ export type CreatorGame = GameMetadata & {
 };
 
 const API_ERROR_MESSAGES: Record<string, string> = {
+  use_versioned_draft_endpoint: "Upgrade to @flumen-publish/games@3 and edit the draft with games update <id>.",
+  upload_draft_first: "Upload a new draft with games upload --game <id> before editing.",
+  draft_conflict: "The draft changed. Read it again with games draft <id>, then retry with the current --version.",
+  invalid_video: "Video must be MP4 (H.264) or WebM, up to 60 seconds and 100 MB.",
+  draft_already_published: "Upload a new draft before editing this world.",
   unauthorized: "Your Flumen login is missing or expired. Run `flumen-publish login`, then try again.",
   missing_scope: "Your login does not allow publishing games. Run `flumen-publish logout`, then `flumen-publish login` to grant the required permissions.",
   not_found: "The requested game no longer exists, or belongs to another account. Run `flumen-publish games list` and retry with a valid ID.",
@@ -108,22 +113,39 @@ export async function listGames(query?: string) {
   const normalized = query?.trim().toLowerCase();
   return normalized ? rows.filter((game) => game.title?.toLowerCase().includes(normalized) || game.id === query) : rows;
 }
-export async function updateGame(gameId: string, metadata: GameMetadata & { thumbnailPath?: string; thumbnailBase64?: string }) {
+export type DraftDetails = {
+  gameId: string; version: number; title: string; description: string; visibility: "public" | "unlisted";
+  editorUrl: string; published: boolean; video: { name: string; duration: number; url: string } | null;
+};
+export async function getWorldDraft(gameId: string) {
+  return requestJson<DraftDetails>(`/api/games-upload/games/${encodeURIComponent(gameId)}/draft`, {}, await creatorAccessToken());
+}
+export async function updateGame(gameId: string, metadata: GameMetadata & { version?: number; thumbnailPath?: string; thumbnailBase64?: string; videoPath?: string }) {
   const token = await creatorAccessToken();
-  const game = await requestJson<CreatorGame>(`/api/games-upload/games/${encodeURIComponent(gameId)}`, { method: "PATCH", body: JSON.stringify(metadata) }, token);
-  if (metadata.thumbnailBase64) {
-    const match = /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/i.exec(metadata.thumbnailBase64) ?? [null, "image/png", metadata.thumbnailBase64] as const;
-    const contentType = match[1] ?? "image/png";
-    const bytes = Buffer.from(match[2] ?? metadata.thumbnailBase64, "base64");
-    const response = await fetch(`${apiUrl}/api/games-upload/games/${encodeURIComponent(gameId)}/thumbnail`, { method: "PUT", headers: { Authorization: `Bearer ${token}`, "Content-Type": contentType, Resource: gamesUploadResourceUrl() }, body: bytes });
-    if (!response.ok) throw new Error(`Thumbnail upload failed: ${await response.text()}`);
-  } else if (metadata.thumbnailPath) {
-    const bytes = await readFile(resolve(metadata.thumbnailPath));
+  const base = `/api/games-upload/games/${encodeURIComponent(gameId)}/draft`;
+  const current = await getWorldDraft(gameId);
+  let draft = await requestJson<DraftDetails>(base, { method: "PATCH", body: JSON.stringify({ version: metadata.version ?? current.version, title: metadata.title, description: metadata.description }) }, token);
+  async function media(kind: "video" | "cover", bytes: Buffer, contentType: string, name: string) {
+    const response = await fetch(`${apiUrl}${base}/${kind}`, { method: "PUT", headers: { Authorization: `Bearer ${token}`, Resource: gamesUploadResourceUrl(), "Content-Type": contentType, "X-Draft-Version": String(draft.version), "X-File-Name": encodeURIComponent(name) }, body: bytes });
+    if (!response.ok) { const data = await response.json() as { error?: string }; throw new FlumenApiError(data.error ?? "upload_failed", response.status); }
+    draft = await response.json() as DraftDetails;
+  }
+  if (metadata.videoPath) {
+    const extension = extname(metadata.videoPath).toLowerCase();
+    if (![".mp4", ".webm"].includes(extension)) throw new Error("Video must be MP4 (H.264) or WebM, up to 60 seconds and 100 MB.");
+    const bytes = await readFile(resolve(metadata.videoPath));
+    if (bytes.length > 100 * 1024 * 1024) throw new Error("Video exceeds 100 MB.");
+    await media("video", bytes, extension === ".mp4" ? "video/mp4" : "video/webm", basename(metadata.videoPath));
+  }
+  if (metadata.thumbnailPath) {
     const extension = extname(metadata.thumbnailPath).toLowerCase();
     const contentType = extension === ".jpg" || extension === ".jpeg" ? "image/jpeg" : extension === ".webp" ? "image/webp" : extension === ".png" ? "image/png" : null;
-    if (!contentType) throw new Error("Thumbnail must be PNG, JPEG, or WebP");
-    const response = await fetch(`${apiUrl}/api/games-upload/games/${encodeURIComponent(gameId)}/thumbnail`, { method: "PUT", headers: { Authorization: `Bearer ${token}`, "Content-Type": contentType, Resource: gamesUploadResourceUrl() }, body: bytes });
-    if (!response.ok) throw new Error(`Thumbnail upload failed: ${await response.text()}`);
+    if (!contentType) throw new Error("Cover must be PNG, JPEG, or WebP.");
+    await media("cover", await readFile(resolve(metadata.thumbnailPath)), contentType, basename(metadata.thumbnailPath));
+  } else if (metadata.thumbnailBase64) {
+    const match = /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/i.exec(metadata.thumbnailBase64);
+    if (!match) throw new Error("Cover must be a PNG, JPEG, or WebP data URL.");
+    await media("cover", Buffer.from(match[2]!, "base64"), match[1]!, "cover");
   }
-  return game;
+  return draft;
 }

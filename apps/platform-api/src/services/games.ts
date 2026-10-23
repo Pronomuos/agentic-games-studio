@@ -26,6 +26,8 @@ export function gameDto(game: typeof games.$inferSelect) {
     engine: game.engine,
     visibility: game.visibility,
     thumbnailUrl: game.thumbnailUrl,
+    previewVideoUrl: game.previewVideoUrl,
+    hasDraft: Boolean(game.draftRevision && !game.draftRevision.published),
     artifactUrl: game.artifactUrl,
     publishedAt: game.publishedAt,
     updatedAt: game.updatedAt,

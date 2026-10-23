@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import type { Game } from "../../types";
 import { Icon } from "../Icon";
-import { GameCoverPlaceholder } from "../GameCoverPlaceholder";
+import { WorldPreviewMedia } from "./WorldPreviewMedia";
 import { copyLink, visibilityLabels, worldPath, worldSummary } from "../../lib/worlds";
 import { useWorldLibrary } from "../../state/world-library";
 import { WorldReactions } from "./WorldReactions";
@@ -51,7 +51,7 @@ export function WorldCard({ world, showAuthor = false }: { world: Game; showAuth
     onPointerLeave={() => { clearTimer(); setHovered(false); }}
     onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setExpanded(false); }}>
     <div className={`world-card-surface${active ? " world-preview" : ""}`} ref={surface}>
-      <button type="button" ref={cover} className="world-cover-button" onClick={() => { measure(); setExpanded(!expanded); }} aria-label={`About ${world.title}`} aria-expanded={active} aria-controls={`world-story-${world.id}`}><div className="world-art">{world.thumbnailUrl ? <img src={world.thumbnailUrl} alt="" loading="lazy" /> : <GameCoverPlaceholder gameId={world.id} title={world.title} variant="landscape" />}</div></button>
+      <button type="button" ref={cover} className="world-cover-button" onClick={() => { measure(); setExpanded(!expanded); }} aria-label={`About ${world.title}`} aria-expanded={active} aria-controls={`world-story-${world.id}`}><div className="world-art"><WorldPreviewMedia world={world} active={active} /></div></button>
       {active && <button type="button" className="world-preview-close" aria-label="Close world preview" onClick={() => { dismiss(); cover.current?.focus({ preventScroll: true }); }}><Icon name="close" /></button>}
       <div className="world-card-copy" id={`world-story-${world.id}`}>
         <Link className="world-card-title" to={path}>{world.title}</Link>

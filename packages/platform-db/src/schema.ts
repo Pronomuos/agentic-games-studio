@@ -106,6 +106,15 @@ export type GamesUploadProjectSettings = {
   rootDirectory?: string;
 };
 
+/** Unpublished revision of the same world; never exposed in public DTOs. */
+export type WorldDraft = {
+  version: number; generation: number; title: string; description: string;
+  visibility: "public" | "unlisted"; engine: "threejs" | "unity_web" | "godot_web" | "html5";
+  artifactPrefix: string | null;
+  video: { key: string; contentType: string; duration: number; name: string } | null;
+  coverKey: string | null; published: boolean;
+};
+
 export const games = pgTable("platform_games", {
   id: text("id").primaryKey(),
   ownerId: text("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -118,6 +127,9 @@ export const games = pgTable("platform_games", {
   engine: engineEnum("engine").notNull().default("html5"),
   visibility: visibilityEnum("visibility").notNull().default("private"),
   thumbnailUrl: text("thumbnail_url"),
+  previewVideoUrl: text("preview_video_url"),
+  draftRevision: jsonb("draft_revision").$type<WorldDraft>(),
+  uploadToDraft: boolean("upload_to_draft").notNull().default(false),
   artifactUrl: text("artifact_url"),
   artifactPrefix: text("artifact_prefix"),
   publishGeneration: integer("publish_generation").notNull().default(0),

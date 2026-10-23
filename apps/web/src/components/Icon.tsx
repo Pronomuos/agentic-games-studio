@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 export function Icon({ name, className }: { name: string; className?: string }) {
   const paths: Record<string, ReactNode> = {
+    video: <><rect x="3" y="5" width="12" height="14" rx="2"/><path d="m15 10 6-4v12l-6-4"/></>,
     copy: <><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></>,
     leaf: <><path d="M20 4C10 3 4 7 5 13c1 5 6 6 10 3s5-8 5-12Z"/><path d="M4 21 15 10"/></>,
     orbit: <><circle cx="12" cy="12" r="5"/><ellipse cx="12" cy="12" rx="11" ry="4" transform="rotate(-30 12 12)"/><circle cx="21" cy="7" r="1.5"/></>,

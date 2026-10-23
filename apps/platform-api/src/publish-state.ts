@@ -30,6 +30,8 @@ export function collectGameStorageCleanupPrefixes(game: {
   if (game.artifactPrefix) prefixes.add(game.artifactPrefix);
   prefixes.add(`thumbnails/${game.id}`);
   prefixes.add(`uploads/${game.id}`);
+  prefixes.add(`drafts/${game.id}`);
+  prefixes.add(`previews/${game.id}`);
   return [...prefixes];
 }
 

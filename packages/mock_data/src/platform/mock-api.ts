@@ -11,6 +11,7 @@ import {
 } from "./fixtures.js";
 import type { Comment, Creator, Game, GameDetail, Profile, Session } from "./types.js";
 import { createMockWorlds, MOCK_PROFILE_COVER, MOCK_WORLD_COLLECTIONS } from "./world-fixtures.js";
+import { createDraftFixtures, type MockDraft } from "./draft-fixtures.js";
 import { mockWorkspaceMetrics } from "./workspace-fixtures.js";
 
 const CREATOR_BY_ID = new Map(MOCK_CREATOR_DEFS.map((c) => [c.id, c]));
@@ -166,6 +167,99 @@ const studioGames: StudioRow[] = [...demoOwnedPublic, dreamDraft].map((game) => 
   };
 });
 
+const mockDrafts = createDraftFixtures(ALL_WORLDS.find(g => g.id === "world-botanical-garden")!, ALL_WORLDS.find(g => g.id === "world-ship-study")!);
+const gardenDraft = mockDrafts.get("world-cli-garden-draft")!;
+studioGames.unshift({ ...ALL_WORLDS.find(g => g.id === "world-botanical-garden")!, id: gardenDraft.gameId,
+  creator: creatorRef(MOCK_DEMO_USER_ID), visibility: "private", publishedAt: null, artifactUrl: null,
+  publish: { status: "ready", errorCode: null, errorMessage: null, buildLog: null } });
+const draftSeeds = structuredClone([...mockDrafts]);
+let mockHydrated = typeof window === "undefined" || typeof indexedDB === "undefined";
+let mockDb: IDBDatabase | null = null;
+const hydrateDrafts = mockHydrated ? Promise.resolve() : new Promise<void>(resolve => {
+  const request = indexedDB.open("flumen-world-drafts-v1", 1);
+  request.onupgradeneeded = () => request.result.createObjectStore("state");
+  request.onerror = () => { mockHydrated = true; resolve(); };
+  request.onsuccess = () => { mockDb = request.result;
+    const get = mockDb.transaction("state").objectStore("state").get("drafts");
+    get.onsuccess = () => {
+      const data = get.result as { drafts: [string, MockDraft][]; worlds: StudioRow[] } | undefined;
+      if (data) {
+        for (const [id, draft] of data.drafts) {
+          if (draft.videoFile && draft.video) draft.video.url = URL.createObjectURL(draft.videoFile);
+          if (draft.coverFile) draft.coverUrl = URL.createObjectURL(draft.coverFile);
+          mockDrafts.set(id, draft);
+        }
+        for (const world of data.worlds) {
+          const draft = mockDrafts.get(world.id);
+          if (draft?.published) { world.previewVideoUrl = draft.video?.url; world.thumbnailUrl = draft.coverUrl; }
+          const index = studioGames.findIndex(g => g.id === world.id);
+          if (index >= 0) studioGames[index] = world;
+        }
+      }
+      mockHydrated = true; resolve();
+    };
+    get.onerror = () => { mockHydrated = true; resolve(); };
+  };
+});
+async function persistDrafts() {
+  if (!mockDb) return;
+  await new Promise<void>((resolve, reject) => {
+    const tx = mockDb!.transaction("state", "readwrite");
+    tx.objectStore("state").put({ drafts: [...mockDrafts], worlds: studioGames.filter(g => mockDrafts.has(g.id)) }, "drafts");
+    tx.oncomplete = () => resolve(); tx.onerror = () => reject(new Error("draft_save_failed"));
+  });
+}
+function mockDraftDto(d: MockDraft) { const { videoFile: _v, coverFile: _c, ...dto } = d; return structuredClone(dto); }
+async function mockDraftAction(match: RegExpMatchArray, method: string, init?: RequestInit) {
+  if (!mockSession) throw new Error("unauthorized");
+  const world = studioGames.find(g => g.id === match[1] && g.creator.id === mockSession?.user.id);
+  const d = mockDrafts.get(match[1]);
+  if (!world || !d) throw new Error("not_found");
+  const action = match[2];
+  if (method === "GET" && !action) return mockDraftDto(d);
+  const b = typeof init?.body === "string" ? JSON.parse(init.body) as { version: number; title?: string; description?: string; visibility?: "public" | "unlisted" } : null;
+  const version = b?.version ?? Number(new Headers(init?.headers).get("X-Draft-Version"));
+  if (d.version !== version) throw new Error("draft_conflict");
+  if (action === "publish" && method === "POST") {
+    if (!d.published) {
+      if (!d.title.trim() || !d.description.trim() || !d.video || !d.previewUrl) throw new Error("draft_incomplete");
+      Object.assign(world, { title: d.title.trim(), description: d.description.trim(), summary: undefined, slug: slugify(d.title),
+        thumbnailUrl: d.coverUrl, previewVideoUrl: d.video.url, visibility: d.visibility, publishedAt: world.publishedAt ?? new Date().toISOString(),
+        artifactUrl: d.previewUrl, updatedAt: new Date().toISOString() });
+      d.published = true;
+      await persistDrafts();
+    }
+    return { gameId: world.id, publicUrl: `/worlds/${world.id}/${world.slug}` };
+  }
+  if (d.published) throw new Error("draft_already_published");
+  if (!action && method === "PATCH" && b) {
+    if (b.title !== undefined) d.title = b.title.slice(0, 100);
+    if (b.description !== undefined) d.description = b.description.slice(0, 10000);
+    if (b.visibility) d.visibility = b.visibility;
+  } else if ((action === "video" || action === "cover") && method === "PUT") {
+    const file = init?.body;
+    if (!(file instanceof Blob) || !file.size || file.size > (action === "video" ? 100 : 10) * 1024 * 1024) throw new Error("invalid_media");
+    if (action === "video") {
+      if (!["video/mp4", "video/webm"].includes(file.type)) throw new Error("invalid_video");
+      const url = URL.createObjectURL(file);
+      let duration: number;
+      try { duration = await new Promise<number>((resolve, reject) => {
+        const el = document.createElement("video"); el.preload = "metadata";
+        const timer = setTimeout(() => { el.src = ""; reject(new Error("invalid_video")); }, 10000);
+        el.onloadedmetadata = () => { clearTimeout(timer); const n = el.duration; el.src = ""; resolve(n); };
+        el.onerror = () => { clearTimeout(timer); reject(new Error("invalid_video")); }; el.src = url;
+      }); if (!Number.isFinite(duration) || duration <= 0 || duration > 60) throw new Error("invalid_video"); }
+      catch (e) { URL.revokeObjectURL(url); throw e; }
+      let name = new Headers(init?.headers).get("X-File-Name") ?? "preview"; try { name = decodeURIComponent(name); } catch { /* header text */ }
+      d.videoFile = file; d.video = { name, duration, contentType: file.type, url };
+    } else {
+      if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) throw new Error("invalid_cover");
+      d.coverFile = file; d.coverUrl = URL.createObjectURL(file);
+    }
+  } else throw new Error("not_found");
+  d.version++; world.updatedAt = new Date().toISOString(); await persistDrafts(); return mockDraftDto(d);
+}
+
 const studioGamesSeed: StudioRow[] = structuredClone(studioGames);
 
 let mockSession: Session = { user: MOCK_DEMO_SESSION_USER };
@@ -176,6 +270,8 @@ export function resetMockPlatformAuth() {
 
 export function resetMockPlatformStudio() {
   studioGames.splice(0, studioGames.length, ...structuredClone(studioGamesSeed));
+  mockDrafts.clear(); for (const [id, d] of structuredClone(draftSeeds)) mockDrafts.set(id, d);
+  void persistDrafts();
   browserPublications.clear(); browserRequestKeys.clear(); nextBrowserPublication = 1;
 }
 
@@ -431,6 +527,8 @@ function studioEmptyPreviewEnabled() {
 
 function studioListRow(game: StudioRow) {
   return {
+    hasDraft: Boolean(mockDrafts.get(game.id) && !mockDrafts.get(game.id)!.published),
+    previewVideoUrl: game.previewVideoUrl,
     summary: game.summary,
     experienceType: game.experienceType,
     id: game.id,
@@ -477,6 +575,9 @@ function handleAuth(pathname: string, method: string): unknown | undefined {
 }
 
 export function mockPlatformApi<T>(path: string, init?: RequestInit): T | undefined {
+  if (!mockHydrated) return hydrateDrafts.then(() => mockPlatformApi<T>(path, init)) as T;
+  const draftMatch = path.split("?", 1)[0]!.match(/^\/api\/studio\/games\/([^/]+)\/draft(?:\/(video|cover|publish))?$/);
+  if (draftMatch) return mockDraftAction(draftMatch, (init?.method ?? "GET").toUpperCase(), init) as T;
   const { pathname, searchParams } = parsePath(path);
   const method = (init?.method ?? "GET").toUpperCase();
 

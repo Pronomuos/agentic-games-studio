@@ -11,4 +11,5 @@ import "./styles/workspace.css";
 import "./styles/notifications.css";
 import "./styles/refresh.css";
 import "./styles/world-stories.css";
+import "./styles/world-drafts.css";
 createRoot(document.getElementById("root")!).render(<StrictMode><BrowserRouter><AuthProvider><NotificationsProvider><App/></NotificationsProvider></AuthProvider></BrowserRouter></StrictMode>);

@@ -4,7 +4,9 @@ import { Readable } from "node:stream";
 import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import type { FastifyInstance } from "fastify";
 import { releaseContentHeaders } from "@flumen/shared";
-import { safeAssetKey } from "../asset-key.js";
+import { safeAssetKey, safeDraftPath } from "../asset-key.js";
+import { readPreviewToken, readPrivateAsset, DraftError } from "../services/world-drafts.js";
+import { byteRange } from "../byte-range.js";
 import { env } from "../env.js";
 
 let objectStorage: S3Client | undefined;
@@ -19,13 +21,29 @@ function storage() {
 }
 
 export function registerAssetRoutes(app: FastifyInstance) {
+  app.get<{ Params: { token: string; "*": string } }>("/platform-assets/draft-preview/:token/*", async (request, reply) => {
+    const prefix = readPreviewToken(request.params.token);
+    const suffix = safeDraftPath(request.params["*"]);
+    if (!prefix || !suffix) return reply.code(404).send({ error: "not_found" });
+    try {
+      const asset = await readPrivateAsset(prefix + suffix, request.headers.range);
+      const headers = releaseContentHeaders(suffix);
+      reply.type(asset.contentType ?? headers.contentType).header("Cache-Control", "private, no-store").header("Referrer-Policy", "no-referrer").header("Access-Control-Allow-Origin", "*").header("Accept-Ranges", "bytes");
+      if (asset.encoding ?? headers.contentEncoding) reply.header("Content-Encoding", asset.encoding ?? headers.contentEncoding!);
+      if (asset.length !== undefined) reply.header("Content-Length", asset.length);
+      if (asset.contentRange) reply.code(206).header("Content-Range", asset.contentRange);
+      return reply.send(asset.body as Readable);
+    } catch (e) { return reply.code(e instanceof DraftError ? e.status : 404).send({ error: "not_found" }); }
+  });
   app.get<{ Params: { "*": string } }>("/platform-assets/*", async (request, reply) => {
     const key = safeAssetKey(request.params["*"]);
     if (!key) return reply.code(404).send({ error: "asset_not_found" });
 
     if (env.releaseStorage === "r2") {
-      const object = await storage().send(new GetObjectCommand({ Bucket: env.releaseBucket, Key: key })).catch(() => null);
+      const object = await storage().send(new GetObjectCommand({ Bucket: env.releaseBucket, Key: key, ...(request.headers.range ? { Range: request.headers.range } : {}) })).catch(() => null);
       if (!object?.Body) return reply.code(404).send({ error: "asset_not_found" });
+      if (object.ContentRange) reply.code(206).header("Content-Range", object.ContentRange);
+      reply.header("Accept-Ranges", "bytes").header("Access-Control-Allow-Origin", "*");
       reply.type(object.ContentType ?? releaseContentHeaders(key).contentType);
       if (object.ContentEncoding) reply.header("Content-Encoding", object.ContentEncoding);
       if (object.ContentLength !== undefined) reply.header("Content-Length", object.ContentLength);
@@ -42,6 +60,12 @@ export function registerAssetRoutes(app: FastifyInstance) {
     reply.type(headers.contentType);
     if (headers.contentEncoding) reply.header("Content-Encoding", headers.contentEncoding);
     reply.header("Cache-Control", key.startsWith("games/") || key.startsWith("releases/") ? "public, max-age=31536000, immutable" : "public, max-age=3600");
+    const size = statSync(path).size;
+    let range: ReturnType<typeof byteRange>;
+    try { range = byteRange(request.headers.range, size); } catch { return reply.code(416).header("Content-Range", `bytes */${size}`).send(); }
+    reply.header("Accept-Ranges", "bytes").header("Access-Control-Allow-Origin", "*");
+    if (range) { reply.code(206).header("Content-Range", range.contentRange).header("Content-Length", range.end - range.start + 1); return reply.send(createReadStream(path, { start: range.start, end: range.end })); }
+    reply.header("Content-Length", size);
     return reply.send(createReadStream(path));
   });
 }

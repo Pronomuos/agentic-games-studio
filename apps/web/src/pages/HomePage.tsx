@@ -7,6 +7,7 @@ import { useRecentWorlds } from "../state/recent-worlds";
 import { useWorldEngagement } from "../state/world-engagement";
 import { useWorldFeed } from "../state/world-feed";
 import { Icon } from "../components/Icon";
+import { WorldPreviewMedia } from "../components/worlds/WorldPreviewMedia";
 import { GameCoverPlaceholder } from "../components/GameCoverPlaceholder";
 import { WorldComments } from "../components/worlds/WorldComments";
 import { WorldCommentPreview } from "../components/worlds/WorldCommentPreview";
@@ -23,7 +24,7 @@ function WorldFeedCard({ world }: { world: Game }) {
   return <article className="world-post" aria-labelledby={`feed-world-${world.id}`}>
     <header className="world-post-header"><Link className="world-post-person" to={`/@${world.creator.handle}`}><span className="world-person-avatar">{world.creator.avatarUrl ? <img src={world.creator.avatarUrl} alt="" /> : world.creator.displayName.slice(0, 1)}</span><span><strong>{world.creator.displayName}</strong><small>@{world.creator.handle} · {timeAgo(world.publishedAt)}</small></span></Link><Link className="world-icon-button" aria-label={`Visit ${world.creator.displayName}'s profile`} to={`/@${world.creator.handle}`}><Icon name="arrow" /></Link></header>
     <div className="world-post-caption"><h2 id={`feed-world-${world.id}`}><Link to={path}>{world.title}</Link></h2><p>{fullDescription ? world.description : excerpt}</p>{longDescription && <button type="button" onClick={() => setFullDescription(!fullDescription)} aria-expanded={fullDescription}>{fullDescription ? "Show less" : "Read more"}</button>}</div>
-    <div className="world-post-cover"><Link className="world-post-art-link" to={path} aria-label={`Open ${world.title}`}>{world.thumbnailUrl ? <img src={world.thumbnailUrl} alt="" loading="lazy" /> : <GameCoverPlaceholder gameId={world.id} title={world.title} variant="landscape" />}</Link><div className="world-post-cover-footer"><Link className="world-button primary-world" to={path}>Open world<Icon name="arrow" /></Link></div></div>
+    <div className="world-post-cover"><Link className="world-post-art-link" to={path} aria-label={`Open ${world.title}`}><WorldPreviewMedia world={world} /></Link><div className="world-post-cover-footer"><Link className="world-button primary-world" to={path}>Open world<Icon name="arrow" /></Link></div></div>
     <WorldReactions world={world} onComments={() => setCommentsOpen(!commentsOpen)} commentsOpen={commentsOpen} commentCount={engagement.commentCount} />
     {commentsOpen ? <WorldComments compact worldId={world.id} ownerId={world.creator.id} initialCount={engagement.commentCount} conversationHref={path + "#comments"} onCountChange={engagement.setCommentCount} /> : <WorldCommentPreview world={world} />}
   </article>;

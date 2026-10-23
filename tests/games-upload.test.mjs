@@ -85,7 +85,7 @@ test("identical ready publication returns the current game without another uploa
     const url = String(input);
     calls.push({ url, method: init.method ?? "GET", body: init.body });
     if (url.endsWith("/api/games-upload/publish") && init.method === "POST") {
-      return Response.json({ gameId: "game_existing", requestKey: JSON.parse(String(init.body)).requestKey, status: "ready", publicUrl: "https://games.flumen.tech/games/game_existing/one-call", errorCode: null, errorMessage: null, buildLog: null });
+      return Response.json({ gameId: "game_existing", requestKey: JSON.parse(String(init.body)).requestKey, status: "ready", editorUrl: "https://games.flumen.tech/workspace/worlds/game_existing/draft", publicUrl: null, errorCode: null, errorMessage: null, buildLog: null });
     }
     return Response.json({ error: "unexpected_request" }, { status: 500 });
   };
@@ -95,7 +95,7 @@ test("identical ready publication returns the current game without another uploa
       kind: "static",
       files: [{ path: "index.html", content: "<h1>Ready</h1>" }],
     }));
-    assert.deepEqual(result, { gameId: "game_existing", publicUrl: "https://games.flumen.tech/games/game_existing/one-call", status: "ready" });
+    assert.deepEqual(result, { gameId: "game_existing", editorUrl: "https://games.flumen.tech/workspace/worlds/game_existing/draft", status: "draft" });
     assert.deepEqual(calls.map(({ method }) => method), ["POST"]);
     assert.equal("generation" in result, false);
     assert.equal("deploymentId" in result, false);
@@ -118,7 +118,13 @@ test("publish sends thumbnail fields in POST /publish body", async () => {
       const body = JSON.parse(String(init.body));
       assert.equal(body.thumbnailContentType, "image/png");
       assert.match(body.thumbnailBase64, /^[A-Za-z0-9+/=]+$/);
-      return Response.json({ gameId: "game_thumb", requestKey: body.requestKey, status: "ready", publicUrl: "https://games.flumen.tech/games/game_thumb/t", errorCode: null, errorMessage: null, buildLog: null });
+      return Response.json({ gameId: "game_thumb", requestKey: body.requestKey, status: "ready", editorUrl: "https://games.flumen.tech/workspace/worlds/game_thumb/draft", publicUrl: null, errorCode: null, errorMessage: null, buildLog: null });
+    }
+    if (url.endsWith("/draft") && (init.method === "PATCH" || !init.method)) return Response.json({ version: 2 });
+    if (url.endsWith("/draft/cover") && init.method === "PUT") {
+      assert.equal(init.headers["Content-Type"], "image/png");
+      assert.deepEqual(Buffer.from(init.body), png);
+      return Response.json({ version: 3 });
     }
     return Response.json({ error: "unexpected_request" }, { status: 500 });
   };
@@ -134,7 +140,7 @@ test("publish sends thumbnail fields in POST /publish body", async () => {
   }
 });
 
-test("upload game creates, uploads, validates, and publishes in one call", async () => {
+test("upload world creates, uploads, validates, and returns a private draft", async () => {
   const originalFetch = globalThis.fetch;
   const calls = [];
   globalThis.fetch = async (input, init = {}) => {
@@ -144,15 +150,16 @@ test("upload game creates, uploads, validates, and publishes in one call", async
       return Response.json({ gameId: "game_created", requestKey: JSON.parse(String(init.body)).requestKey, status: "uploading", publicUrl: null, errorCode: null, errorMessage: null, buildLog: null, upload: { method: "PUT", url: "/api/games-upload/games/game_created/publish/archive", contentType: "application/zip", direct: false } });
     }
     if (url.endsWith("/api/games-upload/games/game_created/publish/archive") && init.method === "PUT") {
-      return Response.json({ gameId: "game_created", requestKey: "mock-request-key", status: "ready", publicUrl: "https://games.flumen.tech/games/game_created/one-call", errorCode: null, errorMessage: null, buildLog: null });
+      return Response.json({ gameId: "game_created", requestKey: "mock-request-key", status: "ready", editorUrl: "https://games.flumen.tech/workspace/worlds/game_created/draft", publicUrl: null, errorCode: null, errorMessage: null, buildLog: null });
     }
     return Response.json({ error: "unexpected_request" }, { status: 500 });
   };
   try {
     const result = await runWithAuthToken("mcp-test-token", () => publishGame({ title: "One Call", files: [{ path: "index.html", content: "<h1>Ready</h1>" }] }));
     assert.equal(result.gameId, "game_created");
-    assert.equal(result.publicUrl, "https://games.flumen.tech/games/game_created/one-call");
-    assert.equal(result.status, "ready");
+    assert.equal(result.editorUrl, "https://games.flumen.tech/workspace/worlds/game_created/draft");
+    assert.equal("publicUrl" in result, false);
+    assert.equal(result.status, "draft");
     assert.deepEqual(calls.map(({ method }) => method), ["POST", "PUT"]);
   } finally {
     globalThis.fetch = originalFetch;

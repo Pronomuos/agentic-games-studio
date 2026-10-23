@@ -40,6 +40,7 @@ function cardSelection() {
     engine: games.engine,
     visibility: games.visibility,
     thumbnailUrl: games.thumbnailUrl,
+    previewVideoUrl: games.previewVideoUrl,
     playCount: games.playCount,
     likeCount: games.likeCount,
     commentCount: games.commentCount,

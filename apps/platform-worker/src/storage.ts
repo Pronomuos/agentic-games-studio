@@ -27,12 +27,12 @@ export function gameArtifactPrefix(gameId: string, generation: number) {
   return `games/${gameId}/${generation}`;
 }
 
-export async function uploadGameArtifact(root: string, gameId: string, generation: number) {
+export async function uploadGameArtifact(root: string, gameId: string, generation: number, draft = false) {
   const base = env.playBaseUrl.replace(/\/$/, "");
-  const prefix = gameArtifactPrefix(gameId, generation);
+  const prefix = draft ? `drafts/${gameId}/${generation}/build` : gameArtifactPrefix(gameId, generation);
   const objectStorage = storageClient();
   if (!objectStorage) {
-    const destination = join(env.localReleasesRoot, prefix);
+    const destination = join(draft ? env.localUploadsRoot : env.localReleasesRoot, prefix);
     mkdirSync(destination, { recursive: true });
     cpSync(root, destination, { recursive: true });
     return { artifactUrl: `${base}/${prefix}/index.html`, artifactPrefix: prefix };
@@ -41,12 +41,12 @@ export async function uploadGameArtifact(root: string, gameId: string, generatio
     const relative = path.slice(root.length + 1).replaceAll("\\", "/");
     const headers = releaseContentHeaders(path);
     await objectStorage.send(new PutObjectCommand({
-      Bucket: env.releaseBucket,
+      Bucket: draft ? env.uploadBucket : env.releaseBucket,
       Key: `${prefix}/${relative}`,
       Body: createReadStream(path),
       ContentType: headers.contentType,
       ...(headers.contentEncoding ? { ContentEncoding: headers.contentEncoding } : {}),
-      CacheControl: "public, max-age=31536000, immutable",
+      CacheControl: draft ? "private, no-store" : "public, max-age=31536000, immutable",
     }));
   }
   return { artifactUrl: `${base}/${prefix}/index.html`, artifactPrefix: prefix };
@@ -54,17 +54,19 @@ export async function uploadGameArtifact(root: string, gameId: string, generatio
 
 export function validArtifactPrefix(prefix: string) {
   return /^games\/game_[a-f0-9]+\/\d+$/.test(prefix)
+    || /^drafts\/game_[a-f0-9]+(?:\/\d+\/build)?$/.test(prefix)
+    || /^previews\/game_[a-f0-9]+$/.test(prefix)
     || /^thumbnails\/game_[a-f0-9]+$/.test(prefix)
     || /^uploads\/game_[a-f0-9]+$/.test(prefix)
     || /^releases\/rel_[a-zA-Z0-9_-]+$/.test(prefix);
 }
 
 function cleanupBucket(prefix: string) {
-  return prefix.startsWith("uploads/") ? env.uploadBucket : env.releaseBucket;
+  return (prefix.startsWith("uploads/") || prefix.startsWith("drafts/")) ? env.uploadBucket : env.releaseBucket;
 }
 
 function localCleanupRoot(prefix: string) {
-  return prefix.startsWith("uploads/") ? env.localUploadsRoot : env.localReleasesRoot;
+  return (prefix.startsWith("uploads/") || prefix.startsWith("drafts/")) ? env.localUploadsRoot : env.localReleasesRoot;
 }
 
 export async function removeArtifactPrefix(prefix: string | null | undefined) {

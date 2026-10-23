@@ -135,7 +135,7 @@ export function ConnectPage() {
         <section className="world-publish-agent-hero" aria-labelledby="publish-agent-title">
           <div className="world-publish-agent-copy">
             <span className="world-publish-recommended"><Icon name="spark" />Recommended</span>
-            <h2 id="publish-agent-title">Use your AI assistant</h2><p>Let the assistant working on your world publish it for you.</p>
+            <h2 id="publish-agent-title">Use your AI assistant</h2><p>Let the assistant working on your world upload a draft for you.</p>
             <button type="button" className="world-button primary-world" onClick={() => void copyInstructions()}><Icon name={copied ? "check" : "copy"} />{copied ? "Instructions copied" : "Copy instructions for AI"}</button>
             <button type="button" className="world-publish-view-instructions" aria-expanded={instructionsOpen} aria-controls="publish-full-instructions" onClick={() => setInstructionsOpen(!instructionsOpen)}>View instructions<Icon name="arrow" /></button>
           </div>

@@ -7,6 +7,7 @@ import { createPlatformDb } from "@flumen/platform-db";
 import { createAuth } from "./auth.js";
 import { authIssuer, forwardAuthHandler } from "./auth-forward.js";
 import { assertPlatformConfigured, env } from "./env.js";
+import { registerWorldDraftRoutes } from "./routes/world-drafts.js";
 import { registerAssetRoutes } from "./routes/assets.js";
 import { registerGamesUploadRoutes } from "./routes/games-upload.js";
 import { registerPublicRoutes } from "./routes/public.js";
@@ -38,7 +39,7 @@ function registerAuthProxy(
 
 export async function createPlatformApp() {
   assertPlatformConfigured();
-  const app = Fastify({ logger: true, bodyLimit: env.archiveLimit });
+  const app = Fastify({ logger: true, bodyLimit: env.archiveLimit, routerOptions: { maxParamLength: 512 } });
   const corsOrigins = [env.webPublicUrl, new URL(env.gamesUploadResourceUrl).origin].filter(Boolean);
   await app.register(cors, { origin: corsOrigins.length ? corsOrigins : true, credentials: true });
   await app.register(formbody);
@@ -51,6 +52,7 @@ export async function createPlatformApp() {
       return path.startsWith("/api/auth/device");
     },
   });
+  app.addContentTypeParser(["video/mp4", "video/webm"], (_request, payload, done) => done(null, payload));
   app.addContentTypeParser("application/zip", (_request, payload, done) => done(null, payload));
   app.addContentTypeParser(["image/png", "image/jpeg", "image/webp"], { parseAs: "buffer", bodyLimit: 10 * 1024 * 1024 }, (_request, body, done) => done(null, body));
 
@@ -65,5 +67,6 @@ export async function createPlatformApp() {
   registerSocialRoutes(app, db, auth);
   registerGamesUploadRoutes(app, db, auth);
   registerStudioRoutes(app, db, auth);
+  registerWorldDraftRoutes(app, db, auth);
   return app;
 }

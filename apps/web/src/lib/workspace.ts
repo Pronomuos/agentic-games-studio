@@ -2,6 +2,7 @@ import type { Game } from "../types";
 
 export type WorkspaceWorld = Omit<Game, "creator" | "playCount" | "likeCount" | "commentCount" | "updatedAt"> & {
   playCount?: number; likeCount?: number; commentCount?: number; updatedAt?: string;
+  hasDraft?: boolean;
   artifactUrl: string | null;
   publish: { status: string; errorMessage?: string | null; updatedAt?: string | null };
 };
@@ -17,7 +18,7 @@ export function worldStatus(world: WorkspaceWorld) {
   const state = world.publish.status;
   if (["processing", "uploading", "building", "validating"].includes(state)) return world.publishedAt ? "Updating" : "Processing";
   if (state === "failed") return "Publish failed";
-  return world.publishedAt ? "Published" : "Draft";
+  return world.hasDraft && world.publishedAt ? "Draft update" : world.publishedAt ? "Published" : "Draft";
 }
 
 export function metricWindow(metrics: DailyMetric[], days: number, now = new Date()): DailyMetric[] {

@@ -1,6 +1,7 @@
 export type Creator = { id: string; handle: string; displayName: string; avatarUrl: string | null };
 export type ViewerProfile = Omit<Creator, "id"> & { userId: string };
 export type Game = {
+  previewVideoUrl?: string | null;
   summary?: string; experienceType?: string;
   id: string; title: string; slug: string; description: string; category: string; tags: string[];
   engine: string; visibility: "private" | "unlisted" | "public"; thumbnailUrl: string | null;

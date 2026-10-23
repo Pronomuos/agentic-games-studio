@@ -11,6 +11,7 @@ import { SearchPage } from "./pages/SearchPage";
 import { DeviceApprovalPage } from "./pages/DeviceApprovalPage";
 import { OAuthConsentPage } from "./pages/OAuthConsentPage";
 import { SignInPage } from "./pages/SignInPage";
+import { WorldDraftPage } from "./pages/studio/WorldDraftPage";
 import { ConnectPage, StudioGamePage, StudioPage } from "./pages/studio";
 import { useAuth } from "./state/auth";
 
@@ -70,6 +71,7 @@ export default function App() {
           <Route path="/:handle" element={<HandleRoute />} />
           <Route path="/workspace/publish" element={<ConnectPage />} />
           <Route path="/workspace" element={<RequireAuth><StudioPage /></RequireAuth>} />
+          <Route path="/workspace/worlds/:gameId/draft" element={<RequireAuth><WorldDraftPage key={window.location.pathname} /></RequireAuth>} />
           <Route path="/workspace/worlds/:gameId" element={<RequireAuth><StudioGamePage /></RequireAuth>} />
           <Route path="/studio/publish" element={<Navigate to="/workspace/publish" replace />} />
           <Route path="/studio/connect" element={<Navigate to="/studio/publish" replace />} />
