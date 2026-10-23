@@ -14,5 +14,6 @@ fi
 pnpm --filter @flumen/runtime-agent build
 ssh -i "$SSH_KEY" "$RUNTIME_HOST" 'mkdir -p ~/flumen-runtime-upload'
 rsync -az --delete -e "ssh -i $SSH_KEY" apps/runtime-agent/dist infra/runtime/ "$RUNTIME_HOST:flumen-runtime-upload/"
+scp -i "$SSH_KEY" tests/runtime-service.smoke.mjs "$RUNTIME_HOST:flumen-runtime-upload/runtime-service.smoke.mjs"
 scp -i "$SSH_KEY" "$RUNTIME_ENV_FILE" "$RUNTIME_HOST:flumen-runtime.env.upload"
 ssh -i "$SSH_KEY" "$RUNTIME_HOST" 'sudo install -m 0600 ~/flumen-runtime.env.upload /etc/flumen-runtime.env && rm ~/flumen-runtime.env.upload && sudo cp -a ~/flumen-runtime-upload/. /opt/flumen-runtime/ && echo "{\"type\":\"module\"}" | sudo tee /opt/flumen-runtime/package.json >/dev/null && sudo install -m 0644 /opt/flumen-runtime/flumen-runtime.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now flumen-runtime && sudo systemctl restart flumen-runtime && sudo docker compose -f /opt/flumen-runtime/compose.yml up -d'

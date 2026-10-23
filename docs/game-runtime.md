@@ -29,6 +29,27 @@ The runtime sleeps after 15 minutes without requests or active connections. Init
 
 Run `pnpm test:game-runtime` for contracts, encrypted secrets, HTTP/WebSocket proxying, safe extraction and CLI packaging. Run the integration suite with an explicitly disposable local `PLATFORM_RUNTIME_TEST_DATABASE_URL` and `RUNTIME_TEST_REDIS_URL`; it never falls back to production credentials. The Linux sandbox smoke script tests actual Docker+runsc isolation and should run on the runtime node or an isolated privileged DinD test environment.
 
+The agent's systemd unit keeps `ProtectHome=true` and `ProtectSystem=strict`. Docker and Buildx state must live under `/var/lib/flumen-runtime`, using the unit's `DOCKER_CONFIG` and `BUILDX_CONFIG`; their default `/root/.docker` is inaccessible in this sandbox. `StateDirectory` creates the writable root with mode 0700. Do not remove filesystem protection to fix Docker configuration errors.
+
+After a runtime release, run the synthetic service smoke under the same systemd restrictions (no platform credentials or game source are needed):
+
+```sh
+sudo systemd-run --unit=flumen-runtime-service-smoke --wait --pipe --collect \
+  --property=WorkingDirectory=/opt/flumen-runtime \
+  --property=NoNewPrivileges=true --property=PrivateTmp=true \
+  --property=ProtectHome=true --property=ProtectSystem=strict \
+  --property=StateDirectory=flumen-runtime --property=StateDirectoryMode=0700 \
+  --property=RuntimeDirectory=flumen-runtime-smoke \
+  --property=ReadWritePaths=/var/lib/flumen-runtime --property=MemoryMax=2G \
+  --setenv=XTABLES_LOCKFILE=/run/flumen-runtime-smoke/xtables.lock \
+  --setenv=DOCKER_CONFIG=/var/lib/flumen-runtime/docker \
+  --setenv=BUILDX_CONFIG=/var/lib/flumen-runtime/buildx \
+  --setenv=RUNTIME_AGENT_MODULE=file:///opt/flumen-runtime/dist/docker.js \
+  /usr/local/bin/node /opt/flumen-runtime/runtime-service.smoke.mjs
+```
+
+This builds and starts one temporary runsc server, checks health and isolation, and removes only its own resources. An ordinary root-shell smoke is insufficient: it does not reproduce systemd's filesystem restrictions. Launch failures report the failed stage and safe error codes; raw subprocess arguments are never published because they may contain game secrets.
+
 ## Security and lifecycle
 
 The host agent alone controls Docker. Game processes use gVisor, an unprivileged UID, no Linux capabilities, no host mounts, a read-only filesystem, bounded temporary storage and 0.5 CPU / 512 MiB limits. Runtime bridge firewall rules block private/special IPv4 ranges, host access, IPv6 and SMTP; all runtime bridges have ingress/egress policing. Sandboxed DNS resolution does not bypass destination-IP rules. Deploying without `runsc` or the firewall fails closed.

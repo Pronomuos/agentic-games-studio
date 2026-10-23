@@ -10,6 +10,11 @@ EnvironmentFile=/etc/flumen-runtime.env
 # Keep the firewall lock writable without opening the host filesystem.
 RuntimeDirectory=flumen-runtime
 Environment=XTABLES_LOCKFILE=/run/flumen-runtime/xtables.lock
+StateDirectory=flumen-runtime
+StateDirectoryMode=0700
+# Docker/Buildx must not fall back to /root inside ProtectHome/ProtectSystem.
+Environment=DOCKER_CONFIG=/var/lib/flumen-runtime/docker
+Environment=BUILDX_CONFIG=/var/lib/flumen-runtime/buildx
 ExecStartPre=/bin/bash /opt/flumen-runtime/network-policy.sh
 ExecStart=/usr/local/bin/node /opt/flumen-runtime/dist/index.js
 Restart=on-failure
