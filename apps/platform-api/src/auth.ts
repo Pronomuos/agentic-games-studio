@@ -40,6 +40,11 @@ export function createAuth(db: PlatformDb) {
     basePath: "/api/auth",
     secret: env.authSecret,
     trustedOrigins: [webOrigin, resourceOrigin],
+    rateLimit: {
+      // Device Authorization otherwise permits only five lookups per code lifetime (30m).
+      // Override this read endpoint; approval, sign-in and token limits stay intact.
+      customRules: { "/device": { window: 60, max: 30 } },
+    },
     database: drizzleAdapter(db, {
       provider: "pg",
       schema: {

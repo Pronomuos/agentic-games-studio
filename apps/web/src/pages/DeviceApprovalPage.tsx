@@ -1,23 +1,26 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { DeviceLookupError, loadDeviceStatus, type DeviceStatus } from "../lib/device-approval";
 import { PRODUCT_NAME } from "../lib/brand";
 import { useAuth } from "../state/auth";
-
-type DeviceStatus = { user_code: string; status: string; client_id?: string; scope?: string; client_name?: string };
 
 export function DeviceApprovalPage() {
   const [params] = useSearchParams();
   const userCode = params.get("user_code") ?? params.get("userCode") ?? "";
-  const { session, showAuth } = useAuth();
+  const { session, loading, showAuth } = useAuth();
+  const userId = session?.user.id;
   const [status, setStatus] = useState<DeviceStatus | null>(null);
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
 
   const authPrompted = useRef(false);
+  const [attempt, setAttempt] = useState(0);
+  const [checking, setChecking] = useState(false);
+  const [retryAfter, setRetryAfter] = useState(0);
 
   useEffect(() => {
-    if (!userCode) return;
-    if (!session) {
+    if (!userCode || loading) return;
+    if (!userId) {
       if (!authPrompted.current) {
         authPrompted.current = true;
         showAuth();
@@ -25,36 +28,33 @@ export function DeviceApprovalPage() {
       return;
     }
     authPrompted.current = false;
-    const controller = new AbortController();
-    void fetch(`/api/auth/device?user_code=${encodeURIComponent(userCode)}`, {
-      credentials: "include",
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        const payload = await response.json() as DeviceStatus & {
-          error?: string;
-          error_description?: string;
-          message?: string;
-        };
-        if (!response.ok) {
-          if (response.status === 429) {
-            throw new Error("too_many_requests — подождите несколько минут и запустите flumen-publish login снова");
-          }
-          throw new Error(
-            payload.error_description
-            ?? payload.message
-            ?? payload.error
-            ?? "device_lookup_failed",
-          );
-        }
-        setStatus(payload);
-      })
-      .catch((err) => {
-        if (err instanceof Error && err.name === "AbortError") return;
+  }, [userCode, userId, loading, showAuth]);
+
+  useEffect(() => {
+    setStatus(null);
+    setDone(false);
+    setError("");
+    setRetryAfter(0);
+    if (!userCode || !userId) { setChecking(false); return; }
+    let active = true;
+    setChecking(true);
+    void loadDeviceStatus(userId, userCode)
+      .then(next => { if (active) setStatus(next); })
+      .catch(err => {
+        if (!active) return;
         setError(err instanceof Error ? err.message : String(err));
-      });
-    return () => controller.abort();
-  }, [userCode, session, showAuth]);
+        if (err instanceof DeviceLookupError) setRetryAfter(err.retryAfter);
+      })
+      .finally(() => { if (active) setChecking(false); });
+    // Keep the shared request alive across StrictMode remounts; ignore stale results.
+    return () => { active = false; };
+  }, [userCode, userId, attempt]);
+
+  useEffect(() => {
+    if (!retryAfter) return;
+    const timer = setTimeout(() => setRetryAfter(0), retryAfter * 1000);
+    return () => clearTimeout(timer);
+  }, [retryAfter]);
 
   const approve = async (accept: boolean) => {
     if (!userCode) return;
@@ -89,6 +89,7 @@ export function DeviceApprovalPage() {
         )}
         <p>{done ? `Return to your terminal — ${PRODUCT_NAME} CLI will finish login.` : <>Code <b>{userCode || "…"}</b></>}</p>
         {error && <p className="error-text">{error}</p>}
+        {error && userId && !status && <button className="secondary wide" disabled={checking || retryAfter > 0} onClick={() => setAttempt(value => value + 1)}>Try again</button>}
         {!session ? (
           <button className="primary wide" onClick={() => showAuth()}>Sign in to continue</button>
         ) : !done && status?.status === "pending" ? (

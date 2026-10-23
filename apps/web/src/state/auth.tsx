@@ -34,14 +34,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
   useEffect(() => { void refresh(); }, [refresh]);
+  const showAuth = useCallback((after?: () => void) => {
+    setAfterAuth(() => after ?? null);
+    setModalOpen(true);
+  }, []);
+  const hideAuth = useCallback(() => {
+    setModalOpen(false);
+    setAfterAuth(null);
+  }, []);
   const value = useMemo<AuthState>(() => ({
     session, profile, loading, modalOpen,
-    showAuth(after) { setAfterAuth(() => after ?? null); setModalOpen(true); },
-    hideAuth() { setModalOpen(false); setAfterAuth(null); },
+    showAuth, hideAuth,
     refresh,
     async completeAuth() { await refresh(); setModalOpen(false); afterAuth?.(); setAfterAuth(null); },
     async signOut() { await authApi.signOut(); setSession(null); setProfile(null); },
-  }), [afterAuth, loading, modalOpen, profile, refresh, session]);
+  }), [afterAuth, hideAuth, loading, modalOpen, profile, refresh, session, showAuth]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
