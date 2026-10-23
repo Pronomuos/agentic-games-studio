@@ -37,3 +37,11 @@ export async function enqueueArtifactCleanup(prefix: string | null | undefined) 
   if (!prefix) return;
   await artifactCleanupQueue.add("cleanup", { prefix }, { jobId: `cleanup_${prefix.replaceAll("/", "_")}` });
 }
+
+export const mcpIngestQueue = new Queue<{ ingestId: string }>("mcp-ingest", {
+  ...queueOptions,
+  defaultJobOptions: { attempts: 5, backoff: { type: "exponential", delay: 2_000 }, removeOnComplete: 200, removeOnFail: 200 },
+});
+export async function enqueueMcpIngest(ingestId: string) {
+  await mcpIngestQueue.add("ingest", { ingestId }, { jobId: ingestId });
+}

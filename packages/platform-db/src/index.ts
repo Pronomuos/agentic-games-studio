@@ -5,3 +5,5 @@ export * from "./publish-lifecycle.js";
 
 export * from "./runtime-schema.js";
 export * from "./runtime-lifecycle.js";
+
+export * from "./mcp-schema.js";

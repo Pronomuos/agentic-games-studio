@@ -14,3 +14,5 @@ export * from "./creator-artifact-path.js";
 export * from "./publish-status.js";
 
 export * from "./game-runtime.js";
+
+export * from "./deploy-kind.js";

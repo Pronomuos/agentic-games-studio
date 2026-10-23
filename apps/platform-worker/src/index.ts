@@ -1,3 +1,4 @@
+import { processMcpIngest, reconcileMcpIngest } from "./mcp-ingest.js";
 import { Worker, Queue } from "bullmq";
 import nodemailer from "nodemailer";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -17,6 +18,18 @@ const prefix = "flumen-platform";
 const publishQueue = new Queue<{ gameId: string; generation: number }>("game-publish", { connection, prefix });
 const publishWorker = new Worker<{ gameId: string; generation: number }>("game-publish", (job) => processPublish(db, job.data.gameId, job.data.generation), { connection, prefix, concurrency: 2 });
 publishWorker.on("failed", (job, error) => console.error("[game-publish]", job?.id, error));
+const ingestQueue = new Queue<{ ingestId: string }>("mcp-ingest", { connection, prefix });
+const ingestWorker = new Worker<{ ingestId: string }>("mcp-ingest", job => processMcpIngest(db, job.data.ingestId, enqueuePublishJob), { connection, prefix, concurrency: 2 });
+ingestWorker.on("failed", job => console.error("[mcp-ingest] failed", job?.id));
+async function enqueueIngestJob(ingestId: string) {
+  const existing = await ingestQueue.getJob(ingestId);
+  if (existing) {
+    const state = await existing.getState();
+    if (state === "failed" || state === "completed") await existing.remove();
+    else return;
+  }
+  await ingestQueue.add("ingest", { ingestId }, { jobId: ingestId, attempts: 5, backoff: { type: "exponential", delay: 2_000 }, removeOnComplete: 200, removeOnFail: 200 });
+}
 const cleanupWorker = new Worker<{ prefix: string }>("game-publish-cleanup", (job) => runArtifactCleanup(job.data.prefix, db), { connection, prefix, concurrency: 1 });
 cleanupWorker.on("failed", (job, error) => console.error("[game-publish-cleanup]", job?.id, error));
 
@@ -39,6 +52,7 @@ async function enqueuePublishJob(gameId: string, generation: number) {
 }
 
 async function reconcile() {
+  await reconcileMcpIngest(db, enqueueIngestJob);
   await reconcileWaitingUploads(db, enqueuePublishJob);
   const deleted = await db.query.runtimeServices.findMany({ where: eq(runtimeServices.mode, "deleted") });
   for (const service of deleted) await cleanupRuntimeHistory(db, service.gameId);

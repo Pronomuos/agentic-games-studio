@@ -1,3 +1,4 @@
+import { registerMcpRoutes } from "./routes/mcp.js";
 import { registerRuntimeRoutes } from "./routes/runtime.js";
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import cors from "@fastify/cors";
@@ -29,9 +30,9 @@ function registerAuthProxy(
     handler: async (request: FastifyRequest, reply: FastifyReply) => forwardAuthHandler(request, reply, auth, new URL(request.url, env.apiPublicUrl).toString()),
   });
 
-  app.route({
+  for (const url of ["/.well-known/oauth-authorization-server", "/.well-known/oauth-authorization-server/api/auth"]) app.route({
     method: ["GET", "HEAD"],
-    url: "/.well-known/oauth-authorization-server",
+    url,
     handler: async (request: FastifyRequest, reply: FastifyReply) =>
       forwardAuthHandler(request, reply, auth, `${issuer}/.well-known/oauth-authorization-server`),
   });
@@ -56,6 +57,7 @@ export async function createPlatformApp() {
   app.addContentTypeParser(["image/png", "image/jpeg", "image/webp"], { parseAs: "buffer", bodyLimit: 10 * 1024 * 1024 }, (_request, body, done) => done(null, body));
 
   const db = createPlatformDb(env.databaseUrl);
+  app.addHook("onClose", async () => { await db.$client.end(); });
   await ensureFlumenCliOAuthClient(db);
   const auth = createAuth(db);
   registerAuthProxy(app, auth);
@@ -67,5 +69,6 @@ export async function createPlatformApp() {
   registerGamesUploadRoutes(app, db, auth);
   registerStudioRoutes(app, db, auth);
   registerRuntimeRoutes(app, db, auth);
+  registerMcpRoutes(app, db);
   return app;
 }
