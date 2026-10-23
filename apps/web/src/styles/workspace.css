@@ -5,11 +5,11 @@
 .workspace-heading { display:flex; align-items:center; justify-content:space-between; gap:20px; margin-bottom:28px; }
 .workspace-heading h1 { font:600 32px/1.2 Inter,system-ui,sans-serif; letter-spacing:-1.1px; margin:0 0 9px; }
 .workspace-heading p { color:#939a94; font-size:14px; margin:0; line-height:1.7; }
-.workspace-accent-link { display:inline-flex; align-items:center; gap:7px; color:#ee7965; font-size:12px; white-space:nowrap; }
+.workspace-accent-link { display:inline-flex; align-items:center; gap:7px; color:var(--world-accent); font-size:12px; white-space:nowrap; }
 .workspace-accent-link .icon { width:14px; height:14px; }
 .workspace-filter-tabs { display:flex; gap:28px; border-bottom:1px solid #e9ede8; margin-bottom:0; }
 .workspace-filter-tabs>button { border:0; border-bottom:2px solid transparent; background:transparent; color:#969d96; padding:14px 0; margin-bottom:-1px; font-size:13px; }
-.workspace-filter-tabs>button[aria-pressed="true"] { color:#303932; border-color:var(--world-coral); font-weight:550; }
+.workspace-filter-tabs>button[aria-pressed="true"] { color:#303932; border-color:var(--world-accent); font-weight:550; }
 .workspace-world-list { border:1px solid #e9ede8; border-top:0; border-radius:0 0 12px 12px; padding:0 18px; }
 .workspace-list-labels,.workspace-world-row { display:grid; grid-template-columns:minmax(220px,1fr) 148px 100px 100px; align-items:center; gap:14px; }
 .workspace-list-labels { min-height:49px; color:#919990; font-size:11px; border-bottom:1px solid #edf0eb; }
@@ -21,7 +21,7 @@
 .workspace-world-thumb>.game-cover-placeholder { position:absolute; inset:0; }
 .workspace-world-copy { min-width:0; display:flex; flex-direction:column; gap:5px; }
 .workspace-world-copy>strong { font-size:13px; line-height:1.5; font-weight:550; color:#2c342f; }
-.workspace-world-info:hover .workspace-world-copy>strong { color:#d96552; }
+.workspace-world-info:hover .workspace-world-copy>strong { color:var(--world-accent); }
 .workspace-world-copy>span { font-size:11px; line-height:1.6; color:#939c92; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
 .workspace-world-copy>small { font-size:10px; color:#aaa58c; }
 .workspace-world-copy>small.workspace-status-error { color:#d76a5d; }
@@ -38,7 +38,7 @@
 .workspace-panel { border:1px solid #e9ede8; border-radius:10px; background:#fff; padding:20px; min-width:0; }
 .workspace-panel-heading { display:flex; align-items:center; justify-content:space-between; gap:15px; margin-bottom:23px; }
 .workspace-panel-heading h2,.workspace-panel>h2 { font:550 15px/1.5 Inter,system-ui,sans-serif; letter-spacing:-.2px; margin:0; }
-.workspace-panel-heading>button { display:inline-flex; align-items:center; gap:5px; padding:0; border:0; background:none; font-size:11px; color:#ec7b67; white-space:nowrap; }
+.workspace-panel-heading>button { display:inline-flex; align-items:center; gap:5px; padding:0; border:0; background:none; font-size:11px; color:var(--world-accent); white-space:nowrap; }
 .workspace-panel-heading .icon { width:13px; height:13px; }
 .workspace-panel-heading>span { font-size:11px; color:#a0aa9a; }
 .workspace-note { border-top:1px solid #edf0e9; padding:20px 0; }
@@ -51,7 +51,7 @@
 .workspace-note>p { font-size:12px; line-height:1.8; color:#798574; margin:10px 0; white-space:pre-line; overflow-wrap:anywhere; }
 .workspace-note-footer { display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:10px; color:#a0aa9a; }
 .workspace-note-footer>a:first-child:not(.workspace-note-reply) { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-.workspace-note-footer>.workspace-note-reply,.workspace-note-footer>button { color:#ed806b; margin-left:auto; background:none; padding:0; border:0; font-size:11px; }
+.workspace-note-footer>.workspace-note-reply,.workspace-note-footer>button { color:var(--world-accent); margin-left:auto; background:none; padding:0; border:0; font-size:11px; }
 .workspace-aside-note { padding:29px 10px; }
 .workspace-aside-note h2 { font:550 15px/1.5 Inter,system-ui,sans-serif; margin:0 0 11px; }
 .workspace-aside-note p,.workspace-muted { color:#9ca796; font-size:12px; line-height:1.8; }
@@ -79,7 +79,7 @@
 .workspace-detail-tabbar { display:flex; gap:15px; justify-content:space-between; align-items:center; border-bottom:1px solid #e9ede5; margin-bottom:20px; }
 .workspace-detail-tabs { display:flex; gap:30px; min-width:0; }
 .workspace-detail-tabs>button { padding:15px 0; background:none; border:0; border-bottom:2px solid transparent; margin-bottom:-1px; color:#9aa38f; font-size:13px; }
-.workspace-detail-tabs>button[aria-selected="true"] { border-color:#f46654; color:#3d4935; font-weight:550; }
+.workspace-detail-tabs>button[aria-selected="true"] { border-color:var(--world-accent); color:#3d4935; font-weight:550; }
 .workspace-period { display:flex; align-items:center; gap:8px; border:1px solid #e8ede2; border-radius:8px; padding:8px 10px; }
 .workspace-period>.icon { width:15px; height:15px; color:#8e9c81; }
 .workspace-period>select { color:#7b886d; border:0; background:transparent; font:11px Inter,system-ui,sans-serif; cursor:pointer; }
@@ -95,10 +95,10 @@
 .workspace-chart { min-width:0; width:100%; margin-top:7px; }
 .workspace-chart text { font:11px Inter,system-ui,sans-serif; fill:#a0ac92; }
 .workspace-chart-grid { stroke:#eef1e9; stroke-width:1; }
-.workspace-chart-area { fill:#f4665415; }
-.workspace-chart-line { stroke:#f46654; stroke-width:2; fill:none; stroke-linecap:round; stroke-linejoin:round; }
+.workspace-chart-area { fill:var(--world-accent-wash); }
+.workspace-chart-line { stroke:var(--world-accent); stroke-width:2; fill:none; stroke-linecap:round; stroke-linejoin:round; }
 .workspace-chart-point { fill:transparent; stroke:transparent; }
-.workspace-chart-point:hover { fill:#f46654; stroke:#fff; stroke-width:2; }
+.workspace-chart-point:hover { fill:var(--world-accent); stroke:#fff; stroke-width:2; }
 .workspace-overview-aside { display:grid; gap:18px; }
 .workspace-about .workspace-panel-heading { margin-bottom:14px; }
 .workspace-about>p { font-size:12px; line-height:1.9; color:#919c82; margin:0; white-space:pre-line; }
