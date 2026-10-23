@@ -79,7 +79,7 @@ export async function packageSourceDir(sourceDir: string) {
   const stat = await lstat(root);
   if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error(`Cannot build "${root}": --source must point to a regular directory.`);
   const files = await collectBuildFiles(root, { requireIndex: false, source: true });
-  if (!files.some((file) => file.name === "package.json")) throw new Error("No package.json was found at the project root. Use --dir for an already-built static game, or add package.json with a build script.");
+  if (!files.some((file) => file.name === "package.json" || file.name === "flumen.json")) throw new Error("No package.json or flumen.json was found at the project root. Use --dir for a built static game, or add package.json (client only) or flumen.json (client and server).");
   return { ...(await zipFiles(files, "source")), kind: "source" as const };
 }
 
@@ -99,9 +99,9 @@ export async function materializeVirtualFiles(files: VirtualFile[]) {
 export function detectDeployKind(paths: string[], explicit?: "source" | "static") {
   if (explicit) return explicit;
   const normalized = paths.map((path) => path.replace(/^\/+/, ""));
-  if (normalized.includes("package.json")) return "source";
+  if (normalized.includes("package.json") || normalized.includes("flumen.json")) return "source";
   if (normalized.includes("index.html")) return "static";
-  throw new Error("Could not detect deploy kind: include package.json (source) or index.html (static), or pass artifact explicitly");
+  throw new Error("Could not detect deploy kind: include package.json or flumen.json (source), or index.html (static), or pass artifact explicitly");
 }
 
 export async function packageFromVirtualFiles(files: VirtualFile[], kind?: "source" | "static") {

@@ -1,38 +1,112 @@
-# @flumen-publish/games
+# Flumen Publish CLI
 
-CLI and SDK for publishing games to Flumen Platform. One command creates or reuses the game, uploads, builds when needed, validates, publishes, and waits for the public URL.
+**Publish browser games to Flumen with one CLI command.**
+
+Sign in once, publish from your terminal, get a public play URL on [games.flumen.tech](https://games.flumen.tech).
+
+## Install
+
+No global install required:
 
 ```bash
-npx -y @flumen-publish/games login
-flumen-publish whoami
+npx --package=@flumen-publish/games@latest flumen-publish --help
+```
+
+Optional global install (command **`flumen-publish`**):
+
+```bash
+npm install -g @flumen-publish/games
+flumen-publish --help
+```
+
+Requires **Node.js 20+**.
+
+## Quick start
+
+```bash
+# 1. Sign in (opens the browser)
+flumen-publish login
+
+# 2. Publish a built folder (must contain index.html)
 flumen-publish games publish --dir ./dist --title "My Game"
-flumen-publish games publish --source . --title "My Source Game"
-flumen-publish games status GAME_ID
-flumen-publish logout
 ```
 
-Successful output is only `{ gameId, publicUrl, status: "ready" }`; failed builds include the cause, corrective action, and build log.
+Use `npx --package=@flumen-publish/games flumen-publish …` if the CLI is not installed globally.
 
-## Environment
+Output is JSON, for example:
 
-| Variable | Purpose |
-|----------|---------|
-| `FLUMEN_API_URL` | Platform API origin (default `https://games.flumen.tech`) |
-| `FLUMEN_GAMES_UPLOAD_RESOURCE_URL` | OAuth resource for tokens (default `${FLUMEN_API_URL}/api/games-upload`) |
-| `FLUMEN_CLI_CLIENT_ID` | First-party OAuth client id (default `flumen-cli`) |
-| `FLUMEN_TOKEN` / `--token` | Bearer token for CI (overrides stored login) |
-| `FLUMEN_TOKEN_STORAGE` | `auto` (keyring then file), `file`, or `keyring` |
-| `FLUMEN_CLI_ALLOW_DCR=1` | Dev only: dynamic client registration instead of fixed client id |
+```json
+{
+  "gameId": "…",
+  "publicUrl": "https://share-games.flumen.tech/games/…/…/index.html",
+  "status": "ready"
+}
+```
 
-Credentials: `~/.config/flumen/auth.json` or OS keyring (`com.flumen.flumen-publish`).
+## Publish
 
-After upgrading from `@flumen-publish/games-publish`, `@flumen/games-upload`, or older builds, run `flumen-publish logout` once and `flumen-publish login` again.
+| Mode | Command | When to use |
+|------|---------|-------------|
+| **Static build** | `games publish --dir <folder> --title "…"` | You already ran `npm run build`; folder has `index.html`. |
+| **Source project** | `games publish --source <folder> --title "…"` | Flumen installs deps and runs the project build on the server. |
+| **ZIP** | `games publish --archive game.zip --title "…"` | Pre-packaged upload. |
 
-## npm
-
-Publish under the **`@flumen-publish`** org:
+Common options:
 
 ```bash
-npm login
-pnpm --filter @flumen-publish/games publish --access public
+flumen-publish games publish --dir ./dist \
+  --title "My Game" \
+  --description "Short blurb" \
+  --category "arcade" \
+  --engine threejs \
+  --thumbnail ./cover.png \
+  --visibility public
 ```
+
+- **`--game <id>`** — update an existing game instead of creating by title.
+- **`--visibility`** — `public` (default) or `unlisted`.
+
+Run `flumen-publish games publish --help` for the full list.
+
+Folders like `node_modules`, `.git`, and `.turbo` are excluded from uploads automatically.
+
+## Multiplayer servers
+
+Publish the browser client and a Node.js 24 HTTP/WebSocket server together with `--source`. Add `flumen.json` at the project root; each directory contains its own `package.json`:
+
+```json
+{
+  "version": 1,
+  "client": { "rootDirectory": "client", "outputDirectory": "dist" },
+  "server": { "rootDirectory": "server", "startCommand": "npm start", "healthPath": "/health" }
+}
+```
+
+```bash
+flumen-publish games publish --source ./my-game --title "Together"
+```
+
+The server listens on `0.0.0.0:$PORT` and returns HTTP 200 at its health path. The browser obtains its server URL from `await window.Flumen.ready`; call `window.Flumen.reconnect()` after a disconnect. Set database credentials and other secrets in Studio, rather than uploading `.env` files. Hosting must be enabled on the target Flumen instance. An example is available in the Flumen repository under `templates/multiplayer`.
+
+## Commands
+
+```bash
+flumen-publish login              # Browser sign-in (device flow)
+flumen-publish whoami             # Current account
+flumen-publish logout             # Clear saved credentials
+
+flumen-publish games list         # Your games (JSON)
+flumen-publish games publish …    # Upload, build if needed, publish
+flumen-publish games status <id>  # Latest publish status for a game
+```
+
+Global flags (before the command):
+
+- **`--json`** — machine-readable messages where supported (e.g. login).
+- **`--token <jwt>`** — use a token instead of saved login (pipelines).
+
+`login` stores credentials in **`~/.config/flumen/auth.json`** or the OS keyring. Production API defaults to **`https://games.flumen.tech`** — nothing to configure for the usual flow.
+
+---
+
+**Maintainers:** from repo root, `pnpm publish:games` (publishes `@flumen-publish/games`).

@@ -259,7 +259,7 @@ export function registerGamesUploadRoutes(app: FastifyInstance, db: PlatformDb, 
     return { thumbnailUrl: url };
   });
 
-  app.post<{ Body: PublishStartBody }>("/api/games-upload/publish", async (request, reply) => {
+  app.post<{ Body: PublishStartBody }>("/api/games-upload/publish", { config: { rateLimit: { max: 10, timeWindow: "1 hour", keyGenerator: (request) => digest(request.headers.authorization ?? request.ip) } } }, async (request, reply) => {
     const device = await gamesUploadClient(request, db, "games:publish");
     if (!device) return reply.code(403).send({ error: "missing_scope" });
     const game = await resolvePublishGame(db, device.userId, device.id, request.body ?? {});

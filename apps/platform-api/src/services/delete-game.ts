@@ -24,11 +24,20 @@ export async function deleteGameForOwner(db: PlatformDb, ownerId: string, gameId
   const game = await db.query.games.findFirst({ where: and(eq(games.id, gameId), eq(games.ownerId, ownerId)) });
   if (!game) return null;
 
-  for (const prefix of collectGameStorageCleanupPrefixes(game)) {
-    void enqueueArtifactCleanup(prefix).catch(() => undefined);
+  const [deleted] = await db.transaction(async (tx) => {
+    const { tombstoneRuntime } = await import("@flumen/platform-db");
+    await tombstoneRuntime(tx, gameId);
+    return tx.delete(games).where(and(eq(games.id, gameId), eq(games.ownerId, ownerId))).returning({ id: games.id });
+  });
+  if (deleted) {
+    for (const prefix of collectGameStorageCleanupPrefixes(game)) void enqueueArtifactCleanup(prefix).catch(() => undefined);
+    const { runtimeVersions } = await import("@flumen/platform-db");
+    const versions = await db.query.runtimeVersions.findMany({ where: eq(runtimeVersions.gameId, gameId) });
+    for (const version of versions) {
+      void enqueueArtifactCleanup(version.artifactPrefix).catch(() => undefined);
+      if (version.bundleKey) void enqueueArtifactCleanup(`runtime/${gameId}/${version.id}`).catch(() => undefined);
+    }
+    void removeLocalUploadArtifacts(game.id).catch(() => undefined);
   }
-  void removeLocalUploadArtifacts(game.id).catch(() => undefined);
-
-  const [deleted] = await db.delete(games).where(and(eq(games.id, gameId), eq(games.ownerId, ownerId))).returning({ id: games.id });
   return deleted ? { deleted: true as const } : null;
 }

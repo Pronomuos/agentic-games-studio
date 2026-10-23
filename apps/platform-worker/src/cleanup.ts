@@ -1,3 +1,5 @@
+import { runtimeServices, runtimeVersions, type PlatformDb } from "@flumen/platform-db";
+import { and, eq, or } from "drizzle-orm";
 import { Queue } from "bullmq";
 import { env } from "./env.js";
 import { removeArtifactPrefix } from "./storage.js";
@@ -25,6 +27,16 @@ export async function enqueueArtifactCleanup(prefixToRemove: string | null | und
   );
 }
 
-export async function runArtifactCleanup(prefixToRemove: string) {
+export async function closeArtifactCleanupQueue() {
+  await artifactCleanupQueue?.close();
+  artifactCleanupQueue = undefined;
+}
+
+export async function runArtifactCleanup(prefixToRemove: string, db: PlatformDb) {
+  const versions = await db.select({ id: runtimeVersions.id, gameId: runtimeVersions.gameId }).from(runtimeVersions).where(or(eq(runtimeVersions.artifactPrefix, prefixToRemove), eq(runtimeVersions.bundleKey, `${prefixToRemove}/server.tar.gz`)));
+  for (const version of versions) {
+    const retained = await db.query.runtimeServices.findFirst({ where: and(eq(runtimeServices.gameId, version.gameId), or(eq(runtimeServices.activeVersionId, version.id), eq(runtimeServices.previousVersionId, version.id))) });
+    if (retained && retained.mode !== "deleted") return;
+  }
   await removeArtifactPrefix(prefixToRemove);
 }

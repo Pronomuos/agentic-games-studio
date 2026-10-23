@@ -1,0 +1,123 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createRequire } from 'node:module';
+import {mkdtemp,mkdir,writeFile,readFile,rm,copyFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+const testUrl=process.env.PLATFORM_RUNTIME_TEST_DATABASE_URL;
+const integration=testUrl?test:test.skip;
+integration('runtime control plane: capacity races, secrets, idle races, manual stop, deletion and version routing',async()=>{
+ assert.match(testUrl,/127\.0\.0\.1|localhost/,'Use an explicitly configured disposable local test DB');
+ const files=await mkdtemp(join(tmpdir(),'runtime-history-test-'));
+ Object.assign(process.env,{PLATFORM_LOCAL_UPLOADS_ROOT:join(files,'uploads'),PLATFORM_LOCAL_RELEASES_ROOT:files,PLATFORM_RELEASE_STORAGE:'local',PLATFORM_DATABASE_URL:testUrl,PLATFORM_RUNTIME_ENABLED:'true',PLATFORM_RUNTIME_NODE_TOKEN:'t'.repeat(48),PLATFORM_RUNTIME_SECRETS_KEY:'ab'.repeat(32),PLATFORM_RUNTIME_NODE_CAPACITY:'3',R2_ACCOUNT_ID:'test',R2_ACCESS_KEY_ID:'test',R2_SECRET_ACCESS_KEY:'test',REDIS_URL:process.env.RUNTIME_TEST_REDIS_URL??'redis://127.0.0.1:56379'});
+ const {createPlatformDb,runtimeVersions,runtimeServices,runtimeNodes,runtimeLock,reserveRuntime,tombstoneRuntime}=await import('../packages/platform-db/src/index.ts');
+ const {eq}=await import('../apps/platform-api/node_modules/drizzle-orm/index.js');
+ const db=createPlatformDb(testUrl);
+ const apiRequire=createRequire(new URL('../apps/platform-api/package.json',import.meta.url));const Fastify=apiRequire('fastify');
+ const {registerRuntimeRoutes}=await import('../apps/platform-api/src/routes/runtime.ts');
+ const app=Fastify();const auth={api:{getSession:async({headers})=>headers.get('authorization')==='Bearer owner'?{user:{id:'runtime-auth',emailVerified:true}}:null}};
+ registerRuntimeRoutes(app,db,auth);
+ try{
+  await db.execute("TRUNCATE platform_runtime_versions, platform_runtime_services, platform_runtime_nodes");
+  await db.execute("INSERT INTO platform_auth_users(id,name,email,email_verified) VALUES ('runtime-auth','Test','runtime-test@example.invalid',true) ON CONFLICT DO NOTHING");
+  await db.execute("INSERT INTO platform_users(id,auth_user_id) VALUES ('runtime-user','runtime-auth') ON CONFLICT DO NOTHING");
+  await db.execute("INSERT INTO platform_games(id,owner_id,title,slug,visibility,artifact_url) VALUES ('game_ab','runtime-user','Runtime Test','runtime-test','public','https://play.invalid/game') ON CONFLICT DO NOTHING");
+  await db.insert(runtimeNodes).values({id:'runtime-1',capacity:3,lastSeenAt:new Date()});
+  await db.insert(runtimeServices).values({gameId:'game_ab',ownerId:'runtime-user',activeVersionId:'srv_game_ab_1'});
+  for(let i=1;i<=4;i++)await db.insert(runtimeVersions).values({id:`srv_game_ab_${i}`,gameId:'game_ab',generation:i,artifactUrl:`https://play.invalid/${i}`,artifactPrefix:`games/game_ab/${i}`,bundleKey:`runtime/game_ab/srv_game_ab_${i}/server.tar.gz`,bundleSha256:'a'.repeat(64),startCommand:'npm start'});
+  const reserve=id=>db.transaction(async tx=>{await runtimeLock(tx);await reserveRuntime(tx,id)});
+  const races=await Promise.allSettled([1,2,3,4].map(i=>reserve(`srv_game_ab_${i}`)));
+  assert.equal(races.filter(r=>r.status==='fulfilled').length,2);
+  const runningVersion=await db.query.runtimeVersions.findFirst({where:eq(runtimeVersions.desired,'running')});
+  await db.update(runtimeServices).set({activeVersionId:runningVersion.id}).where(eq(runtimeServices.gameId,'game_ab'));
+  const stopped=await db.query.runtimeVersions.findFirst({where:eq(runtimeVersions.desired,'stopped')});
+  await db.update(runtimeServices).set({activeVersionId:null}).where(eq(runtimeServices.gameId,'game_ab'));
+  await assert.rejects(db.transaction(async tx=>{await runtimeLock(tx);await reserveRuntime(tx,stopped.id,true)}),/capacity_unavailable/,'A new game cannot use the reserved update slot');
+  await db.update(runtimeServices).set({activeVersionId:runningVersion.id}).where(eq(runtimeServices.gameId,'game_ab'));
+  await db.transaction(async tx=>{await runtimeLock(tx);await reserveRuntime(tx,stopped.id,true)});
+  assert.equal((await db.query.runtimeVersions.findMany({where:eq(runtimeVersions.desired,'running')})).length,3);
+  await db.update(runtimeServices).set({activeVersionId:'srv_game_ab_1'}).where(eq(runtimeServices.gameId,'game_ab'));
+  await db.update(runtimeVersions).set({desired:'running',nodeId:'runtime-1'}).where(eq(runtimeVersions.id,'srv_game_ab_1'));
+  assert.equal((await app.inject({method:'POST',url:'/internal/runtime/sync',payload:{nodeId:'bad'}})).statusCode,401);
+  assert.equal((await app.inject({url:'/api/studio/games/game_ab/server'})).statusCode,401);
+  assert.equal((await app.inject({method:'POST',url:'/api/studio/games/game_ab/server/stop',headers:{authorization:'Bearer owner',origin:'https://uploaded-game.invalid'},payload:{}})).statusCode,403);
+  const ownerHeaders={authorization:'Bearer owner'};
+  let result=await app.inject({method:'PUT',url:'/api/studio/games/game_ab/server/secrets/DATABASE_URL',headers:ownerHeaders,payload:{value:'postgres://very-private'}});assert.equal(result.statusCode,200);assert.deepEqual(result.json().secretNames,['DATABASE_URL']);assert.ok(!result.body.includes('very-private'));
+  result=await app.inject({method:'PUT',url:'/api/studio/games/game_ab/server/secrets/NODE_OPTIONS',headers:ownerHeaders,payload:{value:'--inspect'}});assert.equal(result.statusCode,400);
+  result=await app.inject({method:'PUT',url:'/api/studio/games/game_ab/server/secrets/BAD_VALUE',headers:ownerHeaders,payload:{value:'bad\0value'}});assert.equal(result.statusCode,400);
+  const sync=reports=>app.inject({method:'POST',url:'/internal/runtime/sync',headers:{authorization:'Bearer '+'t'.repeat(48)},payload:{nodeId:'runtime-1',reports}});
+  const old=Date.now()-900_000;
+  result=await sync([{id:'srv_game_ab_1',state:'running',serving:true,logs:'postgres://very-private',lastActivity:old}]);assert.equal(result.statusCode,200);assert.equal(result.json().desired.find(v=>v.id==='srv_game_ab_1').secrets.DATABASE_URL,'postgres://very-private');
+  result=await app.inject({url:'/api/studio/games/game_ab/server',headers:ownerHeaders});assert.ok(!result.body.includes('very-private'));assert.ok(result.json().logs.includes('[REDACTED]'));
+  const wake=()=>app.inject({method:'POST',url:'/api/games/game_ab/server/wake',payload:{versionId:'srv_game_ab_1'}});
+  assert.equal((await wake()).json().ready,true);
+  await sync([{id:'srv_game_ab_1',state:'running',serving:true,idle:true,lastActivity:old}]);
+  assert.equal((await db.query.runtimeVersions.findFirst({where:eq(runtimeVersions.id,'srv_game_ab_1')})).desired,'running','A stale idle report must not cancel a newer wake');
+  result=await app.inject({method:'POST',url:'/api/games/game_ab/server/wake',payload:{versionId:'srv_game_ab_0'}});assert.equal(result.json().updated,true);
+  result=await app.inject({method:'POST',url:'/api/studio/games/game_ab/server/stop',headers:ownerHeaders,payload:{}});assert.equal(result.statusCode,200);assert.equal((await wake()).json().error,'server_stopped');
+  // Rollback must keep the current client/server active until its predecessor is healthy.
+  await db.execute("UPDATE platform_games SET publish_status='ready',publish_generation=4,artifact_url='https://play.invalid/4',artifact_prefix='games/game_ab/4' WHERE id='game_ab'");
+  await db.update(runtimeVersions).set({desired:'stopped',state:'stopped',serving:false});
+  await db.update(runtimeVersions).set({desired:'running',state:'running',nodeId:'runtime-1',reportedAt:new Date()}).where(eq(runtimeVersions.id,'srv_game_ab_4'));
+  await db.update(runtimeServices).set({mode:'auto',activeVersionId:'srv_game_ab_4',previousVersionId:'srv_game_ab_3'}).where(eq(runtimeServices.gameId,'game_ab'));
+  const rollback=()=>app.inject({method:'POST',url:'/api/studio/games/game_ab/server/rollback',headers:ownerHeaders,payload:{}});
+  async function waitCandidate(id){for(let i=0;i<100;i++){const value=await db.query.runtimeVersions.findFirst({where:eq(runtimeVersions.id,id)});if(value.desired==='running'&&value.state==='starting')return;await new Promise(r=>setTimeout(r,20))}throw new Error('Rollback candidate was not reserved')}
+  let pending=rollback();await waitCandidate('srv_game_ab_3');
+  assert.equal((await db.query.runtimeServices.findFirst()).activeVersionId,'srv_game_ab_4');
+  await sync([{id:'srv_game_ab_3',state:'running',serving:false}]);assert.equal((await pending).statusCode,200);
+  assert.equal((await db.query.runtimeServices.findFirst()).activeVersionId,'srv_game_ab_3');
+  assert.equal((await db.query.runtimeServices.findFirst()).previousVersionId,'srv_game_ab_4');
+  assert.equal((await db.execute("SELECT artifact_url FROM platform_games WHERE id='game_ab'"))[0].artifact_url,'https://play.invalid/3');
+  assert.equal((await db.query.runtimeVersions.findFirst({where:eq(runtimeVersions.id,'srv_game_ab_4')})).desired,'stopped');
+  pending=rollback();await waitCandidate('srv_game_ab_4');
+  await sync([{id:'srv_game_ab_4',state:'failed',error:'health_failed'}]);
+  result=await pending;assert.equal(result.statusCode,409);assert.equal(result.json().error,'previous_version_start_failed');
+  assert.equal((await db.query.runtimeServices.findFirst()).activeVersionId,'srv_game_ab_3','A failed rollback keeps the current release');
+  pending=rollback();await waitCandidate('srv_game_ab_4');
+  await db.execute("UPDATE platform_games SET publish_generation=5 WHERE id='game_ab'");
+  await sync([{id:'srv_game_ab_4',state:'running',serving:false}]);
+  result=await pending;assert.equal(result.statusCode,409);assert.equal(result.json().error,'publication_superseded');
+  assert.equal((await db.query.runtimeServices.findFirst()).activeVersionId,'srv_game_ab_3','A concurrent publication cancels rollback');
+  const {activateRuntime}=await import('../apps/platform-worker/src/runtime.ts');
+  const {runArtifactCleanup}=await import('../apps/platform-worker/src/cleanup.ts');
+  await db.transaction(tx=>activateRuntime(tx,'game_ab','srv_game_ab_3'));
+  assert.equal((await db.query.runtimeServices.findFirst()).previousVersionId,'srv_game_ab_4','A duplicate activation retains rollback history');
+  const retainedPrefixes=['games/game_ab/3','runtime/game_ab/srv_game_ab_3','games/game_ab/4','runtime/game_ab/srv_game_ab_4'];
+  for(const prefix of retainedPrefixes){await mkdir(join(files,prefix),{recursive:true});await writeFile(join(files,prefix,'retained'),'keep');await runArtifactCleanup(prefix,db);assert.equal(await readFile(join(files,prefix,'retained'),'utf8'),'keep','Delayed cleanup cannot remove a retained client or server')}
+  // Use the real publishing pipeline and interleave a newer upload after candidate preparation.
+  const {packageBuild}=await import('../packages/games-publish/src/archive.ts');
+  const {processPublish}=await import('../apps/platform-worker/src/deploy.ts');
+  const client=join(files,'client');await mkdir(client);await writeFile(join(client,'index.html'),'<!doctype html><title>Published</title>');
+  const packed=await packageBuild(client);
+  try{
+   await mkdir(join(files,'uploads'));
+   await db.execute("UPDATE platform_games SET publish_generation=6,publish_status='validating',publish_kind='static',publish_engine='html5' WHERE id='game_ab'");
+   await db.execute(`UPDATE platform_games SET publish_sha256='${packed.sha256}' WHERE id='game_ab'`);
+   await copyFile(packed.archive,join(files,'uploads/game_ab.6.artifact.zip'));
+   let transactions=0;
+   const racingDb={query:db.query,update:db.update.bind(db),transaction:async fn=>{const result=await db.transaction(fn);if(++transactions===1)await db.execute("UPDATE platform_games SET publish_generation=7 WHERE id='game_ab'");return result}};
+   await processPublish(racingDb,'game_ab',6);
+   assert.equal((await db.query.runtimeVersions.findFirst({where:eq(runtimeVersions.id,'srv_game_ab_6')})).desired,'deleted','A superseded publication cleans up its candidate');
+   assert.equal((await db.query.runtimeServices.findFirst()).activeVersionId,'srv_game_ab_3');
+   await copyFile(packed.archive,join(files,'uploads/game_ab.7.artifact.zip'));
+   await db.execute("UPDATE platform_games SET publish_sha256=repeat('0',64) WHERE id='game_ab'");
+   await processPublish(db,'game_ab',7);
+   let published=(await db.execute("SELECT * FROM platform_games WHERE id='game_ab'"))[0];
+   assert.equal(published.publish_status,'failed');assert.equal(published.publish_error_code,'checksum_mismatch');assert.equal(published.artifact_url,'https://play.invalid/3','A failed publication keeps the live client');
+   await db.execute("UPDATE platform_games SET publish_generation=8,publish_status='validating' WHERE id='game_ab'");
+   await db.execute(`UPDATE platform_games SET publish_sha256='${packed.sha256}' WHERE id='game_ab'`);
+   await copyFile(packed.archive,join(files,'uploads/game_ab.8.artifact.zip'));
+   await processPublish(db,'game_ab',8);
+   published=(await db.execute("SELECT * FROM platform_games WHERE id='game_ab'"))[0];assert.equal(published.publish_status,'ready');
+   assert.equal((await db.query.runtimeServices.findFirst()).activeVersionId,'srv_game_ab_8');assert.equal((await db.query.runtimeServices.findFirst()).previousVersionId,'srv_game_ab_3');
+   assert.equal((await db.query.runtimeVersions.findFirst({where:eq(runtimeVersions.id,'srv_game_ab_4')})).desired,'deleted','Only the current and previous releases are retained');
+  }finally{await rm(packed.temp,{recursive:true,force:true})}
+  await db.transaction(async tx=>{await tombstoneRuntime(tx,'game_ab');await tx.execute("DELETE FROM platform_games WHERE id='game_ab'")});
+  for(const prefix of retainedPrefixes){await runArtifactCleanup(prefix,db);await assert.rejects(readFile(join(files,prefix,'retained')))}
+  result=await sync([]);assert.deepEqual(result.json().desired,[]);assert.equal((await db.query.runtimeServices.findFirst()).mode,'deleted');
+ }finally{
+  const cleanup=await import('../apps/platform-worker/src/cleanup.ts');await cleanup.closeArtifactCleanupQueue();
+  await app.close();await db.$client.end();await rm(files,{recursive:true,force:true});
+  const queues=await import('../apps/platform-api/src/queue.ts');await Promise.all([queues.publishQueue.close(),queues.emailQueue.close(),queues.artifactCleanupQueue.close()]);
+ }
+});

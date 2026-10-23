@@ -7,4 +7,4 @@ export const GAMES_UPLOAD_SCOPES = [
   "offline_access",
 ] as const;
 
-export const CLI_USER_AGENT = "@flumen-publish/games/2.1.0";
+export const CLI_USER_AGENT = "@flumen-publish/games/2.2.0";

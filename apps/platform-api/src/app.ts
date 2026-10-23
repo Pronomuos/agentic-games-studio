@@ -1,3 +1,4 @@
+import { registerRuntimeRoutes } from "./routes/runtime.js";
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import cors from "@fastify/cors";
 import cookie from "@fastify/cookie";
@@ -65,5 +66,6 @@ export async function createPlatformApp() {
   registerSocialRoutes(app, db, auth);
   registerGamesUploadRoutes(app, db, auth);
   registerStudioRoutes(app, db, auth);
+  registerRuntimeRoutes(app, db, auth);
   return app;
 }

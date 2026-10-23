@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { ServerPanel } from "./ServerPanel";
 import { api } from "../../lib/api";
 
 type StudioGame = {
@@ -84,6 +85,8 @@ export function StudioGamePage() {
         <label>Description<textarea rows={7} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} /></label>
         <button className="primary" type="button" onClick={save} disabled={deleting}>{saved ? "Saved ✓" : "Save"}</button>
       </section>
+
+      <ServerPanel gameId={gameId} />
 
       <section className="studio-danger-zone" aria-labelledby="studio-delete-heading">
         <h2 id="studio-delete-heading">Delete game</h2>

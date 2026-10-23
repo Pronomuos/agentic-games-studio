@@ -1,9 +1,11 @@
 {
   "name": "@flumen-publish/games",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Publish browser games to Flumen with one CLI command",
   "type": "module",
-  "publishConfig": { "access": "public" },
+  "publishConfig": {
+    "access": "public"
+  },
   "bin": {
     "flumen-publish": "./dist/cli.js"
   },
@@ -11,7 +13,8 @@
     ".": "./dist/index.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md"
   ],
   "scripts": {
     "build": "tsc",

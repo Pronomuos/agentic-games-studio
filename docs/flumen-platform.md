@@ -6,7 +6,7 @@
 - `apps/platform-api` — Better Auth (Google), discovery, social, Studio и scoped Creator API;
 - `apps/platform-worker` — сборка исходников, проверка архивов, атомарное переключение текущей версии, reconciliation и trending;
 - `packages/platform-db` — схема отдельной БД `flumen_platform`;
-- `packages/games-publish` — npm `@flumen-publish/games`, CLI (`flumen-publish`) и SDK; единственный канал загрузки (`/api/games-upload/*`).
+- `packages/games-publish` — npm `@flumen-publish/games`, CLI **`flumen-publish`**; единственный канал загрузки (`/api/games-upload/*`).
 
 ## Реальные игры в mock-ленте (dev)
 
@@ -50,7 +50,7 @@ window.addEventListener("message", (event) => {
 ## Публикация (Games Upload CLI)
 
 ```bash
-npx @flumen-publish/games login
+npx --package=@flumen-publish/games flumen-publish login
 flumen-publish games publish --dir ./dist --title "My Game"
 flumen-publish games status GAME_ID
 ```

@@ -37,6 +37,9 @@ Options:
   --thumbnail <path>    PNG, JPEG, or WebP cover (sent with publish)
   --visibility <value>  public (default) or unlisted
 
+For a multiplayer game, include flumen.json with client and server settings.
+Servers run on Node.js 24 and start when players arrive.
+
 Generated folders such as node_modules, .git, and .turbo are ignored.`;
 
 function option(args: string[], flag: string) {

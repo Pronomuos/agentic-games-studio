@@ -16,7 +16,7 @@
     "typecheck": "turbo typecheck",
     "test": "tsx --test tests/*.test.ts",
     "test:games-upload": "tsc -p packages/shared && tsc -p packages/platform-db && pnpm --filter @flumen-publish/games build && PLATFORM_DATABASE_URL=\"${PLATFORM_DATABASE_URL:-postgresql://flumen:flumen@127.0.0.1:1/unused}\" node --import tsx --test tests/games-upload.test.mjs tests/cli-auth.test.mjs tests/game-publish.test.mjs tests/creator-db.test.mjs tests/platform-env.test.mjs",
-    "publish:games": "node scripts/publish-games-publish.mjs",
+    "publish:games": "node scripts/publish-games.mjs",
     "test:agent-pipeline": "tsx --test tests/agent-pipeline.test.ts",
     "db:generate": "pnpm --filter @flumen/db generate",
     "db:migrate": "pnpm --filter @flumen/db migrate",
@@ -51,7 +51,12 @@
     "bootstrap:gcp:elvorresh": "bash infra/gcp/scripts/bootstrap-elvorresh-account.sh",
     "destroy:vm": "bash infra/gcp/scripts/destroy-games-stack.sh",
     "destroy:yandex": "bash infra/yandex/scripts/destroy-games-stack.sh",
-    "terraform:yandex": "bash infra/yandex/scripts/terraform.sh"
+    "terraform:yandex": "bash infra/yandex/scripts/terraform.sh",
+    "build:game-runtime": "pnpm --filter @flumen/runtime-agent build",
+    "deploy:game-runtime": "bash scripts/deploy-runtime.sh",
+    "test:game-runtime": "node --import tsx --test tests/game-runtime.test.mjs",
+    "test:game-runtime:integration": "node --import tsx --test tests/game-runtime.integration.test.mjs",
+    "test:game-runtime:sandbox": "bash scripts/test-runtime-sandbox.sh"
   },
   "devDependencies": {
     "e2b": "^2.20.0",
