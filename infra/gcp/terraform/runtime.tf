@@ -49,6 +49,8 @@ resource "google_compute_firewall" "runtime_ssh" {
   }
 }
 resource "google_compute_instance" "runtime" {
+  # Bootstrap changes must never replace a node with live matches implicitly.
+  lifecycle { prevent_destroy = true }
   count        = var.enable_game_runtime ? 1 : 0
   name         = "${var.instance_name}-runtime"
   machine_type = "e2-standard-4"
