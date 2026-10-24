@@ -389,6 +389,29 @@ test("ZIP streams declare their exact size for direct object-storage uploads", a
   assert.equal(received.transfer, undefined); assert.equal(received.authorization, undefined);
 });
 
+test("CLI can force a prebuilt ZIP containing package.json to static, matching MCP kind", async t => {
+  const root = await mkdtemp(join(tmpdir(), "flumen-static-kind-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const archive = join(root, "prebuilt.zip");
+  await fixtureZip(archive, { "index.html": '<script src="dist/game.js"></script>', "package.json": '{"scripts":{"build":"esbuild game.js --outdir=dist"}}', "dist/game.js": "document.body.textContent='ready';" });
+  const calls = [];
+  const server = createServer(async (req, res) => {
+    const chunks = []; for await (const chunk of req) chunks.push(chunk);
+    calls.push(JSON.parse(Buffer.concat(chunks)));
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify({ gameId: "game_static_kind", status: "ready", editorUrl: "https://example.test/draft" }));
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const cli = new URL("../packages/games-publish/src/cli.ts", import.meta.url).pathname;
+  const env = { ...process.env, FLUMEN_API_URL: `http://127.0.0.1:${server.address().port}`, FLUMEN_TOKEN: "test-token" };
+  const run = args => promisify(execFile)(process.execPath, ["--import", "tsx", cli, "games", "upload", "--archive", archive, "--title", "Static fixture", "--no-open", ...args], { env, timeout: 10000 });
+  await run(["--kind", "static"]); assert.equal(calls[0].kind, "static");
+  await run([]); assert.equal(calls[1].kind, "source", "automatic detection remains compatible");
+  await assert.rejects(run(["--kind", "invalid"]), /Kind must be static or source/);
+  assert.equal(calls.length, 2);
+});
+
 test("direct uploads notify the API immediately with the exact generation before polling", async t => {
   const calls = []; let requestKey, completed = false;
   const completePath = "/api/games-upload/games/game_notify/publish/complete";

@@ -34,6 +34,7 @@ Source project (Flumen installs dependencies and runs the build):
 Options:
   --game <id>           Update an existing world; omit to create or reuse by title
   --archive <zip>       Upload an existing ZIP instead of a directory
+  --kind <value>        For ZIPs: static or source; omit for automatic detection
   --title <text>        Required title, 1–100 characters; confirm it with the author
   --description <text>  Optional description, up to 5,000 characters
   --category <text>     World category
@@ -107,6 +108,9 @@ async function main() {
       const buildDir = option(gameArgs, "--dir");
       const sourceDir = option(gameArgs, "--source");
       const archivePath = option(gameArgs, "--archive");
+      const kind = option(gameArgs, "--kind");
+      if (kind !== undefined && kind !== "static" && kind !== "source") throw new Error("Kind must be static or source.");
+      if (kind && !archivePath) throw new Error("Use --kind with --archive. Use --dir for a static directory or --source for a source directory.");
       const title = option(gameArgs, "--title");
       const visibility = option(gameArgs, "--visibility");
       if (visibility !== undefined && visibility !== "public" && visibility !== "unlisted") throw new Error("Visibility must be public or unlisted.");
@@ -121,7 +125,7 @@ async function main() {
         buildDir,
         sourceDir,
         archivePath,
-        kind: sourceDir ? "source" : undefined,
+        kind: sourceDir ? "source" : kind as "source" | "static" | undefined,
         title,
         description: option(gameArgs, "--description"),
         category: option(gameArgs, "--category"),
