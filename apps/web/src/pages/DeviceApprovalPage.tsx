@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
+import { DeviceLookupError, loadDeviceStatus, type DeviceStatus } from "../lib/device-approval";
 import { useAuth } from "../state/auth";
 import { AccessCard, AccessPermissions } from "../components/AccessCard";
 import { Icon } from "../components/Icon";
 
-type DeviceStatus = { user_code: string; status: string; client_name?: string; scope?: string; expires_at?: string };
 function deviceError(cause: unknown) {
+  if (cause instanceof DeviceLookupError) return cause.message;
   if (cause instanceof ApiError && cause.status === 429) return "Too many attempts. Wait a moment, then start the connection again.";
   if (cause instanceof ApiError && (cause.status === 404 || /expired|invalid|not_found/.test(cause.code))) return "This code is invalid or expired. Start the connection again in your AI assistant or terminal.";
   return "Couldn't reach the connection. Please try again.";
@@ -26,7 +27,8 @@ export function DeviceApprovalPage() {
     setStatus(null); setError(""); setOutcome(null);
     if (!code || !session || authLoading) { setLoading(false); return; }
     setLoading(true);
-    api<DeviceStatus>(`/api/auth/device?user_code=${encodeURIComponent(code)}`).then((value) => { if (active) setStatus(value); }).catch((cause) => { if (active) setError(deviceError(cause)); }).finally(() => { if (active) setLoading(false); });
+    const lookup = import.meta.env.VITE_USE_MOCK_DATA === "true" ? api<DeviceStatus>(`/api/auth/device?user_code=${encodeURIComponent(code)}`) : loadDeviceStatus(session.user.id, code);
+    lookup.then((value) => { if (active) setStatus(value); }).catch((cause) => { if (active) setError(deviceError(cause)); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [code, session?.user.id, authLoading, retry]);
   const clientName = status?.client_name?.trim() || "Flumen Publish";

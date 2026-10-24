@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { Transform, type Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { and, eq, sql } from "drizzle-orm";
-import { creatorFollows, games, notifications, type PlatformDb } from "@flumen/platform-db";
+import { activateRuntimeVersion, creatorFollows, games, notifications, runtimeLock, runtimeVersions, type PlatformDb } from "@flumen/platform-db";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { productUser, type PlatformAuth } from "../auth.js";
 import { gamesUploadClient } from "../games-upload-auth.js";
@@ -69,16 +69,23 @@ export function registerWorldDraftRoutes(app: FastifyInstance, db: PlatformDb, a
     if (!req.headers["content-type"]?.startsWith("application/json")) return reply.code(415).send({ error: "invalid_input" });
     const user = await productUser(req, db, auth); if (!user) return reply.code(401).send({ error: "unauthorized" });
     try { return await db.transaction(async tx => {
+      await runtimeLock(tx);
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${req.params.gameId}))`);
       const game = await tx.query.games.findFirst({ where: and(eq(games.id, req.params.gameId), eq(games.ownerId, user.id)) });
       if (!game?.draftRevision) throw new DraftError("not_found", 404);
       const d = game.draftRevision;
-      if (d.version !== req.body?.version) throw new DraftError("draft_conflict");
+      if (d.version !== req.body?.version || d.generation !== game.publishGeneration) throw new DraftError("draft_conflict");
       const publicUrl = `${env.webPublicUrl}/worlds/${game.id}/${slugify(d.title)}`;
       if (d.published) return { gameId: game.id, publicUrl };
       if (game.publishStatus !== "ready" || !d.artifactPrefix || !d.title.trim() || !d.video) throw new DraftError("draft_incomplete");
       if (d.title.length > 100 || d.description.length > 5000) throw new DraftError("invalid_input", 400);
       const promoted = await promoteDraft(game.id, d);
+      const runtimeId = `srv_${game.id}_${d.generation}`;
+      const runtime = await tx.query.runtimeVersions.findFirst({ where: eq(runtimeVersions.id, runtimeId) });
+      if (runtime) {
+        await tx.update(runtimeVersions).set({ artifactUrl: promoted.artifactUrl, artifactPrefix: promoted.artifactPrefix }).where(eq(runtimeVersions.id, runtimeId));
+        await activateRuntimeVersion(tx, game.id, runtimeId);
+      }
       await tx.update(games).set({ ...promoted, title: d.title.trim(), slug: slugify(d.title), description: d.description.trim(), engine: d.engine, visibility: d.visibility, publishedAt: game.publishedAt ?? new Date(), draftRevision: { ...d, published: true }, updatedAt: new Date() }).where(eq(games.id, game.id));
       if (game.visibility !== "public" && d.visibility === "public") {
         const followers = await tx.select().from(creatorFollows).where(eq(creatorFollows.creatorId, user.id));

@@ -9,6 +9,11 @@ function optional(name: string, fallback: string) {
 }
 
 export const env = {
+  runtimeEnabled: process.env.PLATFORM_RUNTIME_ENABLED === "true",
+  runtimePublicUrl: optional("PLATFORM_RUNTIME_PUBLIC_URL", "http://localhost:3300"),
+  runtimeNodeToken: process.env.PLATFORM_RUNTIME_NODE_TOKEN ?? "",
+  runtimeSecretsKey: process.env.PLATFORM_RUNTIME_SECRETS_KEY ?? "",
+  runtimeNodeCapacity: Number(optional("PLATFORM_RUNTIME_NODE_CAPACITY", "6")),
   nodeEnv: optional("NODE_ENV", "development"),
   host: optional("PLATFORM_API_HOST", "0.0.0.0"),
   port: Number(optional("PLATFORM_API_PORT", "3200")),
@@ -44,6 +49,11 @@ export const env = {
 
 export function assertPlatformConfigured() {
   if (!Number.isSafeInteger(env.port) || env.port <= 0) throw new Error("Invalid PLATFORM_API_PORT");
+  if (env.runtimeEnabled) {
+    if (env.runtimeNodeToken.length < 32 || !/^[a-f0-9]{64}$/i.test(env.runtimeSecretsKey)) throw new Error("Runtime requires a node token and a separate 32-byte hex secrets key");
+    if (!Number.isSafeInteger(env.runtimeNodeCapacity) || env.runtimeNodeCapacity < 2 || env.runtimeNodeCapacity > 6) throw new Error("Invalid runtime capacity");
+    if (env.nodeEnv === "production" && !env.runtimePublicUrl.startsWith("https://")) throw new Error("Runtime origin must use HTTPS");
+  }
   if (env.nodeEnv !== "production") return;
   const unsafe = [env.authSecret, env.visitorSecret].some((value) => value.startsWith("development-") || value.length < 32);
   if (unsafe) throw new Error("Production platform secrets must be at least 32 characters");

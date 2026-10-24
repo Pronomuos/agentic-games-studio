@@ -10,6 +10,8 @@ import { and, eq, sql } from "drizzle-orm";
 import yauzl from "yauzl";
 import { forbiddenCreatorArtifactSegment } from "@flumen/shared";
 import { creatorFollows, games, notifications, type PlatformDb } from "@flumen/platform-db";
+import { activateRuntime, cleanupRuntimeHistory, injectRuntimeClient, prepareRuntime, versionId, type ServerBundle } from "./runtime.js";
+import { runtimeServices, runtimeVersions, runtimeLock } from "@flumen/platform-db";
 import { buildSourceArchive, SourceBuildError, truncateBuildLog } from "./build.js";
 import { enqueueArtifactCleanup } from "./cleanup.js";
 import { env } from "./env.js";
@@ -123,7 +125,7 @@ export async function processPublish(db: PlatformDb, gameId: string, generation:
   const engine = active.publishEngine;
   const requestedVisibility = active.publishVisibility ?? "public";
   const previousPublishedAt = active.publishedAt;
-  const previousPrefix = active.artifactPrefix;
+
   const firstPublic = active.visibility !== "public" && requestedVisibility === "public";
   const uploadKey = publishUploadKey(gameId, generation, kind);
   const localUpload = localPublishUploadPath(gameId, generation, kind);
@@ -131,13 +133,17 @@ export async function processPublish(db: PlatformDb, gameId: string, generation:
   let buildLog = active.publishBuildLog ?? "";
   let stagedPrefix: string | undefined;
   let committed = false;
+  let server: ServerBundle | undefined;
+  let stagedVersion: string | undefined;
   try {
     const uploadedArchive = join(temp, kind === "source" ? "source.zip" : "artifact.zip");
     await archiveToFile(uploadKey, localUpload, uploadedArchive);
     let archive = uploadedArchive;
     let expectedHash = active.publishSha256;
+    if (!expectedHash || await sha256(uploadedArchive) !== expectedHash) throw new InvalidArtifact("checksum_mismatch", "ZIP checksum mismatch");
     if (kind === "source") {
       const built = await buildSourceArchive(uploadedArchive, temp, active.publishSettings ?? null);
+      server = built.serverBundle;
       archive = built.artifactPath;
       expectedHash = built.sha256;
       buildLog = built.buildLog;
@@ -162,12 +168,18 @@ export async function processPublish(db: PlatformDb, gameId: string, generation:
       await removeUpload(uploadKey, localUpload).catch(() => undefined);
       return;
     }
+    if (server) await injectRuntimeClient(root, gameId, versionId(gameId, generation));
     const uploaded = await uploadGameArtifact(root, gameId, generation, active.uploadToDraft);
     stagedPrefix = uploaded.artifactPrefix;
+    stagedVersion = versionId(gameId, generation);
+    await prepareRuntime(db, active, uploaded, server);
     const [updated] = await db.transaction(async (tx) => {
+      await runtimeLock(tx);
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${gameId}))`);
       const current = await tx.query.games.findFirst({ where: eq(games.id, gameId) });
       if (!current || current.publishGeneration !== generation) return [];
+      const service = await tx.query.runtimeServices.findFirst({ where: eq(runtimeServices.gameId, gameId) });
+      if (service?.mode === "deleted") throw new Error("game_deleted");
       const draft = current.draftRevision;
       if (active!.uploadToDraft && !draft) throw new Error("draft_revision_missing");
       const [row] = await tx.update(games).set({
@@ -188,6 +200,7 @@ export async function processPublish(db: PlatformDb, gameId: string, generation:
         updatedAt: new Date(),
       }).where(and(eq(games.id, gameId), eq(games.publishGeneration, generation))).returning();
       if (!row) return [];
+      if (!active!.uploadToDraft) await activateRuntime(tx, gameId, stagedVersion!);
       if (firstPublic && !active!.uploadToDraft) {
         const followers = await tx.select({ userId: creatorFollows.followerId }).from(creatorFollows).where(eq(creatorFollows.creatorId, row.ownerId));
         for (const follower of followers) {
@@ -204,11 +217,23 @@ export async function processPublish(db: PlatformDb, gameId: string, generation:
       return [row];
     });
     committed = Boolean(updated);
-    if (!committed) await enqueueArtifactCleanup(stagedPrefix);
-    else if (!active.uploadToDraft && previousPrefix && previousPrefix !== stagedPrefix) await enqueueArtifactCleanup(previousPrefix);
+    if (!committed) throw new Error("publication_superseded");
+    if (!active.uploadToDraft) await cleanupRuntimeHistory(db, gameId);
     await removeUpload(uploadKey, localUpload).catch(() => undefined);
   } catch (error) {
     if (!committed) {
+      if (stagedVersion) {
+        const alreadyActive = await db.transaction(async tx => {
+          await runtimeLock(tx);
+          const service = await tx.query.runtimeServices.findFirst({ where: eq(runtimeServices.gameId, gameId) });
+          if (service?.activeVersionId !== stagedVersion && service?.previousVersionId !== stagedVersion) {
+            await tx.update(runtimeVersions).set({ desired: "deleted", serving: false }).where(eq(runtimeVersions.id, stagedVersion!));
+          }
+          return service?.activeVersionId === stagedVersion;
+        });
+        if (alreadyActive) return;
+        await enqueueArtifactCleanup(`runtime/${gameId}/${stagedVersion}`);
+      }
       if (error instanceof SourceBuildError) buildLog = error.buildLog;
       const code = error instanceof InvalidArtifact || error instanceof SourceBuildError ? error.code : kind === "source" ? "build_failed" : "publish_failed";
       const message = error instanceof Error ? error.message : String(error);

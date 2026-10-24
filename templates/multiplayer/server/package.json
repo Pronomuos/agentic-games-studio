@@ -1,0 +1,1 @@
+{"name":"flumen-multiplayer-server","private":true,"type":"module","engines":{"node":"24.x"},"scripts":{"start":"node index.js"},"dependencies":{"@colyseus/core":"^0.18.5","@colyseus/ws-transport":"^0.18.2"}}

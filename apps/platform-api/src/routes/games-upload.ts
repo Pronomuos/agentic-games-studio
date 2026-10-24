@@ -1,225 +1,20 @@
 import { createWriteStream, mkdirSync } from "node:fs";
 import { rename, unlink } from "node:fs/promises";
-import { join } from "node:path";
 import { Transform, type Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { DeleteObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { and, desc, eq, sql } from "drizzle-orm";
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { advancePublishAfterUpload, authUsers, games, profiles, users, type GamesUploadProjectSettings, type PlatformDb } from "@flumen/platform-db";
+import { authUsers, games, profiles, users, type PlatformDb } from "@flumen/platform-db";
 import { productUser, type PlatformAuth } from "../auth.js";
 import { env } from "../env.js";
 import { gamesUploadClient, GAMES_UPLOAD_SCOPES as SCOPES } from "../games-upload-auth.js";
 import { digest, id, normalizeTags, slugify, token } from "../ids.js";
 import { enqueueArtifactCleanup, enqueuePublish } from "../queue.js";
-import { gameArtifactPrefix, shouldReuseActivePublish } from "../publish-state.js";
-import { gameDto, publishFields } from "../services/games.js";
-import { editorUrl } from "../services/world-drafts.js";
+import { createPublishService, type PublishStartBody } from "@flumen/platform-publish";
+import { gameDto } from "../services/games.js";
 import { linkedWorldUrl, validBrowserPublication, validLinkedPublication } from "../services/browser-publication.js";
 
-const ENGINES = ["threejs", "unity_web", "godot_web", "html5"] as const;
-
-let objectStorage: S3Client | undefined;
-function storage() {
-  objectStorage ??= new S3Client({ region: "auto", endpoint: `https://${env.r2AccountId}.r2.cloudflarestorage.com`, credentials: { accessKeyId: env.r2AccessKeyId, secretAccessKey: env.r2SecretAccessKey } });
-  return objectStorage;
-}
-
-function uploadKey(gameId: string, generation: number, kind: "source" | "static") {
-  return `uploads/${gameId}/${generation}/${kind === "source" ? "source" : "artifact"}.zip`;
-}
-
-function localUploadPath(gameId: string, generation: number, kind: "source" | "static") {
-  return join(env.localUploadsRoot, `${gameId}.${generation}.${kind === "source" ? "source" : "artifact"}.zip`);
-}
-
-async function removeSupersededUpload(gameId: string, generation: number, kind: "source" | "static") {
-  if (env.releaseStorage === "r2") {
-    await storage().send(new DeleteObjectCommand({ Bucket: env.uploadBucket, Key: uploadKey(gameId, generation, kind) }));
-  } else {
-    await unlink(localUploadPath(gameId, generation, kind)).catch(() => undefined);
-  }
-}
-
-function publicUrl(game: typeof games.$inferSelect) {
-  return game.artifactUrl ? `${env.webPublicUrl.replace(/\/$/, "")}/worlds/${game.id}/${game.slug}` : null;
-}
-
-function publishDto(game: typeof games.$inferSelect) {
-  const publish = publishFields(game);
-  return {
-    gameId: game.id,
-    publicUrl: game.uploadToDraft ? null : publicUrl(game),
-    editorUrl: editorUrl(game.id),
-    draft: game.uploadToDraft,
-    ...publish,
-  };
-}
-
-type PublishStartBody = {
-  url?: string;
-  gameId?: string;
-  title?: string;
-  description?: string;
-  category?: string;
-  tags?: string[];
-  engine?: string;
-  sha256?: string;
-  kind?: string;
-  projectSettings?: GamesUploadProjectSettings;
-  requestKey?: string;
-  visibility?: string;
-  saveAsDraft?: boolean;
-  thumbnailContentType?: string;
-  thumbnailBase64?: string;
-};
-
-function parsePublishThumbnail(body: PublishStartBody) {
-  const raw = body.thumbnailBase64?.trim();
-  if (!raw) return null;
-  const dataUrl = /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/i.exec(raw);
-  const contentType = (dataUrl?.[1] ?? body.thumbnailContentType?.trim() ?? "image/png").toLowerCase();
-  const encoded = (dataUrl?.[2] ?? raw).replace(/\s/g, "");
-  if (!/^image\/(?:png|jpeg|webp)$/.test(contentType)) return { error: "invalid_thumbnail_type" as const };
-  let bytes: Buffer;
-  try {
-    bytes = Buffer.from(encoded, "base64");
-  } catch {
-    return { error: "invalid_thumbnail" as const };
-  }
-  if (bytes.length === 0 || bytes.length > 10 * 1024 * 1024) return { error: "invalid_thumbnail" as const };
-  return { bytes, contentType };
-}
-
-async function storeGameThumbnail(gameId: string, bytes: Buffer, contentType: string) {
-  const extension = contentType === "image/jpeg" ? "jpg" : contentType.split("/")[1];
-  const key = `thumbnails/${gameId}/${digest(bytes.toString("base64"))}.${extension}`;
-  let url: string;
-  if (env.releaseStorage === "r2") {
-    await storage().send(new PutObjectCommand({ Bucket: env.releaseBucket, Key: key, Body: bytes, ContentType: contentType }));
-    url = `${env.playBaseUrl.replace(/\/$/, "")}/${key}`;
-  } else {
-    const target = join(env.localReleasesRoot, key);
-    mkdirSync(join(target, ".."), { recursive: true });
-    await import("node:fs/promises").then(({ writeFile }) => writeFile(target, bytes));
-    url = `${env.playBaseUrl.replace(/\/$/, "")}/${key}`;
-  }
-  return url;
-}
-
-function metadataCreationKey(deviceId: string, body: Pick<PublishStartBody, "title" | "description" | "category" | "tags">) {
-  const title = body.title?.trim().slice(0, 100);
-  if (!title) return null;
-  const fingerprint = digest(JSON.stringify({
-    title,
-    description: body.description?.trim().slice(0, 10_000) ?? "",
-    category: body.category?.trim().slice(0, 40) || "other",
-    tags: normalizeTags(body.tags),
-  }));
-  return `device:${deviceId}:meta:${fingerprint}`;
-}
-
-async function resolvePublishGame(db: PlatformDb, deviceUserId: string, deviceId: string, body: PublishStartBody) {
-  if (body.gameId) {
-    return db.query.games.findFirst({ where: and(eq(games.id, body.gameId), eq(games.ownerId, deviceUserId)) });
-  }
-  const creationKey = metadataCreationKey(deviceId, body);
-  if (!creationKey) return null;
-  const title = body.title!.trim().slice(0, 100);
-  const [created] = await db.insert(games).values({
-    id: id("game"),
-    ownerId: deviceUserId,
-    creationKey,
-    title,
-    slug: slugify(title),
-    description: body.description?.trim().slice(0, 10_000) ?? "",
-    category: body.category?.trim().slice(0, 40) || "other",
-    tags: normalizeTags(body.tags),
-  }).onConflictDoNothing({ target: games.creationKey }).returning();
-  return created ?? await db.query.games.findFirst({ where: eq(games.creationKey, creationKey) }) ?? null;
-}
-
-async function startPublishAfterUpload(db: PlatformDb, gameId: string, generation: number) {
-  const updated = await advancePublishAfterUpload(db, gameId, generation);
-  if (!updated) return null;
-  await enqueuePublish(gameId, generation);
-  return updated;
-}
-
-async function startPublishForGame(
-  db: PlatformDb,
-  gameId: string,
-  deviceUserId: string,
-  body: PublishStartBody,
-) {
-  const kind = body.kind === "source" ? "source" : "static";
-  const engine = body.engine;
-  const sha256 = body.sha256;
-  const requestKey = body.requestKey?.trim().slice(0, 128);
-  const visibility = body.visibility === "unlisted" ? "unlisted" : "public";
-  if (!engine || !ENGINES.includes(engine as typeof ENGINES[number]) || !/^[a-f0-9]{64}$/.test(sha256 ?? "") || !requestKey) {
-    return { error: "invalid_input" as const };
-  }
-  const selection = await db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${gameId}))`);
-    const current = await tx.query.games.findFirst({ where: and(eq(games.id, gameId), eq(games.ownerId, deviceUserId)) });
-    if (!current) return null;
-    if (current.uploadToDraft === Boolean(body.saveAsDraft) && (!body.saveAsDraft || !current.draftRevision?.published) && shouldReuseActivePublish(current, requestKey)) return { game: current, superseded: null };
-    const generation = current.publishGeneration + 1;
-    const previousDraft = current.draftRevision;
-    const draft = body.saveAsDraft ? {
-      version: (previousDraft?.version ?? 0) + 1, generation,
-      title: body.title ?? (previousDraft && !previousDraft.published ? previousDraft.title : current.title),
-      description: body.description ?? (previousDraft && !previousDraft.published ? previousDraft.description : current.description),
-      visibility: current.publishedAt ? current.visibility === "public" ? "public" as const : "unlisted" as const : body.visibility === "public" ? "public" as const : "unlisted" as const,
-      engine: engine as typeof ENGINES[number], artifactPrefix: null,
-      video: previousDraft?.video ?? null, coverKey: previousDraft?.coverKey ?? null, published: false,
-    } : current.draftRevision;
-    const [updated] = await tx.update(games).set({
-      uploadToDraft: Boolean(body.saveAsDraft), draftRevision: draft,
-      publishGeneration: current.publishGeneration + 1,
-      publishStatus: "uploading",
-      publishKind: kind,
-      publishEngine: engine as typeof ENGINES[number],
-      publishVisibility: visibility,
-      publishSha256: sha256,
-      publishSettings: body.projectSettings ?? null,
-      publishRequestKey: requestKey,
-      publishErrorCode: null,
-      publishErrorMessage: null,
-      publishBuildLog: null,
-      publishStartedAt: new Date(),
-      publishUpdatedAt: new Date(),
-      updatedAt: new Date(),
-    }).where(eq(games.id, current.id)).returning();
-    return { game: updated!, superseded: current.publishGeneration > 0 && current.publishKind ? { generation: current.publishGeneration, kind: current.publishKind } : null };
-  });
-  if (!selection) return { error: "game_not_found" as const };
-  const selected = selection.game;
-  if (selection.superseded) {
-    void removeSupersededUpload(selected.id, selection.superseded.generation, selection.superseded.kind).catch(() => undefined);
-    const supersededPrefix = gameArtifactPrefix(selected.id, selection.superseded.generation);
-    if (supersededPrefix !== selected.artifactPrefix) {
-      void enqueueArtifactCleanup(supersededPrefix).catch(() => undefined);
-    }
-  }
-  const uploadUrl = env.releaseStorage === "r2" && selected.publishStatus === "uploading"
-    ? await getSignedUrl(
-      storage() as unknown as Parameters<typeof getSignedUrl>[0],
-      new PutObjectCommand({ Bucket: env.uploadBucket, Key: uploadKey(selected.id, selected.publishGeneration, selected.publishKind!), ContentType: "application/zip" }) as unknown as Parameters<typeof getSignedUrl>[1],
-      { expiresIn: 900 },
-    )
-    : null;
-  return {
-    game: selected,
-    upload: selected.publishStatus === "uploading"
-      ? env.releaseStorage === "r2"
-        ? { method: "PUT" as const, url: uploadUrl, contentType: "application/zip", direct: true }
-        : { method: "PUT" as const, url: `/api/games-upload/games/${selected.id}/publish/archive`, contentType: "application/zip", direct: false }
-      : undefined,
-  };
-}
+const { resolvePublishGame, startPublishForGame, startPublishAfterUpload, storeGameThumbnail, parsePublishThumbnail, publishDto, localUploadPath } = createPublishService(env, enqueuePublish, enqueueArtifactCleanup);
 
 export function registerGamesUploadRoutes(app: FastifyInstance, db: PlatformDb, auth: PlatformAuth) {
   app.get("/api/games-upload/me", async (request, reply) => {
@@ -281,7 +76,7 @@ export function registerGamesUploadRoutes(app: FastifyInstance, db: PlatformDb, 
     return { userId: user.id, id: `browser:${user.id}:${requestKey}` };
   }
 
-  app.post<{ Body: PublishStartBody }>("/api/studio/publish/link", async (request, reply) => {
+  app.post<{ Body: PublishStartBody & { url?: string } }>("/api/studio/publish/link", async (request, reply) => {
     const actor = await publishingActor(request, "games:publish", "/api/studio");
     if (!actor) return reply.code(403).send({ error: "unauthorized" });
     const body = request.body;
@@ -316,9 +111,10 @@ export function registerGamesUploadRoutes(app: FastifyInstance, db: PlatformDb, 
   });
   // The browser uses the same publication lifecycle, with a cookie session instead of a CLI token.
   for (const base of ["/api/games-upload", "/api/studio"]) {
-  app.post<{ Body: PublishStartBody }>(`${base}/publish`, async (request, reply) => {
+  app.post<{ Body: PublishStartBody }>(`${base}/publish`, { config: { rateLimit: { max: 10, timeWindow: "1 hour", keyGenerator: request => digest(request.headers.authorization ?? request.ip) } } }, async (request, reply) => {
     const device = await publishingActor(request, "games:publish", base);
     if (!device) return reply.code(403).send({ error: "missing_scope" });
+    if (request.body && "ingestInput" in request.body) return reply.code(400).send({ error: "invalid_input" });
     if (base === "/api/studio" && !validBrowserPublication(request.body)) return reply.code(400).send({ error: "invalid_input" });
     if (base === "/api/games-upload" && (!request.body || !["source", "static"].includes(request.body.kind ?? "static") || !validBrowserPublication({ ...request.body, kind: "static", visibility: request.body.visibility ?? "unlisted" }))) return reply.code(400).send({ error: "invalid_input" });
     const body = { ...(request.body ?? {}), saveAsDraft: base === "/api/games-upload" };

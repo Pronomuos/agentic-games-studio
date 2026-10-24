@@ -9,6 +9,7 @@ import { GameCoverPlaceholder } from "../../components/GameCoverPlaceholder";
 import { WorldComments } from "../../components/worlds/WorldComments";
 import { WorkspaceNotes } from "../../components/worlds/WorkspaceNotes";
 import { WorkspaceChart } from "../../components/worlds/WorkspaceChart";
+import { ServerPanel } from "./ServerPanel";
 import { PublishWorldDialog } from "../../components/worlds/PublishWorldDialog";
 
 export function StudioGamePage() {
@@ -85,6 +86,7 @@ function WorldEditor({ initial }: { initial: WorkspaceDetail }) {
         <label>Who can open it?<select value={draft.visibility} disabled={saving} onChange={(event) => { setDraft({ ...draft, visibility: event.target.value as typeof draft.visibility }); setSaveMessage(""); }}><option value="public" disabled={!open}>Public</option><option value="unlisted" disabled={!open}>Anyone with the link</option><option value="private">Only me</option></select><small>{draft.visibility === "public" ? "People can discover this world in Explore and on your profile." : draft.visibility === "unlisted" ? "Your world stays out of Explore. Anyone you send the link to can open it." : "This world is private. Only you can open it."}</small></label>
         {saveError && <p className="workspace-error" role="alert">{saveError}</p>}<div className="workspace-editor-save"><span role="status">{saveMessage || (dirty ? "You have unsaved changes" : "Your details are up to date")}</span><button type="submit" className="world-button primary-world" disabled={saving || !dirty || !draft.title.trim()}>{saving ? "Saving…" : "Save changes"}</button></div>
       </form><aside className="workspace-editor-preview"><section className="workspace-panel"><h2>How your world will appear</h2><div className="workspace-preview-art">{previewArt(world.thumbnailUrl)}</div><small>{world.experienceType || "Interactive world"}</small><h3>{draft.title || "Your world's name"}</h3><p>{draft.description || "Your world description will appear here."}</p>{open && <Link className="world-button" to={worldPath(world)}>Open saved world<Icon name="arrow" /></Link>}</section>{open && world.visibility !== "private" && <section className="workspace-panel workspace-world-link"><h2>Your world link</h2><span>{window.location.host}{worldPath(world)}</span><button type="button" className="world-button" onClick={() => void copyLink(worldPath(world))}><Icon name="link" />Copy link</button></section>}</aside></div>
+      <ServerPanel gameId={world.id} />
       <section className="workspace-delete-section"><div><h2>Delete world</h2><p>Permanently remove this world and its comments.</p></div><button type="button" className="world-button workspace-delete-trigger" onClick={() => setDeleteOpen(true)}>Delete world</button></section>
     </section>
     <section role="tabpanel" id="workspace-panel-comments" aria-labelledby="workspace-tab-comments" hidden={tab !== "comments"}>{tab === "comments" && <WorldComments key={world.id + world.visibility} worldId={world.id} ownerId={profile?.userId ?? session?.user.id ?? ""} initialCount={world.commentCount ?? 0} privateWorld={world.visibility === "private" || !world.publishedAt} />}</section>

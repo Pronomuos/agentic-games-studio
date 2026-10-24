@@ -2,6 +2,11 @@ function optional(name: string, fallback: string) { return process.env[name] ?? 
 function required(name: string) { const value = process.env[name]; if (!value) throw new Error(`${name} is required`); return value; }
 
 export const env = {
+  runtimeEnabled: process.env.PLATFORM_RUNTIME_ENABLED === "true",
+  runtimePublicUrl: optional("PLATFORM_RUNTIME_PUBLIC_URL", "http://localhost:3300"),
+  runtimeNodeToken: process.env.PLATFORM_RUNTIME_NODE_TOKEN ?? "",
+  runtimeSecretsKey: process.env.PLATFORM_RUNTIME_SECRETS_KEY ?? "",
+  runtimeNodeCapacity: Number(optional("PLATFORM_RUNTIME_NODE_CAPACITY", "6")),
   databaseUrl: required("PLATFORM_DATABASE_URL"),
   redisUrl: optional("REDIS_URL", "redis://localhost:6379"),
   releaseStorage: optional("PLATFORM_RELEASE_STORAGE", "local"),
@@ -28,7 +33,13 @@ export const env = {
 };
 
 export function assertPlatformWorkerConfigured() {
+  if (env.runtimeEnabled) {
+    if (env.runtimeNodeToken.length < 32 || !/^[a-f0-9]{64}$/i.test(env.runtimeSecretsKey)) throw new Error("Runtime requires a node token and a separate 32-byte hex secrets key");
+    if (!Number.isSafeInteger(env.runtimeNodeCapacity) || env.runtimeNodeCapacity < 2 || env.runtimeNodeCapacity > 6) throw new Error("Invalid runtime capacity");
+    if (env.nodeEnv === "production" && !env.runtimePublicUrl.startsWith("https://")) throw new Error("Runtime origin must use HTTPS");
+  }
   if (env.nodeEnv !== "production") return;
+  if (!env.e2bApiKey || !env.e2bCreatorBuildTemplateId) throw new Error("Production source builds require E2B; local builds are forbidden");
   if (env.releaseStorage !== "r2") {
     throw new Error("Production requires PLATFORM_RELEASE_STORAGE=r2 (game artifacts are not stored on Docker volumes)");
   }

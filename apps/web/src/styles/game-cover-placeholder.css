@@ -7,3 +7,7 @@
 .game-cover-ph--square{padding:5px;gap:0}.game-cover-ph--square .game-cover-ph-mark{width:28px;height:28px}.game-cover-ph--square .icon{width:25px;height:25px}
 .game-cover-ph-title{margin:0;font-size:12px;line-height:1.5;text-align:center;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .game-thumb .game-cover-ph,.feed-clip-cover .game-cover-ph{position:absolute;inset:0}
+
+.studio-server-actions { display:flex; gap:12px; flex-wrap:wrap; margin:16px 0; }
+.studio-server-secret { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:12px 0; }
+.studio-server-logs { max-height:320px; overflow:auto; padding:16px; white-space:pre-wrap; overflow-wrap:anywhere; background:#11141b; color:#eef2ff; border-radius:12px; font-size:12px; }

@@ -20,13 +20,17 @@
     "@fastify/rate-limit": "^10.3.0",
     "@flumen/platform-db": "workspace:*",
     "@flumen/shared": "workspace:*",
+    "@modelcontextprotocol/node": "2.1.1",
+    "@modelcontextprotocol/server": "2.3.1",
     "bcryptjs": "^3.0.2",
     "better-auth": "^1.7.7",
     "bullmq": "^5.34.5",
-    "ioredis": "^5.11.1",
     "drizzle-orm": "^0.45.2",
     "fastify": "^5.6.1",
-    "nodemailer": "^7.0.10"
+    "ioredis": "^5.11.1",
+    "nodemailer": "^7.0.10",
+    "zod": "^4",
+    "@flumen/platform-publish": "workspace:*"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",

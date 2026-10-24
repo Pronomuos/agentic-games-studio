@@ -41,3 +41,22 @@ Deploy API, worker and web with migration `0012_world_drafts.sql` before distrib
 ```bash
 pnpm --filter @flumen-publish/games publish --access public
 ```
+
+## Multiplayer servers
+
+
+Publish the browser client and a Node.js 24 HTTP/WebSocket server together with `--source`. Add `flumen.json` at the project root; each directory contains its own `package.json`:
+
+```json
+{
+  "version": 1,
+  "client": { "rootDirectory": "client", "outputDirectory": "dist" },
+  "server": { "rootDirectory": "server", "startCommand": "npm start", "healthPath": "/health" }
+}
+```
+
+```bash
+flumen-publish games upload --source ./my-game --title "Together"
+```
+
+The server listens on `0.0.0.0:$PORT` and returns HTTP 200 at its health path. The browser obtains its server URL from `await window.Flumen.ready`; call `window.Flumen.reconnect()` after a disconnect. Set database credentials and other secrets in Studio, rather than uploading `.env` files. Hosting must be enabled on the target Flumen instance. An example is available in the Flumen repository under `templates/multiplayer`.

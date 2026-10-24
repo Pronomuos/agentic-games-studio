@@ -4,7 +4,7 @@ import { dirname } from "node:path";
 import type { StoredCredentials } from "./auth-config.js";
 import { authConfigPath, resolveCredStorage, type CredStorage } from "./auth-config.js";
 
-const KEYRING_SERVICE = "com.flumen.flumen-publish";
+const KEYRING_SERVICE = "com.flumen.games";
 
 type KeyringEntry = {
   getPassword(): string | null;

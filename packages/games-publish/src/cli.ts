@@ -43,6 +43,9 @@ Options:
   --no-open             Print the editor URL without opening the browser
 
 The world stays a draft until you click Publish world in the editor.
+For a multiplayer world, include flumen.json with client and server settings.
+Servers run on Node.js 24 and start when players arrive.
+
 Generated folders such as node_modules, .git, and .turbo are ignored.`;
 
 function option(args: string[], flag: string) {

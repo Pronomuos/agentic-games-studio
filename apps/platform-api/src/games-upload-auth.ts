@@ -1,10 +1,10 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import type { FastifyRequest } from "fastify";
 import { requestToResourceInput, verifyAccessTokenRequest } from "better-auth/oauth2";
-import { gamesUploadClients, type PlatformDb } from "@flumen/platform-db";
+import { gamesUploadClients, oauthClients, type PlatformDb } from "@flumen/platform-db";
 import { productUserFromAuthUserId } from "./auth.js";
 import { authIssuer } from "./auth-forward.js";
-import { canonicalGamesUploadResourceUrl, gamesUploadResourceIdentifiers } from "./games-upload-resource.js";
+import { canonicalGamesUploadResourceUrl } from "./games-upload-resource.js";
 import { env } from "./env.js";
 import { id } from "./ids.js";
 
@@ -33,7 +33,7 @@ async function ensureOAuthClient(db: PlatformDb, input: {
   scopes: string[];
 }) {
   const allowedScopes = input.scopes.filter((s): s is GamesUploadScope => GAMES_UPLOAD_SCOPES.includes(s as GamesUploadScope));
-  const scopes = allowedScopes.length ? allowedScopes : [...GAMES_UPLOAD_SCOPES];
+  const scopes = allowedScopes;
   const name = input.clientName.slice(0, 80) || "Flumen Publish";
   const existing = await db.query.gamesUploadClients.findFirst({
     where: and(
@@ -41,14 +41,14 @@ async function ensureOAuthClient(db: PlatformDb, input: {
       eq(gamesUploadClients.oauthClientId, input.oauthClientId),
     ),
   });
+  if (existing?.revokedAt) return null;
   if (existing) {
     const [updated] = await db.update(gamesUploadClients).set({
-      revokedAt: null,
       name,
       scopes,
       lastUsedAt: new Date(),
-    }).where(eq(gamesUploadClients.id, existing.id)).returning();
-    return updated!;
+    }).where(and(eq(gamesUploadClients.id, existing.id), isNull(gamesUploadClients.revokedAt))).returning();
+    return updated ?? null;
   }
   const [created] = await db.insert(gamesUploadClients).values({
     id: id("dev"),
@@ -56,15 +56,16 @@ async function ensureOAuthClient(db: PlatformDb, input: {
     name,
     oauthClientId: input.oauthClientId,
     scopes,
-  }).returning();
-  return created!;
+  }).onConflictDoNothing().returning();
+  if (created) return created;
+  const concurrent = await db.query.gamesUploadClients.findFirst({ where: and(eq(gamesUploadClients.userId, input.userId), eq(gamesUploadClients.oauthClientId, input.oauthClientId)) });
+  return concurrent && !concurrent.revokedAt ? concurrent : null;
 }
 
-export async function verifyGamesUploadAccessToken(request: FastifyRequest, db: PlatformDb) {
+export async function verifyResourceAccessToken(request: FastifyRequest, db: PlatformDb, audience: string) {
   const token = bearer(request);
   if (!token) return null;
   const issuer = authIssuer();
-  const audience = gamesUploadResourceIdentifiers();
   let payload: { sub?: unknown; scope?: unknown; client_id?: unknown; azp?: unknown; client_name?: unknown };
   try {
     const headers = new Headers();
@@ -72,13 +73,13 @@ export async function verifyGamesUploadAccessToken(request: FastifyRequest, db: 
       if (typeof value === "string") headers.set(key, value);
       else if (Array.isArray(value)) for (const item of value) headers.append(key, item);
     }
-    if (!headers.has("resource")) headers.set("Resource", canonicalGamesUploadResourceUrl());
+    headers.set("Resource", audience);
     const apiOrigin = env.webPublicUrl.replace(/\/$/, "");
     const webRequest = new Request(new URL(request.url, `${apiOrigin}/`), { method: request.method, headers });
     payload = await verifyAccessTokenRequest(
       requestToResourceInput(webRequest),
       {
-        verifyOptions: { issuer, audience: audience[0]! },
+        verifyOptions: { issuer, audience },
         jwksUrl: `${issuer}/jwks`,
       },
     );
@@ -90,15 +91,22 @@ export async function verifyGamesUploadAccessToken(request: FastifyRequest, db: 
   const productUser = await productUserFromAuthUserId(db, authUserId);
   if (!productUser) return null;
   const scopes = scopeList(payload);
-  const oauthClientId = String(payload.client_id ?? payload.azp ?? "oauth-client");
+  const oauthClientId = String(payload.client_id ?? payload.azp ?? "");
+  if (!oauthClientId) return null;
+  const client = await db.query.oauthClients.findFirst({ where: eq(oauthClients.clientId, oauthClientId) });
+  if (!client || client.disabled) return null;
   const device = await ensureOAuthClient(db, {
     userId: productUser.id,
     oauthClientId,
-    clientName: String(payload.client_name ?? oauthClientId),
+    clientName: client.name ?? String(payload.client_name ?? oauthClientId),
     scopes,
   });
-  await db.update(gamesUploadClients).set({ lastUsedAt: new Date() }).where(eq(gamesUploadClients.id, device.id));
+  if (!device) return null;
   return { device, scopes, token, payload };
+}
+
+export function verifyGamesUploadAccessToken(request: FastifyRequest, db: PlatformDb) {
+  return verifyResourceAccessToken(request, db, canonicalGamesUploadResourceUrl());
 }
 
 export async function gamesUploadClient(request: FastifyRequest, db: PlatformDb, scope: GamesUploadScope) {

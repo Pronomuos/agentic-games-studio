@@ -6,7 +6,7 @@ import test from "node:test";
 import { packageBuild, packageSourceDir, publishGame } from "../packages/games-publish/src/index.js";
 import { packageFromVirtualFiles } from "../packages/games-publish/src/archive.js";
 import { runWithAuthToken } from "../packages/games-publish/src/auth-context.js";
-import { extractArchive, validateWebBuild } from "../apps/worker/src/creator-deploy.ts";
+import { extractArchive, validateWebBuild } from "../apps/platform-worker/src/deploy.ts";
 import { releaseContentHeaders } from "../packages/shared/src/release-mime.js";
 
 test("external web build packages and validates without source files", async () => {
@@ -31,7 +31,7 @@ test("missing assets and root-relative paths return actionable failures", async 
   const root = await mkdtemp(join(tmpdir(), "flumen-creator-test-"));
   try {
     await writeFile(join(root, "index.html"), '<script src="missing.js"></script>');
-    await assert.rejects(validateWebBuild(root, "html5"), /missing file/);
+    await assert.rejects(validateWebBuild(root, "html5"), /Missing asset/);
     await writeFile(join(root, "index.html"), '<script src="/main.js"></script>');
     await assert.rejects(validateWebBuild(root, "html5"), /Root-relative asset/);
   } finally { await rm(root, { recursive: true, force: true }); }

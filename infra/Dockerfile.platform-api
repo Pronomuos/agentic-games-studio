@@ -5,8 +5,9 @@ COPY package.json pnpm-workspace.yaml pnpm-lock.yaml turbo.json tsconfig.base.js
 COPY patches ./patches
 COPY packages/shared ./packages/shared
 COPY packages/platform-db ./packages/platform-db
+COPY packages/platform-publish ./packages/platform-publish
 COPY apps/platform-api ./apps/platform-api
 RUN pnpm install --frozen-lockfile
-RUN pnpm --filter @flumen/shared build && pnpm --filter @flumen/platform-db build && pnpm --filter @flumen/platform-api build
+RUN pnpm --filter @flumen/shared build && pnpm --filter @flumen/platform-db build && pnpm --filter @flumen/platform-publish build && pnpm --filter @flumen/platform-api build
 WORKDIR /app/apps/platform-api
 CMD ["node", "dist/index.js"]

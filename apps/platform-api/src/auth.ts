@@ -24,7 +24,7 @@ import {
   users,
   type PlatformDb,
 } from "@flumen/platform-db";
-import { gamesUploadResourceIdentifiers } from "./games-upload-resource.js";
+import { oauthResourceIdentifiers } from "./games-upload-resource.js";
 import { env } from "./env.js";
 import { emailQueue } from "./queue.js";
 import { id, slugify } from "./ids.js";
@@ -33,13 +33,18 @@ const GAMES_UPLOAD_OAUTH_SCOPES = ["games:read", "games:write", "games:publish",
 
 export function createAuth(db: PlatformDb) {
   const webOrigin = env.webPublicUrl.replace(/\/$/, "");
-  const uploadResources = gamesUploadResourceIdentifiers();
+  const uploadResources = oauthResourceIdentifiers();
   const resourceOrigin = new URL(env.gamesUploadResourceUrl).origin;
   return betterAuth({
     baseURL: env.apiPublicUrl,
     basePath: "/api/auth",
     secret: env.authSecret,
     trustedOrigins: [webOrigin, resourceOrigin],
+    rateLimit: {
+      // Device Authorization otherwise permits only five lookups per code lifetime (30m).
+      // Override this read endpoint; approval, sign-in and token limits stay intact.
+      customRules: { "/device": { window: 60, max: 30 } },
+    },
     database: drizzleAdapter(db, {
       provider: "pg",
       schema: {
@@ -70,6 +75,8 @@ export function createAuth(db: PlatformDb) {
         loginPage: `${webOrigin}/sign-in`,
         consentPage: `${webOrigin}/oauth/consent`,
         resources: uploadResources,
+        clientRegistrationDefaultResources: uploadResources,
+        clientRegistrationAllowedResources: uploadResources,
         scopes: [...GAMES_UPLOAD_OAUTH_SCOPES],
         allowDynamicClientRegistration: true,
         allowUnauthenticatedClientRegistration: true,

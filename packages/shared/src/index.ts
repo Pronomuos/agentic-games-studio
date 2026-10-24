@@ -12,3 +12,7 @@ export * from "./llm-env.js";
 export * from "./opencode-usage.js";
 export * from "./creator-artifact-path.js";
 export * from "./publish-status.js";
+
+export * from "./game-runtime.js";
+
+export * from "./deploy-kind.js";

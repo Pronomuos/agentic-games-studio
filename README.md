@@ -147,7 +147,7 @@ Forgejo is internal-only in production. Run `pnpm bootstrap:forgejo` once after 
 
 In the Telegram Mini App, **Create → Publish from your agent** creates a game draft and displays a one-time connection code. The user must approve the requesting device in the Mini App. A connected device can list that user's external games and upload a ready browser build, but it cannot make a game public. Only the user can preview and press **Publish**. Revoking the device in the Mini App disables further uploads.
 
-Flumen Platform game uploads use `@flumen-publish/games` CLI (`flumen-publish login`, `whoami`, `games publish`, `games list`, `games status`, `logout`). Set `FLUMEN_API_URL` and `FLUMEN_GAMES_UPLOAD_RESOURCE_URL`. Credentials: `~/.config/flumen/auth.json` or OS keyring; CI: `FLUMEN_TOKEN`.
+Flumen Platform game uploads use `@flumen-publish/games` CLI **`flumen-publish`** (`login`, `whoami`, `games publish`, `games list`, `games status`, `logout`). Credentials: `~/.config/flumen/auth.json` or OS keyring; CI: `FLUMEN_TOKEN`.
 
 Pass either a finished Web export directory with `index.html` at its root, or a source project with `package.json`. HTML/Three.js, Unity WebGL and Godot Web exports are supported. Source projects are built in the isolated build environment. The CLI rejects links, secrets and oversized trees; the Worker verifies SHA-256, safely extracts the archive, checks its entrypoint and referenced static assets, and atomically switches the game to the new files. A failed publication reports an actionable error and build log while the previous working version stays online.
 
@@ -168,7 +168,7 @@ packages/platform-db Platform Postgres schema (Better Auth + social)
 packages/db       Drizzle schema + repos; Chat/Builder control plane is grouped in repos/agents/
 packages/queue    Server-only BullMQ queue names, policies and producers
 packages/repository Forgejo API and safe simple-git operations
-packages/games-publish (`@flumen-publish/games`) CLI for external game uploads
+packages/games-publish (`@flumen-publish/games`, CLI `flumen-publish`) for external game uploads
 packages/shared   IDs, jobs, R2 keys, LLM env helpers
 packages/telegram Messages + inline keyboards
 templates/threejs Default game template copied into sandbox
@@ -185,3 +185,7 @@ pnpm run test:agent-pipeline   # template build smoke (no LLM)
 ## License
 
 Private / all rights reserved unless otherwise noted in the repository.
+
+### Multiplayer game servers
+
+Source projects can include `flumen.json` to publish a browser client and an isolated Node.js 24 HTTP/WebSocket server together. Servers start on player demand and sleep after 15 idle minutes. See [game server hosting](docs/game-runtime.md) for the author contract, the Colyseus example, runtime VM setup, limits and validation. Hosting is disabled until the dedicated runtime is configured and checked.

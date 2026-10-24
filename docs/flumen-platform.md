@@ -102,3 +102,5 @@ DATABASE_URL=... PLATFORM_DATABASE_URL=... pnpm import:platform:legacy game_1 ga
 ```
 
 Команда идемпотентна, копирует только опубликованный live build и записывает соответствие в `platform_legacy_imports`.
+
+Multiplayer runtime hosting is documented in `docs/game-runtime.md`; OAuth HTTP MCP publishing is documented in `docs/http-mcp.md`. Both transports use the shared `@flumen/platform-publish` service. CLI uploads remain private drafts until the author publishes them in the editor.

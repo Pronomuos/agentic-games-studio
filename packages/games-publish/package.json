@@ -3,7 +3,9 @@
   "version": "3.0.0",
   "description": "Upload interactive worlds as drafts to Flumen",
   "type": "module",
-  "publishConfig": { "access": "public" },
+  "publishConfig": {
+    "access": "public"
+  },
   "bin": {
     "flumen-publish": "./dist/cli.js"
   },
@@ -11,7 +13,8 @@
     ".": "./dist/index.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md"
   ],
   "scripts": {
     "build": "tsc",

@@ -53,7 +53,8 @@ export async function uploadGameArtifact(root: string, gameId: string, generatio
 }
 
 export function validArtifactPrefix(prefix: string) {
-  return /^games\/game_[a-f0-9]+\/\d+$/.test(prefix)
+  return /^runtime\/game_[a-f0-9]+\/srv_game_[a-f0-9]+_\d+$/.test(prefix)
+    || /^games\/game_[a-f0-9]+\/\d+$/.test(prefix)
     || /^drafts\/game_[a-f0-9]+(?:\/\d+\/build)?$/.test(prefix)
     || /^previews\/game_[a-f0-9]+$/.test(prefix)
     || /^thumbnails\/game_[a-f0-9]+$/.test(prefix)
@@ -62,7 +63,7 @@ export function validArtifactPrefix(prefix: string) {
 }
 
 function cleanupBucket(prefix: string) {
-  return (prefix.startsWith("uploads/") || prefix.startsWith("drafts/")) ? env.uploadBucket : env.releaseBucket;
+  return (prefix.startsWith("uploads/") || prefix.startsWith("drafts/") || prefix.startsWith("runtime/")) ? env.uploadBucket : env.releaseBucket;
 }
 
 function localCleanupRoot(prefix: string) {

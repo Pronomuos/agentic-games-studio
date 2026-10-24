@@ -28,6 +28,7 @@ export async function reconcileWaitingUploads(
   const waiting = await db.query.games.findMany({ where: eq(games.publishStatus, "uploading"), limit: 100 });
   const objectStorage = storageClient();
   for (const game of waiting) {
+    if (!game.publishSha256) continue;
     if (!await uploadArchiveReady(game, objectStorage)) continue;
     const updated = await advancePublishAfterUpload(db, game.id, game.publishGeneration);
     if (updated) await enqueue(game.id, game.publishGeneration);
