@@ -17,8 +17,8 @@ import { changeDraft, draftDto, DraftError, promoteDraft, storeDraftMedia } from
 
 export function registerWorldDraftRoutes(app: FastifyInstance, db: PlatformDb, auth: PlatformAuth) {
   for (const base of ["/api/studio", "/api/games-upload"]) {
-    async function owner(request: FastifyRequest, write = false) {
-      if (base === "/api/games-upload") return (await gamesUploadClient(request, db, write ? "games:write" : "games:read"))?.userId;
+    async function owner(request: FastifyRequest, scope: "games:read" | "games:write" | "games:publish" = "games:read") {
+      if (base === "/api/games-upload") return (await gamesUploadClient(request, db, scope))?.userId;
       const origin = request.headers.origin;
       if (origin && ![new URL(env.webPublicUrl).origin, new URL(env.apiPublicUrl).origin].includes(origin)) return undefined;
       return (await productUser(request, db, auth))?.id;
@@ -29,14 +29,14 @@ export function registerWorldDraftRoutes(app: FastifyInstance, db: PlatformDb, a
       return game?.draftRevision ? draftDto(game) : reply.code(404).send({ error: "not_found" });
     });
     app.patch<{ Params: { gameId: string }; Body: { version: number; title?: string; description?: string; visibility?: string } }>(`${base}/games/:gameId/draft`, async (req, reply) => {
-      const userId = await owner(req, true); if (!userId) return reply.code(401).send({ error: "unauthorized" });
+      const userId = await owner(req, "games:write"); if (!userId) return reply.code(401).send({ error: "unauthorized" });
       const b = req.body;
       if (!b || (b.title !== undefined && (typeof b.title !== "string" || b.title.length > 100)) || (b.description !== undefined && (typeof b.description !== "string" || b.description.length > 5000)) || (b.visibility !== undefined && !["public", "unlisted"].includes(b.visibility))) return reply.code(400).send({ error: "invalid_input" });
       try { return draftDto(await changeDraft(db, userId, req.params.gameId, b.version, d => ({ ...d, ...(b.title !== undefined ? { title: b.title } : {}), ...(b.description !== undefined ? { description: b.description } : {}), ...(b.visibility ? { visibility: b.visibility as "public" | "unlisted" } : {}) }))); }
       catch (e) { if (e instanceof DraftError) return reply.code(e.status).send({ error: e.code }); throw e; }
     });
     for (const media of ["video", "cover"] as const) app.put<{ Params: { gameId: string } }>(`${base}/games/:gameId/draft/${media}`, { bodyLimit: media === "video" ? 100 * 1024 * 1024 : 10 * 1024 * 1024 }, async (req, reply) => {
-      const userId = await owner(req, true); if (!userId) return reply.code(401).send({ error: "unauthorized" });
+      const userId = await owner(req, "games:write"); if (!userId) return reply.code(401).send({ error: "unauthorized" });
       const version = Number(req.headers["x-draft-version"]);
       const game = await db.query.games.findFirst({ where: and(eq(games.id, req.params.gameId), eq(games.ownerId, userId)) });
       if (!game?.draftRevision) return reply.code(404).send({ error: "not_found" });
@@ -61,17 +61,17 @@ export function registerWorldDraftRoutes(app: FastifyInstance, db: PlatformDb, a
       } catch (e) { if (e instanceof DraftError) return reply.code(e.status).send({ error: e.code }); req.log.warn(e, "Preview upload failed"); return reply.code(400).send({ error: "invalid_media" }); }
       finally { await rm(temp, { recursive: true, force: true }); }
     });
-  }
-  // Deliberately cookie-session only: an agent can prepare a draft, never publish it.
-  app.post<{ Params: { gameId: string }; Body: { version: number } }>("/api/studio/games/:gameId/draft/publish", async (req, reply) => {
+  // Both transports publish the exact reviewed revision; CLI requires games:publish.
+  app.post<{ Params: { gameId: string }; Body: { version: number } }>(`${base}/games/:gameId/draft/publish`, async (req, reply) => {
     const origin = req.headers.origin;
     if (origin && ![new URL(env.webPublicUrl).origin, new URL(env.apiPublicUrl).origin].includes(origin)) return reply.code(403).send({ error: "forbidden" });
     if (!req.headers["content-type"]?.startsWith("application/json")) return reply.code(415).send({ error: "invalid_input" });
-    const user = await productUser(req, db, auth); if (!user) return reply.code(401).send({ error: "unauthorized" });
+    const userId = await owner(req, "games:publish"); if (!userId) return reply.code(401).send({ error: "unauthorized" });
+    if (!Number.isSafeInteger(req.body?.version) || req.body.version < 1) return reply.code(400).send({ error: "invalid_version" });
     try { return await db.transaction(async tx => {
       await runtimeLock(tx);
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${req.params.gameId}))`);
-      const game = await tx.query.games.findFirst({ where: and(eq(games.id, req.params.gameId), eq(games.ownerId, user.id)) });
+      const game = await tx.query.games.findFirst({ where: and(eq(games.id, req.params.gameId), eq(games.ownerId, userId)) });
       if (!game?.draftRevision) throw new DraftError("not_found", 404);
       const d = game.draftRevision;
       if (d.version !== req.body?.version || d.generation !== game.publishGeneration) throw new DraftError("draft_conflict");
@@ -86,12 +86,13 @@ export function registerWorldDraftRoutes(app: FastifyInstance, db: PlatformDb, a
         await tx.update(runtimeVersions).set({ artifactUrl: promoted.artifactUrl, artifactPrefix: promoted.artifactPrefix }).where(eq(runtimeVersions.id, runtimeId));
         await activateRuntimeVersion(tx, game.id, runtimeId);
       }
-      await tx.update(games).set({ ...promoted, title: d.title.trim(), slug: slugify(d.title), description: d.description.trim(), engine: d.engine, visibility: d.visibility, publishedAt: game.publishedAt ?? new Date(), draftRevision: { ...d, published: true }, updatedAt: new Date() }).where(eq(games.id, game.id));
+      await tx.update(games).set({ ...promoted, title: d.title.trim(), slug: slugify(d.title), description: d.description.trim(), ...(d.category !== undefined ? { category: d.category } : {}), ...(d.tags !== undefined ? { tags: d.tags } : {}), engine: d.engine, visibility: d.visibility, publishedAt: game.publishedAt ?? new Date(), draftRevision: { ...d, published: true }, updatedAt: new Date() }).where(eq(games.id, game.id));
       if (game.visibility !== "public" && d.visibility === "public") {
-        const followers = await tx.select().from(creatorFollows).where(eq(creatorFollows.creatorId, user.id));
-        for (const follower of followers) await tx.insert(notifications).values({ id: id("ntf"), userId: follower.followerId, actorUserId: user.id, gameId: game.id, type: "creator_published", dedupeKey: `published:${game.id}:${d.generation}:${follower.followerId}` }).onConflictDoNothing();
+        const followers = await tx.select().from(creatorFollows).where(eq(creatorFollows.creatorId, userId));
+        for (const follower of followers) await tx.insert(notifications).values({ id: id("ntf"), userId: follower.followerId, actorUserId: userId, gameId: game.id, type: "creator_published", dedupeKey: `published:${game.id}:${d.generation}:${follower.followerId}` }).onConflictDoNothing();
       }
       return { gameId: game.id, publicUrl };
     }); } catch (e) { if (e instanceof DraftError) return reply.code(e.status).send({ error: e.code }); throw e; }
   });
+  }
 }

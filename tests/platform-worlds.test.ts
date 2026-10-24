@@ -23,14 +23,21 @@ test("a personal profile includes models, learning worlds, experiments, and priv
   assert.ok(detail.description.length > 60);
 });
 
-test("public discovery and visitor profiles do not reveal private or link-only worlds", () => {
-  const feed = get<{ items: Game[] }>("/api/feed?tab=new");
-  assert.ok(feed.items.every((world) => world.visibility === "public"));
+test("link worlds appear in visitor profiles but stay out of discovery, while private worlds remain owner-only", () => {
+  for (const tab of ["play", "new", "following"]) {
+    const feed = get<{ items: Game[] }>(`/api/feed?tab=${tab}`);
+    assert.ok(feed.items.every((world) => world.visibility === "public"));
+  }
   request("/api/auth/sign-out", "POST");
   const visitor = get<Profile>("/api/creators/demo-player");
-  assert.ok(visitor.games.every((world) => world.visibility === "public"));
+  assert.ok(visitor.games.every((world) => world.visibility !== "private" && world.publishedAt));
+  assert.ok(visitor.games.some((world) => world.id === "world-night-drive" && world.visibility === "unlisted"));
+  assert.ok(visitor.games.some((world) => world.id === "world-tiny-island" && world.visibility === "unlisted"));
+  assert.ok(!visitor.games.some((world) => world.id === "world-cli-garden-draft"));
   assert.throws(() => get("/api/games/world-rainy-window"), /not_found/);
   assert.equal(get<GameDetail>("/api/games/world-night-drive").visibility, "unlisted");
+  for (const tab of ["play", "new"]) assert.ok(get<{ items: Game[] }>(`/api/feed?tab=${tab}`).items.every((world) => world.visibility === "public"));
+  assert.ok(!get<{ items: Game[] }>("/api/search?q=Nowhere").items.some((world) => world.id === "world-night-drive"));
   assert.equal(get<{ items: Game[] }>("/api/search?q=quiet%20afternoon").items.length, 0);
 });
 

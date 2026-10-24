@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { createServer } from "node:http";
+import { promisify } from "node:util";
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -233,4 +236,60 @@ test("Unity and Godot compressed assets have correct HTTP metadata", () => {
   assert.deepEqual(releaseContentHeaders("game.wasm.br"), { contentType: "application/wasm", contentEncoding: "br" });
   assert.deepEqual(releaseContentHeaders("game.data.gz"), { contentType: "application/octet-stream", contentEncoding: "gzip" });
   assert.deepEqual(releaseContentHeaders("game.pck"), { contentType: "application/octet-stream" });
+});
+
+
+test("CLI upload sends confirmed metadata in one command without a separate metadata update", async t => {
+  const root = await mkdtemp(join(tmpdir(), "flumen-upload-metadata-"));
+  await writeFile(join(root, "index.html"), "<h1>Garden</h1>");
+  const calls = [];
+  const server = createServer(async (req, res) => {
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    const body = JSON.parse(raw || "{}");
+    calls.push({ path: req.url, method: req.method, body });
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ gameId: "game_abc", status: "ready", requestKey: body.requestKey,
+      editorUrl: "https://example.com/workspace/worlds/game_abc/draft", publicUrl: null }));
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(async () => { await new Promise(resolve => server.close(resolve)); await rm(root, { recursive: true, force: true }); });
+  const env = { ...process.env, FLUMEN_API_URL: `http://127.0.0.1:${server.address().port}`, FLUMEN_TOKEN: "test-token" };
+  const cli = new URL("../packages/games-publish/src/cli.ts", import.meta.url).pathname;
+  const run = args => promisify(execFile)(process.execPath, ["--import", "tsx", cli, "games", "upload", "--dir", root, "--title", "A garden", "--no-open", ...args], { env, timeout: 10000 });
+  const { stdout } = await run(["--description", "Walk through my garden.", "--category", "nature", "--tags", "garden, relaxing", "--engine", "threejs", "--visibility", "public"]);
+  assert.equal(JSON.parse(stdout).status, "draft");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].path, "/api/games-upload/publish");
+  assert.equal(calls[0].method, "POST");
+  for (const [key, value] of Object.entries({ title: "A garden", description: "Walk through my garden.", category: "nature", engine: "threejs", visibility: "public" })) assert.equal(calls[0].body[key], value);
+  assert.deepEqual(calls[0].body.tags, ["garden", "relaxing"]);
+  await run(["--game", "game_abc"]);
+  assert.equal(calls.length, 2);
+  assert.equal("visibility" in calls[1].body, false, "omitted audience must be preserved on updates");
+  assert.equal("description" in calls[1].body, false);
+});
+
+test("CLI publication requires a reviewed version, returns the public URL, and never retries changed drafts", async t => {
+  const calls = [];
+  let changed = false;
+  const server = createServer(async (req, res) => {
+    let raw = ""; for await (const chunk of req) raw += chunk;
+    calls.push({ path: req.url, method: req.method, body: JSON.parse(raw || "{}") });
+    res.writeHead(changed ? 409 : 200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify(changed ? { error: "draft_conflict" } : { gameId: "game_abc", publicUrl: "https://example.com/worlds/game_abc/garden" }));
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const env = { ...process.env, FLUMEN_API_URL: `http://127.0.0.1:${server.address().port}`, FLUMEN_TOKEN: "test-token" };
+  const cli = new URL("../packages/games-publish/src/cli.ts", import.meta.url).pathname;
+  const run = args => promisify(execFile)(process.execPath, ["--import", "tsx", cli, "games", "publish", "game_abc", ...args], { env, timeout: 10000 });
+  for (const args of [[], ["--version", "0"], ["--version", "1.5"]]) await assert.rejects(run(args), /reviewed draft version/);
+  assert.equal(calls.length, 0);
+  const { stdout } = await run(["--version", "4"]);
+  assert.equal(JSON.parse(stdout).publicUrl, "https://example.com/worlds/game_abc/garden");
+  assert.deepEqual(calls, [{ path: "/api/games-upload/games/game_abc/draft/publish", method: "POST", body: { version: 4 } }]);
+  changed = true;
+  await assert.rejects(run(["--version", "4"]), /draft_conflict/);
+  assert.equal(calls.length, 2, "a conflict cannot silently select or publish a newer draft");
 });

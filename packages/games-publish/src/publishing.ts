@@ -54,7 +54,7 @@ function publishRequestKey(input: {
   sha256: string;
   kind: "source" | "static";
   engine: string;
-  visibility: "public" | "unlisted";
+  visibility?: "public" | "unlisted";
   projectSettings?: ProjectSettings;
   title?: string;
   description?: string;
@@ -70,7 +70,7 @@ function publishRequestKey(input: {
     sha256: input.sha256,
     kind: input.kind,
     engine: input.engine,
-    visibility: input.visibility,
+    visibility: input.visibility ?? null,
     projectSettings: input.projectSettings ?? null,
   })).digest("hex");
 }
@@ -126,7 +126,7 @@ async function startPublish(input: PublishGameInput & {
   sha256: string;
   kind: "source" | "static";
   engine: string;
-  visibility: "public" | "unlisted";
+  visibility?: "public" | "unlisted";
 }) {
   const { resolveAuthToken } = await import("./auth-context.js");
   const token = await resolveAuthToken();
@@ -195,7 +195,7 @@ export async function uploadWorld(input: PublishGameInput): Promise<{ gameId: st
       sha256: packaged.sha256,
       kind: packaged.kind ?? "static",
       engine: input.engine ?? packaged.engine,
-      visibility: input.visibility ?? "unlisted",
+      visibility: input.visibility,
     });
     if (result.status !== "ready" || !result.editorUrl) {
       const code = result.errorCode ?? "publish_failed";

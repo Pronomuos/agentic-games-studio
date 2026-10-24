@@ -133,6 +133,7 @@ export function WorldDraftPage() {
       <div hidden={step !== 3}>
       <div className="world-publish-visibility-heading"><h2>Choose who can access your world</h2><p>You can change this later in Workspace.</p></div>
       <label className="draft-visibility">Who can open it after publishing?<select value={fields.visibility} onChange={e => setFields({ ...fields, visibility: e.target.value as Fields["visibility"] })}><option value="unlisted">Anyone with the link</option><option value="public">Public · appears in Explore</option></select></label>
+      <p className="draft-muted">{fields.visibility === "unlisted" ? "Visible on your profile and accessible by link. Hidden from Feed and Explore." : "Visible on your profile, in Feed and Explore."}</p>
       <p className="draft-muted">Return to Details to review or change your title and optional description.</p>
       </div>
     </fieldset></section>

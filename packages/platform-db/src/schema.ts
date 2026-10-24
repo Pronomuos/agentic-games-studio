@@ -109,6 +109,7 @@ export type GamesUploadProjectSettings = {
 /** Unpublished revision of the same world; never exposed in public DTOs. */
 export type WorldDraft = {
   version: number; generation: number; title: string; description: string;
+  category?: string; tags?: string[];
   visibility: "public" | "unlisted"; engine: "threejs" | "unity_web" | "godot_web" | "html5";
   artifactPrefix: string | null;
   video: { key: string; contentType: string; duration: number; name: string } | null;

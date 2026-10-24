@@ -1,25 +1,27 @@
 # @flumen-publish/games
 
-CLI and SDK for uploading interactive worlds to Flumen. Version 3 uploads a **private draft**, builds and validates it, then opens its editor. The author adds a title, personal story and video preview, tests the world, and clicks **Publish world**. Updating an existing world also creates a draft: its live build, text and public link remain available until publication.
+CLI and SDK for uploading interactive worlds to Flumen. Version 3 uploads a **private draft**, builds and validates it, then opens its editor. Agents can pass title, description, category, tags, engine, cover and intended visibility directly with the upload. The author reviews these fields and the video preview, tests the world, then either clicks **Publish world** or explicitly asks the agent to publish that reviewed revision. Updating an existing world also creates a draft: its live build, text and public link remain available until publication.
 
 ```bash
 npx @flumen-publish/games@3 login
 npx @flumen-publish/games@3 games upload --dir ./dist --title "My little world"
-npx @flumen-publish/games@3 games upload --source . --title "A garden"
+npx @flumen-publish/games@3 games upload --source . --title "A garden" --description "Walk through my garden." --category nature --tags "garden,relaxing" --thumbnail ./cover.png --visibility unlisted
 npx @flumen-publish/games@3 games upload --game WORLD_ID --dir ./dist --title "My world" --no-open
 npx @flumen-publish/games@3 games draft WORLD_ID
 npx @flumen-publish/games@3 games update WORLD_ID --version 2 --description "What I made and wanted to share."
 npx @flumen-publish/games@3 games update WORLD_ID --version 3 --video ./walkthrough.mp4
 npx @flumen-publish/games@3 games update WORLD_ID --version 4 --thumbnail ./cover.png
+# Only after the author approves the latest reviewed revision:
+npx @flumen-publish/games@3 games publish WORLD_ID --version 5
 ```
 
 A non-empty `--title` (up to 100 characters) is required for every upload, including updates. Folder and archive names are never used as fallback titles. The description is optional, may be empty, and is limited to 5,000 characters. Agents must ask the author to confirm the title and whether to include a description, and wait for an explicit answer before uploading or changing either field.
 
-The upload result is `{ gameId, editorUrl, status: "draft" }`. `--no-open` and global `--json` suppress browser opening. If opening fails, the editor URL is still printed. A draft's default audience after publication is **Anyone with the link**. Uploading an update preserves the live audience. The CLI has no command to publish a prepared draft.
+The upload result is `{ gameId, editorUrl, status: "draft" }`. `--no-open` and global `--json` suppress browser opening. If opening fails, the editor URL is still printed. A draft's default audience after publication is **Anyone with the link**: visible on the author's profile and accessible by link, excluded from Feed, Explore and search. Omitting `--visibility` on an update preserves its intended audience; an explicit value sets the draft audience. Metadata passed with upload appears in Details without a separate `games update` command. It reaches the live world only after a separate publication command or editor action. `games publish WORLD_ID --version REVIEWED_VERSION` publishes a prepared draft. Agents must show the final fields and audience, ask for explicit publication approval, and wait for the answer. Approval to upload or edit metadata is not publication approval. The version is required: a changed revision returns a conflict and requires renewed review and approval. `games update` accepts `--visibility public|unlisted` to set the agreed audience before review.
 
 Video: MP4 with H.264 or WebM (VP8/VP9/AV1), up to 60 seconds and 100 MB; the server checks the actual file. A failed video replacement keeps the previous video. PNG/JPEG/WebP covers are optional; the editor can use a video frame as the cover. `games draft` returns the current version; updates use that version to reject conflicts instead of overwriting newer work.
 
-SDK exports `uploadWorld`, `getWorldDraft` and `updateGame`. The compatibility names `publishGame` and `games publish` also **upload a draft**; they no longer publish or return `publicUrl`. This is a breaking change from version 2. Old clients cannot bypass the draft workflow on the updated server; upgrade to version 3 to use the editor URL and versioned updates. Keep `gameId` for subsequent uploads so the world link, reactions and comments remain together.
+SDK exports `uploadWorld`, `getWorldDraft`, `updateGame` and `publishWorldDraft(gameId, reviewedVersion)`. The SDK compatibility name `publishGame` uploads a draft. In CLI 3, `games publish` publishes an existing reviewed draft; use `games upload` for files. Publication returns `{ gameId, publicUrl }`. This is a breaking change from version 2. Old uploads cannot bypass the draft workflow on the updated server; upgrade to version 3 for editor URLs, versioned edits and separate publication. Keep `gameId` for subsequent uploads so the world link, reactions and comments remain together.
 
 ## Environment
 

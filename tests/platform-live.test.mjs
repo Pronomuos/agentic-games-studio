@@ -64,6 +64,7 @@ test('real platform API, auth, PostgreSQL, queue and worker lifecycle', {skip: !
     assert.equal(detail.playUrl, body.url);
     hidden = (await request('/api/studio/publish/link', {cookie: owner.cookie, method: 'POST', body: {...metadata, title: 'Secret garden', url: 'https://secret.example/', visibility: 'unlisted', requestKey: randomUUID()}})).data;
     assert.equal((await request(`/api/games/${hidden.gameId}`)).data.visibility, 'unlisted');
+    assert.ok((await request(`/api/creators/${owner.profile.handle}`)).data.games.some(row => row.id === hidden.gameId));
     assert.ok(!(await request('/api/feed?tab=new')).data.items.some(row => row.id === hidden.gameId));
     await request('/api/studio/publish/link', {cookie: friend.cookie, method: 'POST', body: {...body, gameId: world.gameId, requestKey: randomUUID()}, status: 404});
   });

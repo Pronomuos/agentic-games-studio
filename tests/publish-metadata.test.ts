@@ -40,6 +40,10 @@ test("agent prompts require an explicit answer before writing metadata, includin
   for (const prompt of [publishInstructions(), publishInstructions({ title: "Prefilled", description: "", category: "other", visibility: "unlisted" }), draftInstructions("game_existing")]) {
     assert.match(prompt, /must ask and wait for my explicit answer/);
     assert.match(prompt, /optional, up to 5,000 characters/);
-    assert.match(prompt, /Never use.*(?:folder|archive).*fallback/);
+    assert.match(prompt, /ask for my explicit approval to publish this exact draft and wait for my answer/);
+    assert.match(prompt, /Approval of the title, description or upload is not permission to publish/);
+    assert.match(prompt, /games publish .*--version <reviewed-version>/);
+    assert.match(prompt, /--video <video-path>/);
+    assert.doesNotMatch(prompt, /Never use.*(?:folder|archive).*fallback/);
   }
 });
