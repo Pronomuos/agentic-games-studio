@@ -50,7 +50,7 @@ test("CLI draft upload preserves live metadata and returns the editor instead of
   assert.equal(row().publishGeneration, 1, "retry reuses the current draft generation");
 });
 
-test("MCP direct publication retains the shared service's existing behavior", async () => {
+test("browser direct publication retains the shared service's existing behavior", async () => {
   const { db, row } = database();
   const result = await service.startPublishForGame(db, "game_abc", "owner", metadata);
   assert.ok("game" in result);

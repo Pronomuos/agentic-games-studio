@@ -33,11 +33,11 @@ async function rpc(handler, method, params = {}) {
   return JSON.parse(data);
 }
 
-test("anonymous discovery advertises four tools, OAuth policies and complete file schemas", async () => {
+test("anonymous discovery advertises draft workflow tools, OAuth policies and complete file schemas", async () => {
   const handler = createMcpHandler(() => createFlumenMcpServer({}, async () => null));
   try {
     const { result } = await rpc(handler, "tools/list");
-    assert.deepEqual(result.tools.map(t => t.name), ["get_account", "list_games", "get_publish_status", "publish_game"]);
+    assert.deepEqual(result.tools.map(t => t.name), ["get_account", "list_games", "get_publish_status", "upload_world", "publish_game", "get_world_draft", "update_world_draft", "publish_world_draft"]);
     for (const tool of result.tools) assert.equal(tool.securitySchemes[0].type, "oauth2");
     const publish = result.tools.find(t => t.name === "publish_game");
     assert.deepEqual(publish._meta["openai/fileParams"], ["archive", "thumbnail"]);
@@ -55,9 +55,16 @@ test("anonymous discovery advertises four tools, OAuth policies and complete fil
 test("read-only token cannot publish", async () => {
   const handler = createMcpHandler(() => createFlumenMcpServer({}, async () => ({ device: { userId: "u" }, scopes: ["games:read"] })));
   try {
-    const call = await rpc(handler, "tools/call", { name: "publish_game", arguments: { title: "Test", files: [{ path: "index.html", content: "ok" }] } });
-    assert.equal(call.result.isError, true);
-    assert.match(call.result._meta["mcp/www_authenticate"][0], /insufficient_scope/);
+    for (const [name, args] of [
+      ["publish_game", { title: "Test", files: [{ path: "index.html", content: "ok" }] }],
+      ["upload_world", { title: "Test", files: [{ path: "index.html", content: "ok" }] }],
+      ["update_world_draft", { gameId: "game_a", version: 1, description: "edit" }],
+      ["publish_world_draft", { gameId: "game_a", version: 1 }],
+    ]) {
+      const call = await rpc(handler, "tools/call", { name, arguments: args });
+      assert.equal(call.result.isError, true);
+      assert.match(call.result._meta["mcp/www_authenticate"][0], /insufficient_scope/);
+    }
   } finally { await handler.close(); }
 });
 
@@ -169,7 +176,7 @@ test("OAuth, MCP publishing, recovery, ownership, revocation and CLI compatibili
     let gameId;
     await t.test("inline publication is durable, idempotent and reaches ready", async () => {
       const args = { title: `MCP ${identifier}`, visibility: "unlisted", files: [{ path: "index.html", content: "<h1>MCP ready</h1>" }] };
-      const [publication, concurrent] = await Promise.all([mcpCall("publish_game", args), mcpCall("publish_game", args)]);
+      const [publication, concurrent] = await Promise.all([mcpCall("upload_world", args), mcpCall("publish_game", args)]);
       assert.equal(publication.isError, undefined, JSON.stringify(publication)); assert.equal(concurrent.structuredContent.gameId, publication.structuredContent.gameId);
       gameId = publication.structuredContent.gameId; assert.equal(publication.structuredContent.status, "uploading");
       const replay = await mcpCall("publish_game", args); assert.equal(replay.structuredContent.gameId, gameId);
@@ -180,27 +187,55 @@ test("OAuth, MCP publishing, recovery, ownership, revocation and CLI compatibili
       assert.equal((await db.query.mcpIngestJobs.findFirst({ where: eq(mcpIngestJobs.id, job.id) })).input, null);
       await processPublish(db, gameId, 1);
       const status = await mcpCall("get_publish_status", { gameId }); assert.equal(status.structuredContent.status, "ready", JSON.stringify(status));
-      assert.match(status.structuredContent.publicUrl, /\/games\//);
-      game = await db.query.games.findFirst({ where: eq(games.id, gameId) }); assert.equal(game.visibility, "unlisted");
-      assert.match(await readFile(join(process.env.PLATFORM_LOCAL_RELEASES_ROOT, game.artifactPrefix, "index.html"), "utf8"), /MCP ready/);
+      assert.equal(status.structuredContent.publicUrl, null); assert.equal(status.structuredContent.draft, true);
+      const review = await mcpCall("get_world_draft", { gameId });
+      assert.match(review.structuredContent.previewUrl, /draft-preview/); assert.equal(review.structuredContent.visibility, "unlisted");
+      game = await db.query.games.findFirst({ where: eq(games.id, gameId) }); assert.equal(game.visibility, "private"); assert.equal(game.publishedAt, null);
+      assert.match(await readFile(join(process.env.PLATFORM_LOCAL_UPLOADS_ROOT, game.draftRevision.artifactPrefix, "index.html"), "utf8"), /MCP ready/);
+    });
+    await t.test("draft review, versioned edits and publication preserve live content until approval", async () => {
+      let review = (await mcpCall("get_world_draft", { gameId })).structuredContent;
+      assert.equal((await mcpCall("get_world_draft", { gameId: "game_not_owned" })).isError, true);
+      assert.equal((await mcpCall("publish_world_draft", { gameId, version: review.version })).content[0].text, "draft_incomplete");
+      const edited = await mcpCall("update_world_draft", { gameId, version: review.version, description: "Reviewed story", visibility: "unlisted" });
+      assert.equal(edited.isError, undefined, JSON.stringify(edited));
+      const forbiddenMedia = await mcpCall("update_world_draft", { gameId, version: edited.structuredContent.version, video: { file_id: "private-media", download_url: "https://127.0.0.1/secret" } });
+      assert.equal(forbiddenMedia.isError, true);
+      assert.equal((await mcpCall("get_world_draft", { gameId })).structuredContent.version, edited.structuredContent.version);
+      assert.equal((await mcpCall("update_world_draft", { gameId, version: review.version, title: "Stale" })).content[0].text, "draft_conflict");
+      assert.equal((await mcpCall("publish_world_draft", { gameId, version: review.version })).content[0].text, "draft_conflict");
+      const row = await db.query.games.findFirst({ where: eq(games.id, gameId) });
+      const key = `drafts/${gameId}/media/validated.mp4`;
+      const { mkdir } = await import("node:fs/promises");
+      await mkdir(join(process.env.PLATFORM_LOCAL_UPLOADS_ROOT, key, ".."), { recursive: true });
+      await writeFile(join(process.env.PLATFORM_LOCAL_UPLOADS_ROOT, key), "previously validated video");
+      await db.update(games).set({ draftRevision: { ...row.draftRevision, video: { key, contentType: "video/mp4", duration: 1, name: "preview.mp4" } } }).where(eq(games.id, gameId));
+      const approved = await mcpCall("publish_world_draft", { gameId, version: edited.structuredContent.version });
+      assert.equal(approved.isError, undefined, JSON.stringify(approved)); assert.match(approved.structuredContent.publicUrl, /\/worlds\//);
+      const repeated = await mcpCall("publish_world_draft", { gameId, version: edited.structuredContent.version });
+      assert.deepEqual(repeated.structuredContent, approved.structuredContent);
+      const status = (await mcpCall("get_publish_status", { gameId })).structuredContent;
+      assert.equal(status.draft, false); assert.equal(status.publicUrl, approved.structuredContent.publicUrl);
+      review = (await mcpCall("get_world_draft", { gameId })).structuredContent;
+      assert.equal(review.published, true); assert.equal(review.description, "Reviewed story");
     });
     await t.test("failed replacement keeps live artifact and sanitizes URL errors", async () => {
       const original = await db.query.games.findFirst({ where: eq(games.id, gameId) });
-      await mcpCall("publish_game", { gameId, archive: { file_id: "expired-file", download_url: "https://127.0.0.1/archive?secret=hidden" } });
+      await mcpCall("publish_game", { gameId, title: `MCP ${identifier}`, archive: { file_id: "expired-file", download_url: "https://127.0.0.1/archive?secret=hidden" } });
       const jobs = await db.query.mcpIngestJobs.findMany({ where: eq(mcpIngestJobs.gameId, gameId) });
       await processMcpIngest(db, jobs.find(j => j.generation === 2).id, async () => {});
       const status = await mcpCall("get_publish_status", { gameId }); assert.equal(status.structuredContent.status, "failed"); assert.doesNotMatch(JSON.stringify(status), /hidden|127\.0\.0\.1\/archive/);
       const current = await db.query.games.findFirst({ where: eq(games.id, gameId) }); assert.equal(current.artifactPrefix, original.artifactPrefix);
     });
     await t.test("overlapping requests cannot commit a superseded job", async () => {
-      await mcpCall("publish_game", { gameId, files: [{ path: "index.html", content: "older" }] });
-      await mcpCall("publish_game", { gameId, files: [{ path: "index.html", content: "newer" }] });
+      await mcpCall("publish_game", { gameId, title: `MCP ${identifier}`, files: [{ path: "index.html", content: "older" }] });
+      await mcpCall("publish_game", { gameId, title: `MCP ${identifier}`, files: [{ path: "index.html", content: "newer" }] });
       const jobs = await db.query.mcpIngestJobs.findMany({ where: eq(mcpIngestJobs.gameId, gameId) });
       await processMcpIngest(db, jobs.find(j => j.generation === 3).id, async () => {});
       assert.equal((await db.query.mcpIngestJobs.findFirst({ where: eq(mcpIngestJobs.generation, 3) })).state, "superseded");
       await processMcpIngest(db, jobs.find(j => j.generation === 4).id, async () => {}); await processPublish(db, gameId, 4);
       const current = await db.query.games.findFirst({ where: eq(games.id, gameId) }); assert.equal(current.publishStatus, "ready");
-      assert.equal(await readFile(join(process.env.PLATFORM_LOCAL_RELEASES_ROOT, current.artifactPrefix, "index.html"), "utf8"), "newer");
+      assert.equal(await readFile(join(process.env.PLATFORM_LOCAL_UPLOADS_ROOT, current.draftRevision.artifactPrefix, "index.html"), "utf8"), "newer");
     });
     await t.test("refresh token works, CLI resource remains supported and is rejected by MCP", async () => {
       const refresh = await request(new URL(metadata.token_endpoint).pathname, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "refresh_token", client_id: client.client_id, refresh_token: mcpToken.refresh_token, resource: `${base}/mcp` }) });
@@ -222,7 +257,9 @@ test("OAuth, MCP publishing, recovery, ownership, revocation and CLI compatibili
       });
       await processPublish(db, zipGameId, 1);
       assert.equal((await mcpCall("get_publish_status", { gameId: zipGameId })).structuredContent.status, "ready");
-      assert.match((await db.query.games.findFirst({ where: eq(games.id, zipGameId) })).thumbnailUrl, /thumbnails\/.*\.png$/);
+      const row = await db.query.games.findFirst({ where: eq(games.id, zipGameId) });
+      assert.equal(row.thumbnailUrl, null); assert.match(row.draftRevision.coverKey, /^drafts\/.*\.png$/);
+      assert.ok((await readFile(join(process.env.PLATFORM_LOCAL_UPLOADS_ROOT, row.draftRevision.coverKey))).length > 0);
     });
     await t.test("expired inputs fail and discard their file references", async () => {
       const publication = await mcpCall("publish_game", { title: `Expired ${identifier}`, files: [{ path: "index.html", content: "expired" }] });
@@ -255,7 +292,7 @@ test("OAuth, MCP publishing, recovery, ownership, revocation and CLI compatibili
       assert.deepEqual(enqueued, [{ gameId: id, generation: 1 }]);
       const game = await db.query.games.findFirst({ where: eq(games.id, id) }); assert.equal(game.publishKind, "source"); assert.equal(game.publishStatus, "building");
     });
-    await t.test("CLI REST publication still uploads and publishes an archive", async () => {
+    await t.test("CLI REST upload still builds a private draft", async () => {
       const cli = await tokenFor(`${base}/api/games-upload`);
       const bytes = await readFile(join(temp, "static.zip"));
       const headers = { Authorization: `Bearer ${cli.access_token}`, "Content-Type": "application/json" };

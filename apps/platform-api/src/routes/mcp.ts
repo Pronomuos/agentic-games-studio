@@ -1,28 +1,32 @@
 import { createHash } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { createMcpHandler, McpServer, type CallToolResult, type Tool } from "@modelcontextprotocol/server";
 import { toNodeHandler } from "@modelcontextprotocol/node";
 import { z } from "zod/v4";
 import type { PlatformDb, McpPublishInput } from "@flumen/platform-db";
-import { createPublishService, validateVirtualFiles, validateDownloadUrl } from "@flumen/platform-publish";
+import { createPublishService, validateVirtualFiles, validateDownloadUrl, downloadFile } from "@flumen/platform-publish";
 import { env } from "../env.js";
 import { authIssuer } from "../auth-forward.js";
 import { canonicalMcpResourceUrl } from "../games-upload-resource.js";
 import { verifyResourceAccessToken, type GamesUploadScope } from "../games-upload-auth.js";
 import { enqueueArtifactCleanup, enqueuePublish, enqueueMcpIngest } from "../queue.js";
 import { and, eq } from "drizzle-orm";
-import { mcpIngestJobs } from "@flumen/platform-db";
+import { games, mcpIngestJobs } from "@flumen/platform-db";
+import { changeDraft, draftDto, DraftError, publishReviewedDraft, storeValidatedDraftMedia } from "../services/world-drafts.js";
 
 const FileInput = z.object({
   download_url: z.string().max(16_384), file_id: z.string().min(1).max(512),
   mime_type: z.string().max(200).optional(), file_name: z.string().max(512).optional(),
 }).strict();
 export const PublishInput = z.object({
-  gameId: z.string().max(128).optional(), title: z.string().min(1).max(100).optional(),
-  description: z.string().max(10_000).optional(), category: z.string().max(40).optional(),
+  gameId: z.string().min(1).max(128).optional(), title: z.string().trim().min(1).max(100),
+  description: z.string().max(5000).optional(), category: z.string().max(40).optional(),
   tags: z.array(z.string().max(80)).max(12).optional(),
   engine: z.enum(["html5", "threejs", "unity_web", "godot_web"]).optional(),
-  kind: z.enum(["source", "static"]).optional(), visibility: z.enum(["public", "unlisted"]).default("public"),
+  kind: z.enum(["source", "static"]).optional(), visibility: z.enum(["public", "unlisted"]).optional(),
   archive: FileInput.optional(), thumbnail: FileInput.optional(),
   files: z.array(z.object({ path: z.string().max(1024), content: z.string(), encoding: z.enum(["utf8", "base64"]).optional() }).strict()).max(10_000).optional(),
 }).strict();
@@ -48,12 +52,12 @@ export function mcpRequestKey(input: z.infer<typeof PublishInput>) {
 }
 
 export function createFlumenMcpServer(db: PlatformDb, authenticate: () => Promise<Principal | null>) {
-  const server = new McpServer({ name: "flumen-games", version: "1.0.0" }, { maxToolInputElements: 60_000 });
+  const server = new McpServer({ name: "flumen-games", version: "2.0.0" }, { maxToolInputElements: 60_000 });
   const descriptors: Tool[] = [];
   function register(name: string, title: string, description: string, schema: z.ZodObject, scope: GamesUploadScope,
     run: (args: Record<string, unknown>, principal: Principal) => Promise<unknown>, extra: Record<string, unknown> = {}) {
     const securitySchemes = [{ type: "oauth2", scopes: [scope] }];
-    const annotations = { readOnlyHint: scope === "games:read", destructiveHint: scope !== "games:read", openWorldHint: scope !== "games:read", idempotentHint: true };
+    const annotations = { readOnlyHint: scope === "games:read", destructiveHint: scope !== "games:read", openWorldHint: scope !== "games:read", idempotentHint: name !== "update_world_draft" };
     const meta = { securitySchemes, ...extra };
     server.registerTool(name, { title, description, inputSchema: schema, annotations, _meta: meta }, async args => {
       const principal = await authenticate();
@@ -76,15 +80,14 @@ export function createFlumenMcpServer(db: PlatformDb, authenticate: () => Promis
     }, { "openai/profile": true });
   register("list_games", "Your Flumen games", "List your games. Optionally filter by title or ID.", z.object({ query: z.string().max(200).optional() }).strict(), "games:read",
     async (args, principal) => ({ games: await service.listGames(db, principal.device.userId, args.query as string | undefined) }));
-  register("get_publish_status", "Publication status", "Check a game's publication. Poll while uploading or processing; return its URL when ready or report build errors.", z.object({ gameId: z.string().min(1).max(128) }).strict(), "games:read",
+  register("get_publish_status", "Upload and build status", "Poll while uploading or processing. Ready means the draft build is ready for review, not published. Return editorUrl or build errors; get_world_draft returns the playable preview and current version.", z.object({ gameId: z.string().min(1).max(128) }).strict(), "games:read",
     async (args, principal) => {
       const status = await service.getPublishStatus(db, principal.device.userId, String(args.gameId));
       if (!status) throw new Error("game_not_found");
       const { requestKey: _key, ...visible } = status;
       return visible;
     });
-  register("publish_game", "Publish a Flumen game", "Publish a ZIP attachment or inline files. Supply exactly one of archive or files. Supply title for a new game or gameId to update your game. flumen.json configures client and server builds. Public by default; use unlisted for a private link. Returns immediately: poll get_publish_status until ready or failed.", PublishInput, "games:publish",
-    async (args, principal) => {
+  const upload = async (args: Record<string, unknown>, principal: Principal) => {
       const input = PublishInput.parse(args);
       if (Boolean(input.archive) === Boolean(input.files)) throw new Error("provide_archive_or_files");
       if (!input.gameId && !input.title?.trim()) throw new Error("title_required");
@@ -95,15 +98,55 @@ export function createFlumenMcpServer(db: PlatformDb, authenticate: () => Promis
       const game = await service.resolvePublishGame(db, principal.device.userId, principal.device.id, input);
       if (!game) throw new Error("game_not_found");
       const started = await service.startPublishForGame(db, game.id, principal.device.userId, {
-        ...input, engine: input.engine ?? "html5", requestKey: mcpRequestKey(input), ingestInput,
+        ...input, saveAsDraft: true, engine: input.engine ?? "html5", requestKey: mcpRequestKey(input), ingestInput,
       });
       if ("error" in started) throw new Error(started.error);
       const job = await db.query.mcpIngestJobs.findFirst({ where: and(eq(mcpIngestJobs.gameId, game.id), eq(mcpIngestJobs.generation, started.game.publishGeneration), eq(mcpIngestJobs.state, "pending")) });
       // The database record is the outbox; the reconciler retries a Redis outage.
       if (job) void enqueueMcpIngest(job.id).catch(() => undefined);
       const { requestKey: _key, ...visible } = service.publishDto(started.game);
-      return { ...visible, publicUrl: visible.publicUrl ?? `${env.webPublicUrl.replace(/\/$/, "")}/games/${started.game.id}/${started.game.slug}` };
-    }, { "openai/fileParams": ["archive", "thumbnail"] });
+      return visible;
+    };
+  const uploadDescription = "Upload a ZIP attachment or inline files as a private draft; this never publishes. Supply exactly one of archive or files and an author-confirmed title (also for updates); confirm whether to include a description. gameId updates an existing world while preserving its live version. flumen.json configures client/server builds. New drafts default to unlisted; omitted visibility on updates preserves the audience. Poll get_publish_status, then get_world_draft for preview and review. Publication separately requires a video and explicit approval of the exact draft version.";
+  register("upload_world", "Upload a world draft", uploadDescription, PublishInput, "games:publish", upload, { "openai/fileParams": ["archive", "thumbnail"] });
+  register("publish_game", "Upload a draft (compatibility alias)", "Compatibility alias for upload_world. Despite its legacy name, it only uploads a private draft. " + uploadDescription, PublishInput, "games:publish", upload, { "openai/fileParams": ["archive", "thumbnail"] });
+  const gameIdSchema = z.string().min(1).max(128);
+  async function ownedDraft(gameId: string, userId: string) {
+    const game = await db.query.games.findFirst({ where: and(eq(games.id, gameId), eq(games.ownerId, userId)) });
+    if (!game?.draftRevision) throw new DraftError("not_found", 404);
+    return game;
+  }
+  register("get_world_draft", "Review a world draft", "Read the current draft version, title, description, audience, playable preview, cover, video and editor URL. Preview links expire. Show final fields and audience to the author before asking for publication approval.", z.object({ gameId: gameIdSchema }).strict(), "games:read",
+    async (args, principal) => draftDto(await ownedDraft(String(args.gameId), principal.device.userId)));
+  register("update_world_draft", "Edit a world draft", "Update agreed title, description or audience, or attach one video/thumbnail. Requires the exact current version; conflicts require re-reading and review. Video: MP4 H.264 or WebM, up to 60 seconds and 100 MiB. Cover: PNG/JPEG/WebP up to 10 MiB. Returns a new version. Never publishes. Send metadata and media in separate calls.", z.object({
+    gameId: gameIdSchema, version: z.number().int().positive(), title: z.string().trim().min(1).max(100).optional(), description: z.string().max(5000).optional(),
+    visibility: z.enum(["public", "unlisted"]).optional(), video: FileInput.optional(), thumbnail: FileInput.optional(),
+  }).strict(), "games:publish", async (args, principal) => {
+    const gameId = String(args.gameId), version = Number(args.version), userId = principal.device.userId;
+    const current = await ownedDraft(gameId, userId);
+    if (current.draftRevision!.version !== version || current.draftRevision!.published) throw new DraftError("draft_conflict");
+    const video = args.video as z.infer<typeof FileInput> | undefined, thumbnail = args.thumbnail as z.infer<typeof FileInput> | undefined;
+    const metadata = ["title", "description", "visibility"].some(key => args[key] !== undefined);
+    if ((video && thumbnail) || ((video || thumbnail) && metadata) || (!video && !thumbnail && !metadata)) throw new Error("provide_metadata_or_one_media_file");
+    if (video || thumbnail) {
+      const file = (video ?? thumbnail)!;
+      validateDownloadUrl(file.download_url);
+      const type = file.mime_type ?? (video ? "video/mp4" : "image/png");
+      if (!(video ? ["video/mp4", "video/webm"] : ["image/png", "image/jpeg", "image/webp"]).includes(type)) throw new Error("invalid_media_type");
+      const temp = await mkdtemp(join(tmpdir(), "flumen-mcp-media-"));
+      try {
+        const path = join(temp, "input");
+        await downloadFile(file.download_url, path, (video ? 100 : 10) * 1024 * 1024);
+        return draftDto(await storeValidatedDraftMedia(db, userId, gameId, version, video ? "video" : "cover", path, type, file.file_name ?? "preview"));
+      } finally { await rm(temp, { recursive: true, force: true }); }
+    }
+    return draftDto(await changeDraft(db, userId, gameId, version, d => ({ ...d,
+      ...(args.title !== undefined ? { title: String(args.title) } : {}), ...(args.description !== undefined ? { description: String(args.description) } : {}),
+      ...(args.visibility !== undefined ? { visibility: args.visibility as "public" | "unlisted" } : {}),
+    })));
+  }, { "openai/fileParams": ["video", "thumbnail"] });
+  register("publish_world_draft", "Publish an approved draft", "Publish only after the author explicitly approves the exact version shown by get_world_draft, including final title, description, video and audience. Upload/edit approval is not publication approval. Requires a ready build and video. If version changes, re-read, review and obtain renewed approval; never silently fetch a newer version.", z.object({ gameId: gameIdSchema, version: z.number().int().positive() }).strict(), "games:publish",
+    async (args, principal) => publishReviewedDraft(db, principal.device.userId, String(args.gameId), Number(args.version)));
   // SDK v2 does not yet surface ChatGPT's top-level securitySchemes extension.
   server.server.setRequestHandler("tools/list", async () => ({ tools: descriptors }));
   return server;

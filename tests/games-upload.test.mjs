@@ -270,6 +270,31 @@ test("CLI upload sends confirmed metadata in one command without a separate meta
   assert.equal("description" in calls[1].body, false);
 });
 
+test("ZIP streams declare their exact size for direct object-storage uploads", async t => {
+  let received;
+  let requestKey;
+  const server = createServer(async (req, res) => {
+    const chunks = []; for await (const chunk of req) chunks.push(chunk);
+    const bytes = Buffer.concat(chunks);
+    res.setHeader("Content-Type", "application/json");
+    if (req.method === "PUT") {
+      received = { length: req.headers["content-length"], transfer: req.headers["transfer-encoding"], bytes: bytes.length, authorization: req.headers.authorization };
+      res.end("{}");
+    } else if (req.method === "POST") {
+      requestKey = JSON.parse(bytes).requestKey;
+      res.end(JSON.stringify({ gameId: "game_size", generation: 1, requestKey, status: "uploading", upload: { direct: true, url: `http://127.0.0.1:${server.address().port}/object.zip` } }));
+    } else res.end(JSON.stringify({ gameId: "game_size", requestKey, status: "ready", editorUrl: "https://example.test/draft" }));
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const root = await mkdtemp(join(tmpdir(), "flumen-upload-size-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeFile(join(root, "index.html"), "<h1>Exact size</h1>");
+  await promisify(execFile)(process.execPath, ["--import", "tsx", new URL("../packages/games-publish/src/cli.ts", import.meta.url).pathname, "games", "upload", "--dir", root, "--title", "Size fixture", "--no-open"], { env: { ...process.env, FLUMEN_API_URL: `http://127.0.0.1:${server.address().port}`, FLUMEN_TOKEN: "private-flumen-token" }, timeout: 10000 });
+  assert.ok(received.bytes > 0); assert.equal(received.length, String(received.bytes));
+  assert.equal(received.transfer, undefined); assert.equal(received.authorization, undefined);
+});
+
 test("CLI publication requires a reviewed version, returns the public URL, and never retries changed drafts", async t => {
   const calls = [];
   let changed = false;

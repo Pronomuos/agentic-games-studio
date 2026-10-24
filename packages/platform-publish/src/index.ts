@@ -64,11 +64,12 @@ export function createPublishService(env: PublishConfig, enqueuePublish: (gameId
 
   function publishDto(game: typeof games.$inferSelect) {
     const publish = publishFields(game);
+    const draft = game.uploadToDraft && !game.draftRevision?.published;
     return {
       gameId: game.id,
-      publicUrl: game.uploadToDraft ? null : publicUrl(game),
+      publicUrl: draft ? null : publicUrl(game),
       editorUrl: `${env.webPublicUrl.replace(/\/$/, "")}/workspace/worlds/${encodeURIComponent(game.id)}/draft`,
-      draft: game.uploadToDraft,
+      draft,
       ...publish,
     };
   }

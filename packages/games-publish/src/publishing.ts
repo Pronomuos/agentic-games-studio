@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { extname, resolve } from "node:path";
-import { readFile, rm } from "node:fs/promises";
+import { readFile, rm, stat } from "node:fs/promises";
 import { packageArchiveFile, packageBuild, packageFromVirtualFiles, packageSourceDir, type VirtualFile } from "./archive.js";
 import { apiUrl, requestJson, type GameMetadata } from "./client.js";
 import { gamesUploadResourceUrl } from "./auth-config.js";
@@ -159,6 +159,7 @@ async function startPublish(input: PublishGameInput & {
     method: "PUT",
     headers: {
       "Content-Type": "application/zip",
+      "Content-Length": String((await stat(input.archive)).size),
       ...(started.upload.direct ? {} : { Authorization: `Bearer ${token}`, Resource: gamesUploadResourceUrl(), "X-Publish-Generation": String(started.generation) }),
     },
     body: createReadStream(input.archive) as unknown as RequestInit["body"],

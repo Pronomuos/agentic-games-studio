@@ -1,5 +1,6 @@
 import { createReadStream } from "node:fs";
-import { mkdir, mkdtemp, readFile, rename, rm, stat, unlink } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { mkdir, mkdtemp, readFile, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
@@ -43,11 +44,18 @@ export async function processMcpIngest(db: PlatformDb, ingestId: string, enqueue
     if ((await stat(archive)).size > env.maxArchiveBytes) throw new Error("file_too_large");
     const inspected = await inspectPublishArchive(archive, input.kind, env.maxFiles, env.maxExtractedBytes);
     let thumbnailUrl: string | undefined;
+    let draftCoverKey: string | undefined;
     if (input.thumbnail) {
       const thumbnail = join(temp, "thumbnail");
       await download(input.thumbnail.download_url, thumbnail, 10 * 1024 * 1024);
       const bytes = await readFile(thumbnail);
-      thumbnailUrl = await service.storeGameThumbnail(job.gameId, bytes, thumbnailType(bytes));
+      const contentType = thumbnailType(bytes);
+      if (current.uploadToDraft) {
+        draftCoverKey = `drafts/${job.gameId}/media/${randomUUID()}.${contentType === "image/jpeg" ? "jpg" : contentType.split("/")[1]}`;
+        const storage = storageClient();
+        if (storage) await storage.send(new PutObjectCommand({ Bucket: env.uploadBucket, Key: draftCoverKey, Body: bytes, ContentLength: bytes.length, ContentType: contentType, CacheControl: "private, no-store" }));
+        else { const target = join(env.localUploadsRoot, draftCoverKey); await mkdir(join(target, ".."), { recursive: true }); await writeFile(target, bytes); }
+      } else thumbnailUrl = await service.storeGameThumbnail(job.gameId, bytes, contentType);
     }
     // Avoid uploading a large object if a more recent request already won.
     if (!await db.query.games.findFirst({ where: generationWhere })) throw new Error("publication_superseded");
@@ -55,7 +63,7 @@ export async function processMcpIngest(db: PlatformDb, ingestId: string, enqueue
     uploadedKind = inspected.kind;
     if (storage) {
       await storage.send(new PutObjectCommand({ Bucket: env.uploadBucket, Key: publishUploadKey(job.gameId, job.generation, inspected.kind),
-        Body: createReadStream(archive), ContentType: "application/zip" }));
+        Body: createReadStream(archive), ContentLength: (await stat(archive)).size, ContentType: "application/zip" }));
     } else {
       await mkdir(env.localUploadsRoot, { recursive: true });
       const target = localPublishUploadPath(job.gameId, job.generation, inspected.kind);
@@ -65,7 +73,9 @@ export async function processMcpIngest(db: PlatformDb, ingestId: string, enqueue
     }
     committed = await db.transaction(async tx => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${job.gameId}))`);
+      const fresh = await tx.query.games.findFirst({ where: generationWhere });
       const [updated] = await tx.update(games).set({ publishKind: inspected.kind, publishEngine: input.engine ?? inspected.engine,
+        ...(fresh?.uploadToDraft && fresh.draftRevision ? { draftRevision: { ...fresh.draftRevision, engine: input.engine ?? inspected.engine, ...(draftCoverKey ? { coverKey: draftCoverKey } : {}) } } : {}),
         publishSha256: inspected.sha256, ...(thumbnailUrl ? { thumbnailUrl } : {}), publishUpdatedAt: new Date(), updatedAt: new Date(),
       }).where(generationWhere).returning();
       await tx.update(mcpIngestJobs).set({ state: updated ? "done" : "superseded", input: null, updatedAt: new Date() }).where(eq(mcpIngestJobs.id, job.id));

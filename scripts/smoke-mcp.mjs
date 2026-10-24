@@ -26,7 +26,9 @@ async function rpc(method, params) {
 const initialized = await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "flumen-production-smoke", version: "1.0.0" } });
 assert.equal(initialized.serverInfo.name, "flumen-games");
 const { tools } = await rpc("tools/list", {});
-assert.deepEqual(tools.map(tool => tool.name).sort(), ["get_account", "get_publish_status", "list_games", "publish_game"]);
+assert.deepEqual(tools.map(tool => tool.name).sort(), ["get_account", "get_publish_status", "get_world_draft", "list_games", "publish_game", "publish_world_draft", "update_world_draft", "upload_world"]);
+assert.ok(tools.find(tool => tool.name === "upload_world").inputSchema.required.includes("title"));
+assert.ok(tools.find(tool => tool.name === "publish_world_draft").inputSchema.required.includes("version"));
 for (const tool of tools) assert.equal(tool.securitySchemes[0].type, "oauth2");
 const call = await rpc("tools/call", { name: "get_account", arguments: {} });
 assert.equal(call.isError, true); assert.match(call._meta["mcp/www_authenticate"][0], /oauth-protected-resource\/mcp/);
