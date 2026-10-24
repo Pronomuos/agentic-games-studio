@@ -5,4 +5,4 @@ export const PRODUCT_WORDMARK = "flumen";
 /** Fallback avatar glyph when no user image (not a product logo). */
 export const PRODUCT_MARK = "f";
 /** Home “Publish” action — reuse in Studio empty state, connect, etc. */
-export const PUBLISH_PITCH = "Turn your ideas into playable worlds and publish them directly from your coding agent.";
+export const PUBLISH_PITCH = "Publish interactive worlds directly from your coding agent.";

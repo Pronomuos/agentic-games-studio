@@ -1,7 +1,7 @@
 {
   "name": "@flumen-publish/games",
-  "version": "2.2.0",
-  "description": "Publish browser games to Flumen with one CLI command",
+  "version": "3.0.0",
+  "description": "Upload interactive worlds as drafts to Flumen",
   "type": "module",
   "publishConfig": {
     "access": "public"

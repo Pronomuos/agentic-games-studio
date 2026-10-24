@@ -5,4 +5,3 @@ export function detectDeployKind(paths: string[], explicit?: "source" | "static"
   if (normalized.includes("index.html")) return "static";
   throw new Error("Could not detect deploy kind: include package.json or flumen.json (source), or index.html (static), or pass artifact explicitly");
 }
-

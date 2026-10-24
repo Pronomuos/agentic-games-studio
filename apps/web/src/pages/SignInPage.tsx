@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { extractOAuthQuery, continueOAuthAfterLogin, followOAuthRedirect } from "../lib/oauth-flow";
 import { useAuth } from "../state/auth";
+import { AccessCard } from "../components/AccessCard";
 
 /** OAuth loginPage target — opens auth modal, then resumes authorize/consent via oauth2/continue. */
 export function SignInPage() {
@@ -27,8 +28,7 @@ export function SignInPage() {
   }, [loading, oauthQuery, session]);
 
   return (
-    <div className="page connect-page">
-      <section className="connect-card">
+    <AccessCard>
         <h1>Sign in to Flumen</h1>
         <p>
           {session && oauthQuery
@@ -37,7 +37,7 @@ export function SignInPage() {
               ? "Signed in. You can close this tab or continue in the app that sent you here."
               : "Use the sign-in dialog to continue."}
         </p>
-      </section>
-    </div>
+      {!session && <button type="button" className="world-button primary-world access-wide" onClick={() => showAuth()}>Continue with Google</button>}
+    </AccessCard>
   );
 }

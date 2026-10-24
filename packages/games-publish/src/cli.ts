@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { listGames, publishGame, publishStatus } from "./index.js";
+import open from "open";
+import { listGames, uploadWorld, updateGame, getWorldDraft, publishStatus } from "./index.js";
 import { loginWithDeviceGrant, logout } from "./login.js";
 import { whoami } from "./whoami.js";
 import { parseCliArgv } from "./cli-args.js";
@@ -12,32 +13,37 @@ const GENERAL_HELP = `Flumen Publish
 Commands:
   ${CLI} login                         Sign in through the browser
   ${CLI} whoami                        Show the current account
-  ${CLI} games list                    List your games
-  ${CLI} games publish [options]       Build/upload and publish in one command
+  ${CLI} games list                    List your worlds
+  ${CLI} games upload [options]        Upload a private draft and open its editor
+  ${CLI} games draft <id>              Read a draft and its current version
+  ${CLI} games update <id> [options]   Update draft text or upload --video <path>
   ${CLI} games status <game-id>        Show the latest publish status
   ${CLI} logout                        Remove the saved login
 
-Run \`${CLI} games publish --help\` for publish options.`;
+Run \`${CLI} games upload --help\` for upload options.`;
 
-const PUBLISH_HELP = `Publish a game in one command
+const PUBLISH_HELP = `Upload a world as a private draft
 
-Static game (index.html is already present):
-  ${CLI} games publish --dir <folder> --title "My Game"
+Static world (index.html is already present):
+  ${CLI} games upload --dir <folder> --title "My world"
 
 Source project (Flumen installs dependencies and runs the build):
-  ${CLI} games publish --source <folder> --title "My Game"
+  ${CLI} games upload --source <folder> --title "My world"
 
 Options:
-  --game <id>           Update an existing game; omit to create or reuse by title
+  --game <id>           Update an existing world; omit to create or reuse by title
   --archive <zip>       Upload an existing ZIP instead of a directory
-  --title <text>        Required when creating a new game
-  --description <text>  Game description
-  --category <text>     Game category
+  --title <text>        Required title, 1–100 characters; confirm it with the author
+  --description <text>  Optional description, up to 5,000 characters
+  --category <text>     World category
   --engine <name>       html5, threejs, unity_web, or godot_web
-  --thumbnail <path>    PNG, JPEG, or WebP cover (sent with publish)
-  --visibility <value>  public (default) or unlisted
+  --thumbnail <path>    PNG, JPEG, or WebP cover for the draft
+  --visibility <value>  unlisted (default) or public after manual publishing
 
-For a multiplayer game, include flumen.json with client and server settings.
+  --no-open             Print the editor URL without opening the browser
+
+The world stays a draft until you click Publish world in the editor.
+For a multiplayer world, include flumen.json with client and server settings.
 Servers run on Node.js 24 and start when players arrive.
 
 Generated folders such as node_modules, .git, and .turbo are ignored.`;
@@ -81,7 +87,7 @@ async function main() {
     }
     if (subcommand === "list") {
       console.log(JSON.stringify(await listGames(option(gameArgs, "--query")), null, 2));
-    } else if (subcommand === "publish") {
+    } else if (subcommand === "upload" || subcommand === "publish") {
       if (gameArgs.includes("--help") || gameArgs.includes("-h")) {
         console.log(PUBLISH_HELP);
         return;
@@ -92,10 +98,11 @@ async function main() {
       const title = option(gameArgs, "--title");
       if (!buildDir && !sourceDir && !archivePath) {
         throw new Error(
-          `Usage: ${CLI} games publish (--dir <build-dir> | --source <dir> | --archive <zip>) [--game <id>] [--title <title>]`,
+          `Usage: ${CLI} games upload (--dir <build-dir> | --source <dir> | --archive <zip>) --title <title> [--game <id>]`,
         );
       }
-      console.log(JSON.stringify(await publishGame({
+      if (!title?.trim() || title.trim().length > 100) throw new Error("Provide --title with 1–100 characters. Ask the author to confirm the title before uploading.");
+      const result = await uploadWorld({
         gameId: option(gameArgs, "--game"),
         buildDir,
         sourceDir,
@@ -105,14 +112,24 @@ async function main() {
         description: option(gameArgs, "--description"),
         category: option(gameArgs, "--category"),
         thumbnailPath: option(gameArgs, "--thumbnail"),
-        visibility: option(gameArgs, "--visibility") === "unlisted" ? "unlisted" : "public",
+        visibility: option(gameArgs, "--visibility") === "public" ? "public" : "unlisted",
         engine: option(gameArgs, "--engine"),
-      }), null, 2));
+      });
+      console.log(JSON.stringify(result, null, 2));
+      if (!json && !gameArgs.includes("--no-open")) await open(result.editorUrl).catch(() => console.error(`Open your draft: ${result.editorUrl}`));
+    } else if (subcommand === "draft" || subcommand === "update") {
+      if (!gameArgs[0]) throw new Error(`Usage: ${CLI} games ${subcommand} <world-id>`);
+      const result = subcommand === "draft" ? await getWorldDraft(gameArgs[0]) : await updateGame(gameArgs[0], {
+        title: option(gameArgs, "--title"), description: option(gameArgs, "--description"),
+        version: option(gameArgs, "--version") ? Number(option(gameArgs, "--version")) : undefined,
+        videoPath: option(gameArgs, "--video"), thumbnailPath: option(gameArgs, "--thumbnail"),
+      });
+      console.log(JSON.stringify(result, null, 2));
     } else if (subcommand === "status") {
       if (!gameArgs[0]) throw new Error(`Usage: ${CLI} games status <game-id>`);
       console.log(JSON.stringify(await publishStatus(gameArgs[0]), null, 2));
     } else {
-      throw new Error(`Unknown games command: ${subcommand}. Try: list, publish, status`);
+      throw new Error(`Unknown games command: ${subcommand}. Try: list, upload, draft, update, status`);
     }
   } else {
     console.log(GENERAL_HELP);

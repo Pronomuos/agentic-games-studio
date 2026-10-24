@@ -1,6 +1,9 @@
 export type Creator = { id: string; handle: string; displayName: string; avatarUrl: string | null };
 
 export type Game = {
+  previewVideoUrl?: string | null;
+  summary?: string;
+  experienceType?: string;
   id: string;
   title: string;
   slug: string;
@@ -26,6 +29,8 @@ export type GameDetail = Game & {
 };
 
 export type Profile = Creator & {
+  coverUrl?: string;
+  collections?: { id: string; title: string; description: string; worldIds: string[] }[];
   userId: string;
   bio: string;
   followerCount: number;

@@ -9,5 +9,7 @@ export {
 export { loginWithDeviceGrant, logout } from "./login.js";
 export { whoami, fetchAccount } from "./whoami.js";
 export type { CreatorGame, GameMetadata } from "./client.js";
-export { publishGame, publishStatus } from "./publishing.js";
+export { publishGame, uploadWorld, publishStatus } from "./publishing.js";
 export type { ProjectSettings, PublishGameInput, PublishStatus } from "./publishing.js";
+
+export { getWorldDraft } from "./client.js";

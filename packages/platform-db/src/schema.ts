@@ -18,7 +18,7 @@ export const visibilityEnum = pgEnum("platform_game_visibility", ["private", "un
 export const publishStatusEnum = pgEnum("platform_publish_status", ["idle", "uploading", "building", "validating", "ready", "failed"]);
 export const publishKindEnum = pgEnum("platform_publish_kind", ["source", "static"]);
 export const authorizationStatusEnum = pgEnum("platform_authorization_status", ["pending", "approved", "consumed", "expired"]);
-export const notificationTypeEnum = pgEnum("platform_notification_type", ["game_comment", "comment_reply", "new_follower", "creator_published"]);
+export const notificationTypeEnum = pgEnum("platform_notification_type", ["game_comment", "comment_reply", "new_follower", "creator_published", "game_like"]);
 
 // Better Auth tables. They are deliberately isolated from product profiles.
 export const authUsers = pgTable("platform_auth_users", {
@@ -106,6 +106,15 @@ export type GamesUploadProjectSettings = {
   rootDirectory?: string;
 };
 
+/** Unpublished revision of the same world; never exposed in public DTOs. */
+export type WorldDraft = {
+  version: number; generation: number; title: string; description: string;
+  visibility: "public" | "unlisted"; engine: "threejs" | "unity_web" | "godot_web" | "html5";
+  artifactPrefix: string | null;
+  video: { key: string; contentType: string; duration: number; name: string } | null;
+  coverKey: string | null; published: boolean;
+};
+
 export const games = pgTable("platform_games", {
   id: text("id").primaryKey(),
   ownerId: text("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -118,6 +127,9 @@ export const games = pgTable("platform_games", {
   engine: engineEnum("engine").notNull().default("html5"),
   visibility: visibilityEnum("visibility").notNull().default("private"),
   thumbnailUrl: text("thumbnail_url"),
+  previewVideoUrl: text("preview_video_url"),
+  draftRevision: jsonb("draft_revision").$type<WorldDraft>(),
+  uploadToDraft: boolean("upload_to_draft").notNull().default(false),
   artifactUrl: text("artifact_url"),
   artifactPrefix: text("artifact_prefix"),
   publishGeneration: integer("publish_generation").notNull().default(0),

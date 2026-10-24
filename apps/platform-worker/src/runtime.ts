@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { and, eq, lt, notInArray } from "drizzle-orm";
-import { games, runtimeLock, reserveRuntime, runtimeServices, runtimeVersions, type PlatformDb, type RuntimeTransaction } from "@flumen/platform-db";
+import { games, runtimeLock, reserveRuntime, runtimeServices, runtimeVersions, type PlatformDb } from "@flumen/platform-db";
 import type { RuntimeServerSettings } from "@flumen/shared";
 import { env } from "./env.js";
 import { storageClient } from "./storage.js";
@@ -48,16 +48,7 @@ export async function prepareRuntime(db: PlatformDb, game: { id: string; ownerId
   }
   return id;
 }
-export async function activateRuntime(tx: RuntimeTransaction, gameId: string, id: string) {
-  await runtimeLock(tx);
-  const service = await tx.query.runtimeServices.findFirst({ where: eq(runtimeServices.gameId, gameId) });
-  if (service?.mode === "deleted") throw new Error("game_deleted");
-  if (service?.activeVersionId === id) return; // A retried publication must retain its previous version.
-  const previous = service?.activeVersionId ?? null;
-  await tx.update(runtimeServices).set({ activeVersionId: id, previousVersionId: previous, updatedAt: new Date() }).where(eq(runtimeServices.gameId, gameId));
-  await tx.update(runtimeVersions).set({ desired: "stopped", serving: false }).where(and(eq(runtimeVersions.gameId, gameId), notInArray(runtimeVersions.id, [id])));
-  if (service?.mode === "stopped") await tx.update(runtimeVersions).set({ desired: "stopped" }).where(eq(runtimeVersions.id, id));
-}
+export { activateRuntimeVersion as activateRuntime } from "@flumen/platform-db";
 export async function cleanupRuntimeHistory(db: PlatformDb, gameId: string) {
   const service = await db.query.runtimeServices.findFirst({ where: eq(runtimeServices.gameId, gameId) });
   const keep = (service?.mode === "deleted" ? [] : [service?.activeVersionId, service?.previousVersionId]).filter((id): id is string => Boolean(id));

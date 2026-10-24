@@ -85,6 +85,27 @@
       "when": 1792742400000,
       "tag": "0011_http_mcp",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1792742400001,
+      "tag": "0010_world_like_notifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1792742400002,
+      "tag": "0011_search_trigrams",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1792742400003,
+      "tag": "0012_world_drafts",
+      "breakpoints": true
     }
   ]
 }

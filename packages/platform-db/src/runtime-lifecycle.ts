@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, notInArray, sql } from "drizzle-orm";
 import type { PlatformDb } from "./client.js";
 import { runtimeNodes, runtimeServices, runtimeVersions } from "./runtime-schema.js";
 
@@ -28,4 +28,15 @@ export async function tombstoneRuntime(tx: RuntimeTransaction, gameId: string) {
   await runtimeLock(tx);
   await tx.update(runtimeServices).set({ mode: "deleted", encryptedSecrets: null, updatedAt: new Date() }).where(eq(runtimeServices.gameId, gameId));
   await tx.update(runtimeVersions).set({ desired: "deleted", serving: false }).where(eq(runtimeVersions.gameId, gameId));
+}
+
+export async function activateRuntimeVersion(tx: RuntimeTransaction, gameId: string, id: string) {
+  await runtimeLock(tx);
+  const service = await tx.query.runtimeServices.findFirst({ where: eq(runtimeServices.gameId, gameId) });
+  if (service?.mode === "deleted") throw new Error("game_deleted");
+  if (service?.activeVersionId === id) return; // A retried publication must retain its previous version.
+  const previous = service?.activeVersionId ?? null;
+  await tx.update(runtimeServices).set({ activeVersionId: id, previousVersionId: previous, updatedAt: new Date() }).where(eq(runtimeServices.gameId, gameId));
+  await tx.update(runtimeVersions).set({ desired: "stopped", serving: false }).where(and(eq(runtimeVersions.gameId, gameId), notInArray(runtimeVersions.id, [id])));
+  if (service?.mode === "stopped") await tx.update(runtimeVersions).set({ desired: "stopped" }).where(eq(runtimeVersions.id, id));
 }

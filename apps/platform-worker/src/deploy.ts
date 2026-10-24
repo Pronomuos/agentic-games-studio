@@ -6,7 +6,7 @@ import { join, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { DeleteObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import yauzl from "yauzl";
 import { forbiddenCreatorArtifactSegment } from "@flumen/shared";
 import { creatorFollows, games, notifications, type PlatformDb } from "@flumen/platform-db";
@@ -169,18 +169,29 @@ export async function processPublish(db: PlatformDb, gameId: string, generation:
       return;
     }
     if (server) await injectRuntimeClient(root, gameId, versionId(gameId, generation));
-    const uploaded = await uploadGameArtifact(root, gameId, generation);
+    const uploaded = await uploadGameArtifact(root, gameId, generation, active.uploadToDraft);
     stagedPrefix = uploaded.artifactPrefix;
     stagedVersion = versionId(gameId, generation);
     await prepareRuntime(db, active, uploaded, server);
     const [updated] = await db.transaction(async (tx) => {
       await runtimeLock(tx);
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${gameId}))`);
+      const current = await tx.query.games.findFirst({ where: eq(games.id, gameId) });
+      if (!current || current.publishGeneration !== generation) return [];
+      const service = await tx.query.runtimeServices.findFirst({ where: eq(runtimeServices.gameId, gameId) });
+      if (service?.mode === "deleted") throw new Error("game_deleted");
+      const draft = current.draftRevision;
+      if (active!.uploadToDraft && !draft) throw new Error("draft_revision_missing");
       const [row] = await tx.update(games).set({
+        ...(active!.uploadToDraft && draft ? {
+          draftRevision: { ...draft, artifactPrefix: uploaded.artifactPrefix, version: draft.version + 1 },
+        } : {
         artifactUrl: uploaded.artifactUrl,
         artifactPrefix: uploaded.artifactPrefix,
         engine,
         visibility: requestedVisibility,
         publishedAt: previousPublishedAt ?? new Date(),
+        }),
         publishStatus: "ready",
         publishErrorCode: null,
         publishErrorMessage: null,
@@ -189,8 +200,8 @@ export async function processPublish(db: PlatformDb, gameId: string, generation:
         updatedAt: new Date(),
       }).where(and(eq(games.id, gameId), eq(games.publishGeneration, generation))).returning();
       if (!row) return [];
-      await activateRuntime(tx, gameId, stagedVersion!);
-      if (firstPublic) {
+      if (!active!.uploadToDraft) await activateRuntime(tx, gameId, stagedVersion!);
+      if (firstPublic && !active!.uploadToDraft) {
         const followers = await tx.select({ userId: creatorFollows.followerId }).from(creatorFollows).where(eq(creatorFollows.creatorId, row.ownerId));
         for (const follower of followers) {
           await tx.insert(notifications).values({
@@ -207,7 +218,7 @@ export async function processPublish(db: PlatformDb, gameId: string, generation:
     });
     committed = Boolean(updated);
     if (!committed) throw new Error("publication_superseded");
-    await cleanupRuntimeHistory(db, gameId);
+    if (!active.uploadToDraft) await cleanupRuntimeHistory(db, gameId);
     await removeUpload(uploadKey, localUpload).catch(() => undefined);
   } catch (error) {
     if (!committed) {

@@ -11,6 +11,8 @@ export type PublishStatus = {
   gameId: string;
   status: "idle" | "uploading" | "processing" | "ready" | "failed";
   publicUrl: string | null;
+  editorUrl: string;
+  draft: boolean;
   errorCode: string | null;
   errorMessage: string | null;
   buildLog: string | null;
@@ -18,6 +20,7 @@ export type PublishStatus = {
 
 type PublishStartResponse = PublishStatus & {
   requestKey: string | null;
+  generation: number;
   upload?: { url: string; method: "PUT"; contentType: string; direct: boolean };
 };
 
@@ -32,6 +35,7 @@ type PackagedArchive = {
 };
 
 export type PublishGameInput = GameMetadata & {
+  title: string;
   gameId?: string;
   buildDir?: string;
   sourceDir?: string;
@@ -155,7 +159,7 @@ async function startPublish(input: PublishGameInput & {
     method: "PUT",
     headers: {
       "Content-Type": "application/zip",
-      ...(started.upload.direct ? {} : { Authorization: `Bearer ${token}`, Resource: gamesUploadResourceUrl() }),
+      ...(started.upload.direct ? {} : { Authorization: `Bearer ${token}`, Resource: gamesUploadResourceUrl(), "X-Publish-Generation": String(started.generation) }),
     },
     body: createReadStream(input.archive) as unknown as RequestInit["body"],
     duplex: "half",
@@ -179,26 +183,36 @@ async function packageInput(input: PublishGameInput): Promise<PackagedArchive> {
   throw new Error("Provide buildDir, sourceDir, archivePath, or files.");
 }
 
-export async function publishGame(input: PublishGameInput): Promise<{ gameId: string; publicUrl: string; status: "ready" }> {
+export async function uploadWorld(input: PublishGameInput): Promise<{ gameId: string; editorUrl: string; status: "draft" }> {
+  if (typeof input.title !== "string" || !input.title.trim() || input.title.trim().length > 100) throw new Error("Provide a title with 1–100 characters. Ask the author to confirm the title before uploading.");
+  if (input.description !== undefined && (typeof input.description !== "string" || input.description.length > 5000)) throw new Error("Description is optional and must be at most 5,000 characters.");
   const packaged = await packageInput(input);
   try {
     const result = await startPublish({
       ...input,
+      title: input.title.trim(),
       archive: packaged.archive,
       sha256: packaged.sha256,
       kind: packaged.kind ?? "static",
       engine: input.engine ?? packaged.engine,
-      visibility: input.visibility ?? "public",
+      visibility: input.visibility ?? "unlisted",
     });
-    if (result.status !== "ready" || !result.publicUrl) {
+    if (result.status !== "ready" || !result.editorUrl) {
       const code = result.errorCode ?? "publish_failed";
       const reason = result.errorMessage ?? "The game could not be built or validated.";
       const log = result.buildLog?.trim() ? `\nBuild log:\n${result.buildLog.trim()}` : "";
       throw new Error(`Publish failed (${code}): ${reason}${log}\nFix the reported issue, then run the same publish command again. The previously published game, if any, is still available.`);
     }
-    return { gameId: result.gameId, publicUrl: result.publicUrl, status: "ready" };
+    if (input.thumbnailPath || input.thumbnailBase64) {
+      const { updateGame } = await import("./client.js");
+      await updateGame(result.gameId, { thumbnailPath: input.thumbnailPath, thumbnailBase64: input.thumbnailBase64 });
+    }
+    return { gameId: result.gameId, editorUrl: result.editorUrl, status: "draft" };
   } finally {
     if (packaged.temp) await rm(packaged.temp, { recursive: true, force: true });
     if (packaged.materializedRoot) await rm(packaged.materializedRoot, { recursive: true, force: true });
   }
 }
+
+/** Compatibility name: uploading never publishes the world. */
+export const publishGame = uploadWorld;

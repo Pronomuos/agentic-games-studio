@@ -1,107 +1,54 @@
-import { useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { api, ApiError } from "../lib/api";
 import { DeviceLookupError, loadDeviceStatus, type DeviceStatus } from "../lib/device-approval";
-import { PRODUCT_NAME } from "../lib/brand";
 import { useAuth } from "../state/auth";
+import { AccessCard, AccessPermissions } from "../components/AccessCard";
+import { Icon } from "../components/Icon";
 
+function deviceError(cause: unknown) {
+  if (cause instanceof DeviceLookupError) return cause.message;
+  if (cause instanceof ApiError && cause.status === 429) return "Too many attempts. Wait a moment, then start the connection again.";
+  if (cause instanceof ApiError && (cause.status === 404 || /expired|invalid|not_found/.test(cause.code))) return "This code is invalid or expired. Start the connection again in your AI assistant or terminal.";
+  return "Couldn't reach the connection. Please try again.";
+}
 export function DeviceApprovalPage() {
   const [params] = useSearchParams();
-  const userCode = params.get("user_code") ?? params.get("userCode") ?? "";
-  const { session, loading, showAuth } = useAuth();
-  const userId = session?.user.id;
+  const code = params.get("user_code") ?? params.get("userCode") ?? "";
+  const { session, profile, loading: authLoading, showAuth } = useAuth();
   const [status, setStatus] = useState<DeviceStatus | null>(null);
-  const [done, setDone] = useState(false);
+  const [outcome, setOutcome] = useState<"approved" | "denied" | null>(null);
   const [error, setError] = useState("");
-
-  const authPrompted = useRef(false);
-  const [attempt, setAttempt] = useState(0);
-  const [checking, setChecking] = useState(false);
-  const [retryAfter, setRetryAfter] = useState(0);
-
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
-    if (!userCode || loading) return;
-    if (!userId) {
-      if (!authPrompted.current) {
-        authPrompted.current = true;
-        showAuth();
-      }
-      return;
-    }
-    authPrompted.current = false;
-  }, [userCode, userId, loading, showAuth]);
-
-  useEffect(() => {
-    setStatus(null);
-    setDone(false);
-    setError("");
-    setRetryAfter(0);
-    if (!userCode || !userId) { setChecking(false); return; }
     let active = true;
-    setChecking(true);
-    void loadDeviceStatus(userId, userCode)
-      .then(next => { if (active) setStatus(next); })
-      .catch(err => {
-        if (!active) return;
-        setError(err instanceof Error ? err.message : String(err));
-        if (err instanceof DeviceLookupError) setRetryAfter(err.retryAfter);
-      })
-      .finally(() => { if (active) setChecking(false); });
-    // Keep the shared request alive across StrictMode remounts; ignore stale results.
+    setStatus(null); setError(""); setOutcome(null);
+    if (!code || !session || authLoading) { setLoading(false); return; }
+    setLoading(true);
+    const lookup = import.meta.env.VITE_USE_MOCK_DATA === "true" ? api<DeviceStatus>(`/api/auth/device?user_code=${encodeURIComponent(code)}`) : loadDeviceStatus(session.user.id, code);
+    lookup.then((value) => { if (active) setStatus(value); }).catch((cause) => { if (active) setError(deviceError(cause)); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [userCode, userId, attempt]);
-
-  useEffect(() => {
-    if (!retryAfter) return;
-    const timer = setTimeout(() => setRetryAfter(0), retryAfter * 1000);
-    return () => clearTimeout(timer);
-  }, [retryAfter]);
-
-  const approve = async (accept: boolean) => {
-    if (!userCode) return;
-    setError("");
-    const path = accept ? "/api/auth/device/approve" : "/api/auth/device/deny";
-    const response = await fetch(path, {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ userCode }),
-    });
-    if (!response.ok) {
-      const payload = await response.json() as { error?: string; error_description?: string; message?: string };
-      setError(payload.error_description ?? payload.message ?? payload.error ?? "device_action_failed");
-      return;
-    }
-    setDone(true);
-  };
-
-  const clientLabel = status?.client_name ?? "Flumen Publish";
-
-  return (
-    <div className="page connect-page">
-      <section className="connect-card">
-        <span className="eyebrow">CLI LOGIN</span>
-        <h1>{done ? "Device approved" : "Approve CLI access?"}</h1>
-        {!done && (
-          <p>
-            Verify this request looks right before you allow access to your {PRODUCT_NAME} account
-            (Games Upload scopes).
-          </p>
-        )}
-        <p>{done ? `Return to your terminal — ${PRODUCT_NAME} CLI will finish login.` : <>Code <b>{userCode || "…"}</b></>}</p>
-        {error && <p className="error-text">{error}</p>}
-        {error && userId && !status && <button className="secondary wide" disabled={checking || retryAfter > 0} onClick={() => setAttempt(value => value + 1)}>Try again</button>}
-        {!session ? (
-          <button className="primary wide" onClick={() => showAuth()}>Sign in to continue</button>
-        ) : !done && status?.status === "pending" ? (
-          <div className="scope-list">
-            <div>Client: {clientLabel}</div>
-            {status.client_id && <div>Client ID: {status.client_id}</div>}
-            {status.scope && <div>Scopes: {status.scope}</div>}
-            <button className="primary wide" onClick={() => void approve(true)}>Allow</button>
-            <button className="secondary wide" onClick={() => void approve(false)}>Deny</button>
-          </div>
-        ) : null}
-      </section>
-    </div>
-  );
+  }, [code, session?.user.id, authLoading, retry]);
+  const clientName = status?.client_name?.trim() || "Flumen Publish";
+  async function respond(accept: boolean) {
+    if (busy || status?.status !== "pending") return;
+    setBusy(true); setError("");
+    try { await api(accept ? "/api/auth/device/approve" : "/api/auth/device/deny", { method: "POST", body: JSON.stringify({ userCode: code }) }); setOutcome(accept ? "approved" : "denied"); }
+    catch (cause) { setError(deviceError(cause)); }
+    finally { setBusy(false); }
+  }
+  const avatar = profile?.avatarUrl ?? session?.user.image;
+  return <AccessCard>
+    <span className="access-tool-icon"><Icon name={outcome === "approved" ? "check" : "cube"} /></span>
+    {authLoading || loading ? <><h1>Connecting</h1><p role="status">Loading connection details…</p></> : outcome ? <><h1>{outcome === "approved" ? `${clientName} is connected` : "Request cancelled"}</h1><p>{outcome === "approved" ? "You can return to your AI assistant or terminal to continue." : "No access was granted. You can close this tab."}</p><Link className="world-button" to="/workspace">Back to Workspace</Link></> : !session ? <><h1>Sign in to connect</h1><p>Connect the tool you're using to publish your worlds.</p><button type="button" className="world-button primary-world access-wide" onClick={() => showAuth()}>Sign in to Flumen</button></> : !code ? <><h1>This link needs a code.</h1><p>Start the connection from your AI assistant or terminal, then open the link it gives you.</p><Link className="world-button" to="/workspace">Back to Workspace</Link></> : status?.status === "pending" ? <>
+      <h1>Connect {clientName}?</h1><p>Let your publishing tool work on your worlds for you.</p>
+      <div className="access-code" aria-label="Confirmation code">{code}</div><small>Check this code matches your AI assistant or terminal.</small>
+      <AccessPermissions scope={status.scope ?? ""} />
+      <div className="access-account"><span className="world-comment-avatar">{avatar ? <img src={avatar} alt="" /> : session.user.name.slice(0, 1)}</span><span>Signed in as {profile?.handle ? `@${profile.handle}` : session.user.email}</span></div>
+      {error && <p className="access-error" role="alert">{error}</p>}
+      <div className="access-actions"><button type="button" className="world-button primary-world" disabled={busy} onClick={() => void respond(true)}>{busy ? "Saving…" : "Allow access"}</button><button type="button" className="world-button" disabled={busy} onClick={() => void respond(false)}>Cancel</button></div>
+    </> : <><h1>{error ? "Couldn't connect" : "This request is no longer pending."}</h1><p className={error ? "access-error" : ""} role={error ? "alert" : undefined}>{error || "Start a new connection in your AI assistant or terminal."}</p><button type="button" className="world-button" onClick={() => setRetry(retry + 1)}>Try again</button></>}
+  </AccessCard>;
 }

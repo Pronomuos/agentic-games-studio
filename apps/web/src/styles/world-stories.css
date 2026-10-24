@@ -1,0 +1,88 @@
+/* One world, one author story, with a different density in each view. */
+.world-story-feed .world-social-feed { min-width:0; }
+.world-story-feed .world-social-feed>h1 { margin:0 0 16px; font:650 34px/1.2 Inter,system-ui,sans-serif; letter-spacing:-1px; }
+.world-story-feed .world-post { padding:16px 17px 15px; margin-bottom:16px; border-color:#e5e9ee; border-radius:11px; }
+.world-story-feed .world-post-person>.world-person-avatar { width:40px; height:40px; outline:0; border:0; }
+.world-story-feed .world-post-person>span:last-child { gap:4px; }
+.world-story-feed .world-post-person strong { font-size:13px; color:#292f36; }
+.world-story-feed .world-post-person small { color:#929da7; font-size:11px; }
+.world-story-feed .world-post-caption { padding:13px 0 12px; }
+.world-post-caption>h2 { margin:0 0 5px; font:650 23px/1.3 Inter,system-ui,sans-serif; letter-spacing:-.65px; overflow-wrap:anywhere; }
+.world-post-caption>h2 a:hover { color:var(--world-accent); }
+.world-story-feed .world-post-caption>p { margin:0; font-size:15px; line-height:1.65; color:#697582; white-space:pre-wrap; overflow-wrap:anywhere; }
+.world-story-feed .world-post-caption>button { font-size:12px; color:var(--world-accent); padding:0; margin-top:9px; min-height:25px; }
+.world-story-feed .world-post-cover { aspect-ratio:2.45; border-radius:8px; }
+.world-story-feed .world-post-cover-footer { bottom:16px; right:16px; left:auto; }
+.world-story-feed .world-post-cover-footer .world-button { border-radius:25px; padding:12px 20px; font-size:13px; box-shadow:0 2px 15px #2b313315; }
+.world-reactions { display:flex; align-items:center; gap:15px; padding:9px 0 4px; }
+.world-reactions .world-icon-button { gap:8px; padding:5px 2px; min-height:32px; color:#7e8c9a; font-size:12px; border-radius:5px; }
+.world-reactions .world-icon-button .icon { width:21px; height:21px; }
+.world-reactions .world-reactions-save { margin-left:auto; }
+.world-reactions .world-icon-button.is-liked { color:var(--world-accent); }
+.world-reactions .world-icon-button.is-liked .icon { fill:var(--world-accent-fill); }
+.world-story-feed .world-reactions .world-icon-button { color:#4f5a66; }
+.world-story-feed .world-reactions .world-icon-button.is-liked { color:var(--world-accent); }
+.world-feed-conversation { display:grid; grid-template-columns:30px minmax(0,1fr); gap:2px 10px; margin-top:8px; min-width:0; }
+.world-feed-comment-avatar { grid-column:1; grid-row:1/3; width:30px; height:30px; border-radius:50%; background:#edf2f4; display:grid; place-items:center; font-size:12px; overflow:hidden; }
+.world-feed-comment-avatar img { width:100%; height:100%; object-fit:cover; }
+.world-feed-conversation>p { margin:0; color:#8995a0; font-size:12px; line-height:1.65; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+.world-feed-conversation>p>a { color:#3e4956; font-weight:550; margin-right:7px; }
+.world-feed-conversation>.world-conversation-link { grid-column:2; font-size:11px; line-height:1.7; }
+.world-feed-conversation:not(:has(.world-feed-comment-avatar))>.world-conversation-link { grid-column:1/-1; }
+.world-story-feed .world-social-aside { padding-top:0; }
+.world-story-feed .world-recent-panel { border:1px solid #e5e9ee; border-radius:11px; padding:21px 20px; }
+.world-recent-panel>h2 { font:600 16px/1.4 Inter,system-ui,sans-serif; margin:0 0 18px; }
+.world-recent-panel .world-aside-mini { display:flex; gap:13px; align-items:center; margin:0 0 20px; padding:0; }
+.world-recent-art { width:90px; height:75px; border-radius:8px; overflow:hidden; flex-shrink:0; }
+.world-recent-art>img { width:100%; height:100%; object-fit:cover; }
+.world-recent-panel .world-aside-mini>span:last-child { display:grid; gap:7px; min-width:0; }
+.world-recent-panel .world-aside-mini strong { font-size:12px; line-height:1.5; font-weight:550; overflow-wrap:anywhere; }
+.world-recent-panel .world-aside-mini small { color:#96a1ab; font-size:10px; }
+.world-recent-panel .world-aside-mini small:last-child { font-size:9px; }
+.world-recent-empty { color:#96a1ab; font-size:12px; line-height:1.9; margin:0 0 20px; }
+.world-recent-note { border-top:1px solid #edf0f2; padding-top:20px; margin-top:6px; }
+.world-recent-note p { color:#96a1ab; font-size:12px; line-height:1.7; margin:0 0 6px; }
+.world-recent-note small { font-size:10px; color:#a7b0b8; }
+.world-discover-page { padding-top:27px; }
+.world-discover-page .world-browse-heading { padding:0 0 0; }
+.world-discover-page .world-browse-heading h1 { margin:0 0 7px; font:650 34px/1.2 Inter,system-ui,sans-serif; letter-spacing:-1px; }
+.world-discover-page .world-browse-heading>p { margin:0; color:#929da7; font-size:15px; line-height:1.7; }
+.world-discover-page .world-explore-filters { margin:16px 0 25px; gap:9px; }
+.world-discover-page .world-explore-filters>button { border-color:#e3e8ed; border-radius:20px; font-size:12px; padding:8px 15px; color:#697580; }
+.world-discover-page .world-explore-filters>button[aria-pressed=true] { background:var(--world-accent); border-color:var(--world-accent); color:#fff; }
+.world-story-card .world-card-surface { border:1px solid #e7ebef; border-radius:9px; overflow:hidden; background:#fff; }
+.world-story-card .world-cover-button { border-radius:0; }
+.world-story-card .world-art { aspect-ratio:1.8; }
+.world-story-card .world-card-copy { padding:12px 13px 8px; }
+.world-story-card .world-card-title { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:17px; line-height:1.35; font-weight:600; letter-spacing:-.4px; overflow-wrap:anywhere; }
+.world-story-card .world-byline { font-size:12px; margin:9px 0; gap:10px; color:#717e8a; }
+.world-story-card .world-byline .world-avatar { width:29px; height:29px; overflow:hidden; }
+.world-story-card .world-byline .world-avatar>img { width:100%; height:100%; object-fit:cover; }
+.world-story-card .world-audience { margin:9px 0; font-size:11px; }
+.world-story-card .world-card-copy>p { margin:8px 0 3px; color:#8794a1; font-size:13px; line-height:1.5; min-height:58px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; white-space:pre-wrap; overflow-wrap:anywhere; }
+.world-story-card .world-reactions { gap:14px; padding:5px 0 0; }
+.world-story-card .world-reactions .world-icon-button { font-size:11px; gap:6px; }
+.world-story-card .world-reactions .icon { width:18px; height:18px; }
+.world-story-card .world-card-surface.world-preview { position:absolute; top:-4px; left:-4px; right:auto; width:calc(100% + 8px); max-height:calc(100dvh - var(--world-header) - 24px); overflow-y:auto; box-shadow:0 12px 35px #2c3b4b23; border-radius:10px; }
+.world-story-card .world-preview .world-card-copy { padding:14px 17px 18px; }
+.world-story-card .world-preview .world-card-title { display:block; font-size:21px; letter-spacing:-.55px; }
+.world-story-card .world-preview .world-byline { font-size:13px; color:#596777; }
+.world-story-card .world-preview .world-card-copy>p { display:block; min-height:0; font-size:14px; line-height:1.7; color:#758391; margin:13px 0 21px; }
+.world-story-card .world-preview-actions { flex-wrap:nowrap; gap:10px; }
+.world-story-card .world-preview-actions>.primary-world { flex:initial; margin-right:auto; min-height:42px; font-size:12px; padding:10px 15px; }
+.world-story-card .world-preview-actions>.world-icon-button { border-color:#e6ebef; min-width:36px; min-height:36px; padding:8px; }
+.world-story-card .world-preview-close { z-index:1; right:10px; top:10px; background:#fffefcda; color:#697680; border-color:#ffffffd0; }
+@media(max-width:1200px) { .world-recent-art { width:68px; height:64px; }.world-story-card .world-card-title { font-size:16px; }.world-story-card .world-card-copy { padding:10px 11px 7px; } }
+@media(max-width:900px) { .world-discover-page .world-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:600px) {
+ .world-story-feed .world-social-feed>h1 { font-size:29px; margin-bottom:17px; }.world-story-feed .world-post { padding:15px 12px 13px; }.world-story-feed .world-post-person>.world-person-avatar { width:35px; height:35px; }.world-story-feed .world-post-caption>h2 { font-size:21px; letter-spacing:-.5px; }.world-story-feed .world-post-caption>p { font-size:13px; line-height:1.75; }.world-story-feed .world-post-cover { aspect-ratio:1.55; }.world-story-feed .world-post-cover-footer { bottom:12px; right:12px; }.world-story-feed .world-post-cover-footer .world-button { padding:10px 14px; font-size:11px; }.world-reactions { gap:14px; }.world-reactions .world-icon-button { min-height:40px; }.world-feed-conversation>p { font-size:11px; }.world-discover-page { padding:24px 16px 96px; }.world-discover-page .world-browse-heading h1 { font-size:29px; }.world-discover-page .world-browse-heading>p { font-size:13px; }.world-discover-page .world-explore-filters { flex-wrap:nowrap; overflow-x:auto; padding:3px 1px 9px; margin:12px 0 16px; }.world-discover-page .world-explore-filters>button { font-size:11px; white-space:nowrap; flex-shrink:0; }.world-discover-page .world-grid { grid-template-columns:1fr; gap:22px; }.world-story-card .world-card-title { font-size:17px; }.world-story-card .world-card-copy { padding:13px; }.world-story-card .world-card-copy>p { font-size:13px; min-height:0; }.world-story-card .world-byline { font-size:12px; }.world-story-card .world-card-surface.world-preview { max-height:calc(100dvh - var(--world-header) - 94px); }.world-story-card .world-preview .world-card-title { font-size:20px; }.world-story-card .world-preview .world-card-copy>p { font-size:13px; }.world-story-card .world-preview .world-card-copy { padding:14px; }.world-story-card .world-preview-actions { gap:7px; }.world-story-card .world-preview-actions>.primary-world { font-size:11px; padding:10px 12px; }
+}
+.world-story-card .world-preview .world-card-copy>p { margin-bottom:9px; }
+.world-story-card .world-preview .world-reactions { margin-bottom:12px; }
+.world-detail-reactions .world-reactions { gap:10px; padding:14px 0 0; }
+.world-detail-reactions .world-icon-button { min-height:40px; gap:9px; padding:7px 9px; font-size:13px; color:#627180; }
+.world-detail-reactions .world-icon-button .icon { width:21px; height:21px; }
+.world-detail-reactions .world-reactions-share { margin-left:auto; }
+.world-detail-reactions .world-reactions-save { margin-left:0; }
+.world-feed-more { display:flex; margin:28px auto 0; }
+@media(max-width:600px) { .world-detail-reactions .world-reactions { gap:6px; }.world-detail-reactions .world-icon-button { gap:6px; padding:9px 10px; font-size:12px; }.world-detail-reactions .world-icon-button .icon { width:18px; height:18px; } }

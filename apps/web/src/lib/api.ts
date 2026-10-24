@@ -10,14 +10,14 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   if (mockEnabled) {
     try {
       const { mockPlatformApi } = await import("@flumen/mock-data/platform");
-      const mocked = mockPlatformApi<T>(path, init);
+      const mocked = await mockPlatformApi<T>(path, init);
       if (mocked !== undefined) return mocked;
       throw new ApiError(404, "not_found");
     } catch (cause) {
       if (cause instanceof ApiError) throw cause;
       const code = cause instanceof Error ? cause.message : "not_found";
       if (code === "unauthorized") throw new ApiError(401, "unauthorized");
-      throw new ApiError(404, code);
+      throw new ApiError(code === "draft_conflict" || code === "draft_already_published" || code === "draft_incomplete" ? 409 : code.startsWith("invalid_") ? 400 : 404, code);
     }
   }
   const response = await fetch(path, {

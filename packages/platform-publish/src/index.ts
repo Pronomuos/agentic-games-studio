@@ -16,6 +16,7 @@ export type PublishConfig = {
 };
 export type PublishStartBody = {
   ingestInput?: McpPublishInput;
+  saveAsDraft?: boolean;
   gameId?: string;
   title?: string;
   description?: string;
@@ -58,14 +59,16 @@ export function createPublishService(env: PublishConfig, enqueuePublish: (gameId
   }
 
   function publicUrl(game: typeof games.$inferSelect) {
-    return game.artifactUrl ? `${env.webPublicUrl.replace(/\/$/, "")}/games/${game.id}/${game.slug}` : null;
+    return game.artifactUrl ? `${env.webPublicUrl.replace(/\/$/, "")}/worlds/${game.id}/${game.slug}` : null;
   }
 
   function publishDto(game: typeof games.$inferSelect) {
     const publish = publishFields(game);
     return {
       gameId: game.id,
-      publicUrl: publicUrl(game),
+      publicUrl: game.uploadToDraft ? null : publicUrl(game),
+      editorUrl: `${env.webPublicUrl.replace(/\/$/, "")}/workspace/worlds/${encodeURIComponent(game.id)}/draft`,
+      draft: game.uploadToDraft,
       ...publish,
     };
   }
@@ -160,19 +163,32 @@ export function createPublishService(env: PublishConfig, enqueuePublish: (gameId
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${gameId}))`);
       const current = await tx.query.games.findFirst({ where: and(eq(games.id, gameId), eq(games.ownerId, deviceUserId)) });
       if (!current) return null;
-      if (shouldReuseActivePublish(current, requestKey)) return { game: current, superseded: null };
+      if (current.uploadToDraft === Boolean(body.saveAsDraft) && (!body.saveAsDraft || !current.draftRevision?.published) && shouldReuseActivePublish(current, requestKey)) return { game: current, superseded: null };
       if (body.ingestInput) {
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`mcp-user:${deviceUserId}`}))`);
         const count = await tx.select({ count: sql<number>`count(*)::integer` }).from(mcpIngestJobs).where(and(eq(mcpIngestJobs.userId, deviceUserId), sql`${mcpIngestJobs.createdAt} > now() - interval '1 hour'`));
         if (count[0]!.count >= 10) throw new Error("publish_rate_limit");
       }
       const title = body.title?.trim().slice(0, 100);
+      const generation = current.publishGeneration + 1;
+      const previousDraft = current.draftRevision;
+      const draft = body.saveAsDraft ? {
+        version: (previousDraft?.version ?? 0) + 1, generation,
+        title: title ?? (previousDraft && !previousDraft.published ? previousDraft.title : current.title),
+        description: body.description ?? (previousDraft && !previousDraft.published ? previousDraft.description : current.description),
+        visibility: current.publishedAt ? current.visibility === "public" ? "public" as const : "unlisted" as const : body.visibility === "public" ? "public" as const : "unlisted" as const,
+        engine: engine as typeof ENGINES[number], artifactPrefix: null,
+        video: previousDraft?.video ?? null, coverKey: previousDraft?.coverKey ?? null, published: false,
+      } : current.draftRevision;
       const [updated] = await tx.update(games).set({
+        uploadToDraft: Boolean(body.saveAsDraft), draftRevision: draft,
+        ...(!body.saveAsDraft ? {
         ...(title ? { title, slug: slugify(title) } : {}),
         ...(body.description !== undefined ? { description: body.description.trim().slice(0, 10_000) } : {}),
         ...(body.category !== undefined ? { category: body.category.trim().slice(0, 40) || "other" } : {}),
         ...(body.tags !== undefined ? { tags: normalizeTags(body.tags) } : {}),
-        publishGeneration: current.publishGeneration + 1,
+        } : {}),
+        publishGeneration: generation,
         publishStatus: "uploading",
         publishKind: kind,
         publishEngine: engine as typeof ENGINES[number],
