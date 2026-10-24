@@ -9,6 +9,7 @@ function optional(name: string, fallback: string) {
 }
 
 export const env = {
+  trustedProxyCidrs: optional("PLATFORM_TRUSTED_PROXY_CIDRS", "").split(",").map(value => value.trim()).filter(Boolean),
   runtimeEnabled: process.env.PLATFORM_RUNTIME_ENABLED === "true",
   runtimePublicUrl: optional("PLATFORM_RUNTIME_PUBLIC_URL", "http://localhost:3300"),
   runtimeNodeToken: process.env.PLATFORM_RUNTIME_NODE_TOKEN ?? "",

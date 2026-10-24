@@ -56,6 +56,8 @@ services:
       REDIS_URL: redis://redis:6379
       PLATFORM_API_HOST: 0.0.0.0
       PLATFORM_API_PORT: 3200
+      # API has no published port; only trust the immediate Docker ingress peer.
+      PLATFORM_TRUSTED_PROXY_CIDRS: ${PLATFORM_TRUSTED_PROXY_CIDRS:-172.19.0.0/16}
       PLATFORM_WEB_PUBLIC_URL: ${PLATFORM_WEB_PUBLIC_URL:-https://games.flumen.tech}
       PLATFORM_API_PUBLIC_URL: ${PLATFORM_API_PUBLIC_URL:-https://games.flumen.tech}
       PLATFORM_PLAY_BASE_URL: ${PLATFORM_PLAY_BASE_URL:-https://share-games.flumen.tech}

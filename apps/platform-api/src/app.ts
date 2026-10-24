@@ -16,6 +16,7 @@ import { registerPublicRoutes } from "./routes/public.js";
 import { registerSocialRoutes } from "./routes/social.js";
 import { registerStudioRoutes } from "./routes/studio.js";
 import { ensureFlumenCliOAuthClient } from "./ensure-flumen-cli-client.js";
+import { trustedProxy } from "./proxy-trust.js";
 // Legacy email+code auth (flumen_backend-style) — disabled until SMTP flow is ready.
 // import { registerLegacyAuthRoutes } from "./routes/auth-legacy.js";
 
@@ -41,7 +42,7 @@ function registerAuthProxy(
 
 export async function createPlatformApp() {
   assertPlatformConfigured();
-  const app = Fastify({ logger: true, bodyLimit: env.archiveLimit, routerOptions: { maxParamLength: 512 } });
+  const app = Fastify({ logger: true, trustProxy: trustedProxy(env.trustedProxyCidrs), bodyLimit: env.archiveLimit, routerOptions: { maxParamLength: 512 } });
   const corsOrigins = [env.webPublicUrl, new URL(env.gamesUploadResourceUrl).origin].filter(Boolean);
   await app.register(cors, { origin: corsOrigins.length ? corsOrigins : true, credentials: true });
   await app.register(formbody);

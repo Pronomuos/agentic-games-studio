@@ -11,6 +11,10 @@ import { env } from "../env.js";
 
 let objectStorage: S3Client | undefined;
 
+// A game can request hundreds of files at startup. Asset traffic has a separate,
+// bounded budget per client instead of consuming the control API's 200/minute.
+const assetConfig = { rateLimit: { max: 2000, timeWindow: "1 minute" } };
+
 function storage() {
   objectStorage ??= new S3Client({
     region: "auto",
@@ -21,7 +25,7 @@ function storage() {
 }
 
 export function registerAssetRoutes(app: FastifyInstance) {
-  app.get<{ Params: { token: string; "*": string } }>("/platform-assets/draft-preview/:token/*", async (request, reply) => {
+  app.get<{ Params: { token: string; "*": string } }>("/platform-assets/draft-preview/:token/*", { config: assetConfig }, async (request, reply) => {
     const prefix = readPreviewToken(request.params.token);
     const suffix = safeDraftPath(request.params["*"]);
     if (!prefix || !suffix) return reply.code(404).send({ error: "not_found" });
@@ -35,7 +39,7 @@ export function registerAssetRoutes(app: FastifyInstance) {
       return reply.send(asset.body as Readable);
     } catch (e) { return reply.code(e instanceof DraftError ? e.status : 404).send({ error: "not_found" }); }
   });
-  app.get<{ Params: { "*": string } }>("/platform-assets/*", async (request, reply) => {
+  app.get<{ Params: { "*": string } }>("/platform-assets/*", { config: assetConfig }, async (request, reply) => {
     const key = safeAssetKey(request.params["*"]);
     if (!key) return reply.code(404).send({ error: "asset_not_found" });
 
