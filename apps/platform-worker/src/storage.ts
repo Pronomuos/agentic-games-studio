@@ -27,9 +27,52 @@ export function gameArtifactPrefix(gameId: string, generation: number) {
   return `games/${gameId}/${generation}`;
 }
 
+export function artifactUploadPrefix(gameId: string, generation: number, draft = false) {
+  return draft ? `drafts/${gameId}/${generation}/build` : gameArtifactPrefix(gameId, generation);
+}
+
+export async function uploadArtifactDirectory(root: string, prefix: string, bucket: string, objectStorage: Pick<S3Client, "send">) {
+  const started = Date.now();
+  const paths = files(root);
+  let next = 0;
+  let bytes = 0;
+  let failure: { error: unknown } | undefined;
+  async function uploadNext() {
+    while (!failure) {
+      const path = paths[next++];
+      if (!path) return;
+      const relative = path.slice(root.length + 1).replaceAll("\\", "/");
+      const headers = releaseContentHeaders(path);
+      const body = createReadStream(path);
+      try {
+        const size = statSync(path).size;
+        await objectStorage.send(new PutObjectCommand({
+          Bucket: bucket,
+          Key: `${prefix}/${relative}`,
+          Body: body,
+          ContentLength: size,
+          ContentType: headers.contentType,
+          ...(headers.contentEncoding ? { ContentEncoding: headers.contentEncoding } : {}),
+          CacheControl: prefix.startsWith("drafts/") ? "private, no-store" : "public, max-age=31536000, immutable",
+        }));
+        bytes += size;
+      } catch (error) {
+        failure ??= { error };
+      } finally {
+        body.destroy();
+      }
+    }
+  }
+  // Drain every started request before reporting failure, so cleanup cannot race
+  // a late successful PUT and leave orphaned objects behind.
+  await Promise.all(Array.from({ length: Math.min(8, paths.length) }, () => uploadNext()));
+  if (failure) throw failure.error;
+  return { files: paths.length, bytes, durationMs: Date.now() - started, concurrency: Math.min(8, paths.length) };
+}
+
 export async function uploadGameArtifact(root: string, gameId: string, generation: number, draft = false) {
   const base = env.playBaseUrl.replace(/\/$/, "");
-  const prefix = draft ? `drafts/${gameId}/${generation}/build` : gameArtifactPrefix(gameId, generation);
+  const prefix = artifactUploadPrefix(gameId, generation, draft);
   const objectStorage = storageClient();
   if (!objectStorage) {
     const destination = join(draft ? env.localUploadsRoot : env.localReleasesRoot, prefix);
@@ -37,19 +80,8 @@ export async function uploadGameArtifact(root: string, gameId: string, generatio
     cpSync(root, destination, { recursive: true });
     return { artifactUrl: `${base}/${prefix}/index.html`, artifactPrefix: prefix };
   }
-  for (const path of files(root)) {
-    const relative = path.slice(root.length + 1).replaceAll("\\", "/");
-    const headers = releaseContentHeaders(path);
-    await objectStorage.send(new PutObjectCommand({
-      Bucket: draft ? env.uploadBucket : env.releaseBucket,
-      Key: `${prefix}/${relative}`,
-      Body: createReadStream(path),
-      ContentType: headers.contentType,
-      ...(headers.contentEncoding ? { ContentEncoding: headers.contentEncoding } : {}),
-      CacheControl: draft ? "private, no-store" : "public, max-age=31536000, immutable",
-    }));
-  }
-  return { artifactUrl: `${base}/${prefix}/index.html`, artifactPrefix: prefix };
+  const uploadMetrics = await uploadArtifactDirectory(root, prefix, draft ? env.uploadBucket : env.releaseBucket, objectStorage);
+  return { artifactUrl: `${base}/${prefix}/index.html`, artifactPrefix: prefix, uploadMetrics };
 }
 
 export function validArtifactPrefix(prefix: string) {

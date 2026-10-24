@@ -15,7 +15,7 @@ import { runtimeServices, runtimeVersions, runtimeLock } from "@flumen/platform-
 import { buildSourceArchive, SourceBuildError, truncateBuildLog } from "./build.js";
 import { enqueueArtifactCleanup } from "./cleanup.js";
 import { env } from "./env.js";
-import { storageClient, uploadGameArtifact } from "./storage.js";
+import { artifactUploadPrefix, storageClient, uploadGameArtifact } from "./storage.js";
 
 class InvalidArtifact extends Error { constructor(readonly code: string, message: string) { super(message); } }
 
@@ -181,7 +181,12 @@ export async function processPublish(db: PlatformDb, gameId: string, generation:
       return;
     }
     if (server) await injectRuntimeClient(root, gameId, versionId(gameId, generation));
+    stagedPrefix = artifactUploadPrefix(gameId, generation, active.uploadToDraft);
     const uploaded = await uploadGameArtifact(root, gameId, generation, active.uploadToDraft);
+    if (uploaded.uploadMetrics) {
+      const { files, bytes, durationMs, concurrency } = uploaded.uploadMetrics;
+      buildLog = truncateBuildLog(`${buildLog}\n[artifact-upload] ${files} files, ${bytes} bytes, ${durationMs} ms, concurrency ${concurrency}`);
+    }
     stagedPrefix = uploaded.artifactPrefix;
     stagedVersion = versionId(gameId, generation);
     await prepareRuntime(db, active, uploaded, server);
