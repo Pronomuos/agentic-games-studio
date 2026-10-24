@@ -8,9 +8,80 @@ import { join } from "node:path";
 import test from "node:test";
 import { packageBuild, packageSourceDir, publishGame } from "../packages/games-publish/src/index.js";
 import { packageFromVirtualFiles } from "../packages/games-publish/src/archive.js";
+import { packageArchiveFile } from "../packages/games-publish/src/archive.js";
 import { runWithAuthToken } from "../packages/games-publish/src/auth-context.js";
 import { extractArchive, validateWebBuild } from "../apps/platform-worker/src/deploy.ts";
 import { releaseContentHeaders } from "../packages/shared/src/release-mime.js";
+import { detectDeployKind } from "../packages/shared/src/deploy-kind.js";
+import { inspectPublishArchive } from "../packages/platform-publish/src/archive.ts";
+import yazl from "../apps/platform-worker/node_modules/yazl/index.js";
+import { createWriteStream } from "node:fs";
+import { pipeline } from "node:stream/promises";
+
+async function fixtureZip(path, files) {
+  const zip = new yazl.ZipFile();
+  for (const [name, content] of Object.entries(files)) zip.addBuffer(Buffer.from(content), name);
+  zip.end();
+  await pipeline(zip.outputStream, createWriteStream(path));
+}
+
+test("GitHub ZIP wrapper is detected and removed for static and source projects", async () => {
+  const root = await mkdtemp(join(tmpdir(), "flumen-github-zip-"));
+  try {
+    for (const source of [false, true]) {
+      const files = { "repo-commit/index.html": '<script src="main.js"></script>', "repo-commit/main.js": "console.log('ready')",
+        ...(source ? { "repo-commit/package.json": '{"scripts":{"build":"vite build"}}', "repo-commit/flumen.json": '{"client":{"rootDirectory":"."}}' } : {}) };
+      const archive = join(root, `${source}.zip`), unpacked = join(root, String(source));
+      await mkdir(unpacked);
+      await fixtureZip(archive, files);
+      assert.equal(detectDeployKind(Object.keys(files)), source ? "source" : "static");
+      assert.equal((await inspectPublishArchive(archive)).kind, source ? "source" : "static");
+      assert.equal((await packageArchiveFile(archive)).kind, source ? "source" : "static");
+      await extractArchive(archive, unpacked, { requireIndex: !source });
+      await validateWebBuild(unpacked, "html5");
+      assert.equal(await readFile(join(unpacked, "main.js"), "utf8"), "console.log('ready')");
+      if (source) assert.ok(await readFile(join(unpacked, "flumen.json"), "utf8"));
+    }
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("draft help works before authentication and never treats --help as a world ID", async () => {
+  const root = await mkdtemp(join(tmpdir(), "flumen-cli-help-"));
+  try {
+    for (const subcommand of ["draft", "update"]) {
+      const { stdout } = await promisify(execFile)(process.execPath, ["packages/games-publish/dist/cli.js", "games", subcommand, "--help"], {
+        env: { ...process.env, XDG_CONFIG_HOME: root, FLUMEN_API_URL: "http://127.0.0.1:1" },
+      });
+      assert.match(stdout, new RegExp(`games ${subcommand} <world-id>`));
+    }
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("account checks preserve network failures instead of reporting a missing login", async () => {
+  await assert.rejects(promisify(execFile)(process.execPath, [
+    "--import", 'data:text/javascript,globalThis.fetch=async()=>{throw new Error("simulated_network_unreachable")}',
+    "packages/games-publish/dist/cli.js", "whoami",
+  ], { env: { ...process.env, FLUMEN_TOKEN: "test-token" } }), error => {
+    assert.match(error.stderr, /simulated_network_unreachable/);
+    assert.doesNotMatch(error.stderr, /Not logged in/);
+    return true;
+  });
+});
+
+test("ambiguous ZIP roots are not guessed and wrapped secrets are still rejected", async () => {
+  const root = await mkdtemp(join(tmpdir(), "flumen-github-zip-"));
+  try {
+    const archive = join(root, "ambiguous.zip"), unpacked = join(root, "unpacked");
+    await mkdir(unpacked);
+    await fixtureZip(archive, { "one/index.html": "one", "two/index.html": "two" });
+    await assert.rejects(extractArchive(archive, unpacked), /index.html must be at the build root/);
+    const forbidden = join(root, "forbidden.zip"), secretRoot = join(root, "secret");
+    await mkdir(secretRoot);
+    await fixtureZip(forbidden, { "repo/index.html": "ok", "repo/.env": "secret" });
+    await assert.rejects(inspectPublishArchive(forbidden), /forbidden_path/);
+    await assert.rejects(extractArchive(forbidden, secretRoot), /Forbidden path/);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
 
 test("external web build packages and validates without source files", async () => {
   const root = await mkdtemp(join(tmpdir(), "flumen-creator-test-"));

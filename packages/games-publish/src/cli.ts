@@ -79,8 +79,8 @@ async function main() {
       const account = await whoami();
       if (json) console.log(JSON.stringify(account, null, 2));
       else console.log(`${account.displayName} (@${account.handle}) <${account.email}>`);
-    } catch {
-      console.error(`Not logged in. Run ${CLI} login.`);
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error));
       process.exitCode = 1;
     }
   } else if (command === "games") {
@@ -133,6 +133,12 @@ async function main() {
       console.log(JSON.stringify(result, null, 2));
       if (!json && !gameArgs.includes("--no-open")) await open(result.editorUrl).catch(() => console.error(`Open your draft: ${result.editorUrl}`));
     } else if (subcommand === "draft" || subcommand === "update") {
+      if (gameArgs.includes("--help") || gameArgs.includes("-h")) {
+        console.log(subcommand === "draft"
+          ? `${CLI} games draft <world-id>\n\nRead the draft, playable preview and current version.`
+          : `${CLI} games update <world-id> --version <n> [--title <text>] [--description <text>] [--visibility public|unlisted] [--video <path>] [--thumbnail <path>]\n\nUpdate a draft using its current version. Upload and editing never publish it.`);
+        return;
+      }
       if (!gameArgs[0]) throw new Error(`Usage: ${CLI} games ${subcommand} <world-id>`);
       const result = subcommand === "draft" ? await getWorldDraft(gameArgs[0]) : await updateGame(gameArgs[0], {
         title: option(gameArgs, "--title"), description: option(gameArgs, "--description"),

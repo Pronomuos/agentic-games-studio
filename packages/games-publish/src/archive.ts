@@ -98,7 +98,12 @@ export async function materializeVirtualFiles(files: VirtualFile[]) {
 
 export function detectDeployKind(paths: string[], explicit?: "source" | "static") {
   if (explicit) return explicit;
-  const normalized = paths.map((path) => path.replace(/^\/+/, ""));
+  let normalized = paths.map((path) => path.replace(/^\/+/, "")).filter(path => !path.endsWith("/"));
+  const folder = normalized[0]?.split("/")[0];
+  if (folder && normalized.every(path => path.startsWith(`${folder}/`))) {
+    const relative = normalized.map(path => path.slice(folder.length + 1));
+    if (["index.html", "package.json", "flumen.json"].some(marker => relative.includes(marker))) normalized = relative;
+  }
   if (normalized.includes("package.json") || normalized.includes("flumen.json")) return "source";
   if (normalized.includes("index.html")) return "static";
   throw new Error("Could not detect deploy kind: include package.json or flumen.json (source), or index.html (static), or pass artifact explicitly");

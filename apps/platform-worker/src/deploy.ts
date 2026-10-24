@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync, mkdirSync, statSync } from "node:fs";
-import { mkdtemp, readFile, readdir, rm, unlink } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rename, rm, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
@@ -8,7 +8,7 @@ import { pipeline } from "node:stream/promises";
 import { DeleteObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
 import { and, eq, sql } from "drizzle-orm";
 import yauzl from "yauzl";
-import { forbiddenCreatorArtifactSegment } from "@flumen/shared";
+import { creatorArchivePrefix, forbiddenCreatorArtifactSegment } from "@flumen/shared";
 import { creatorFollows, games, notifications, type PlatformDb } from "@flumen/platform-db";
 import { activateRuntime, cleanupRuntimeHistory, injectRuntimeClient, prepareRuntime, versionId, type ServerBundle } from "./runtime.js";
 import { runtimeServices, runtimeVersions, runtimeLock } from "@flumen/platform-db";
@@ -55,6 +55,7 @@ function safeTarget(name: string, root: string) {
 }
 
 export async function extractArchive(archive: string, root: string, options?: { requireIndex?: boolean }) {
+  const files: string[] = [];
   await new Promise<void>((resolveDone, rejectDone) => {
     yauzl.open(archive, { lazyEntries: true, validateEntrySizes: true }, (openError, zip) => {
       if (openError || !zip) return rejectDone(new InvalidArtifact("invalid_zip", openError?.message ?? "ZIP could not be opened"));
@@ -74,6 +75,7 @@ export async function extractArchive(archive: string, root: string, options?: { 
         if (type !== 0 && type !== 0o100000 && !(directory && type === 0o040000)) throw new InvalidArtifact("forbidden_path", `Links and special files are forbidden: ${entry.fileName}`);
         if (directory) mkdirSync(target, { recursive: true });
         else {
+          files.push(entry.fileName);
           mkdirSync(resolve(target, ".."), { recursive: true });
           const input = await new Promise<Readable>((resolveStream, rejectStream) => zip.openReadStream(entry, (error, stream) => error || !stream ? rejectStream(error ?? new Error("Missing stream")) : resolveStream(stream)));
           await pipeline(input, createWriteStream(target, { flags: "wx" }));
@@ -83,6 +85,16 @@ export async function extractArchive(archive: string, root: string, options?: { 
       zip.readEntry();
     });
   });
+  // Validate every original path and archive limit before normalizing a project wrapper.
+  const prefix = creatorArchivePrefix(files);
+  if (prefix) {
+    const wrappedRoot = join(root, prefix);
+    const entries = await readdir(root);
+    if (entries.length === 1 && entries[0] === prefix.slice(0, -1)) {
+      for (const name of await readdir(wrappedRoot)) await rename(join(wrappedRoot, name), join(root, name));
+      await rm(wrappedRoot, { recursive: true });
+    }
+  }
   if (options?.requireIndex !== false) {
     const index = join(root, "index.html");
     if (!existsSync(index) || !statSync(index).isFile()) throw new InvalidArtifact("index_not_found", "index.html must be at the build root");

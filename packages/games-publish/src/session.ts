@@ -60,7 +60,7 @@ export async function refreshSessionIfNeeded(stored: StoredCredentials): Promise
 
 export async function requireAccessToken(): Promise<string> {
   const session = await getStoredSession();
-  if (!session) throw new Error("Not logged in. Run flumen-publish login.");
+  if (!session) throw new Error("No saved Flumen login is accessible. In an agent sandbox, retry with permission to access the OS keyring. Otherwise run flumen-publish login.");
   const active = await refreshSessionIfNeeded(session);
   return active.accessToken;
 }
