@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import open from "open";
-import { listGames, uploadWorld, updateGame, getWorldDraft, publishStatus } from "./index.js";
+import { listGames, uploadWorld, updateGame, getWorldDraft, publishWorldDraft, publishStatus } from "./index.js";
 import { loginWithDeviceGrant, logout } from "./login.js";
 import { whoami } from "./whoami.js";
 import { parseCliArgv } from "./cli-args.js";
@@ -17,6 +17,7 @@ Commands:
   ${CLI} games upload [options]        Upload a private draft and open its editor
   ${CLI} games draft <id>              Read a draft and its current version
   ${CLI} games update <id> [options]   Update draft text or upload --video <path>
+  ${CLI} games publish <id> --version <n>  Publish an approved draft revision
   ${CLI} games status <game-id>        Show the latest publish status
   ${CLI} logout                        Remove the saved login
 
@@ -36,13 +37,16 @@ Options:
   --title <text>        Required title, 1–100 characters; confirm it with the author
   --description <text>  Optional description, up to 5,000 characters
   --category <text>     World category
+  --tags <list>         Comma-separated tags
   --engine <name>       html5, threejs, unity_web, or godot_web
   --thumbnail <path>    PNG, JPEG, or WebP cover for the draft
-  --visibility <value>  unlisted (default) or public after manual publishing
+  --visibility <value>  unlisted (new worlds) or public after manual publishing
 
   --no-open             Print the editor URL without opening the browser
 
-The world stays a draft until you click Publish world in the editor.
+Pass title, description and other metadata directly with upload.
+Omit --visibility on updates to preserve the current audience.
+The world stays a draft until you publish in the editor or run games publish <id> --version <n> after the author approves.
 For a multiplayer world, include flumen.json with client and server settings.
 Servers run on Node.js 24 and start when players arrive.
 
@@ -87,7 +91,15 @@ async function main() {
     }
     if (subcommand === "list") {
       console.log(JSON.stringify(await listGames(option(gameArgs, "--query")), null, 2));
-    } else if (subcommand === "upload" || subcommand === "publish") {
+    } else if (subcommand === "publish") {
+      if (gameArgs.includes("--help") || gameArgs.includes("-h")) {
+        console.log(`Publish a reviewed draft after the author explicitly approves.\n\n${CLI} games publish <world-id> --version <reviewed-version>\n\nRead it first with games draft <world-id>. A changed revision must be reviewed again. Use games upload to upload files.`);
+        return;
+      }
+      if (!gameArgs[0] || gameArgs[0].startsWith("--")) throw new Error(`Usage: ${CLI} games publish <world-id> --version <reviewed-version>. Use games upload to upload files.`);
+      const version = Number(option(gameArgs, "--version"));
+      console.log(JSON.stringify(await publishWorldDraft(gameArgs[0], version), null, 2));
+    } else if (subcommand === "upload") {
       if (gameArgs.includes("--help") || gameArgs.includes("-h")) {
         console.log(PUBLISH_HELP);
         return;
@@ -96,6 +108,8 @@ async function main() {
       const sourceDir = option(gameArgs, "--source");
       const archivePath = option(gameArgs, "--archive");
       const title = option(gameArgs, "--title");
+      const visibility = option(gameArgs, "--visibility");
+      if (visibility !== undefined && visibility !== "public" && visibility !== "unlisted") throw new Error("Visibility must be public or unlisted.");
       if (!buildDir && !sourceDir && !archivePath) {
         throw new Error(
           `Usage: ${CLI} games upload (--dir <build-dir> | --source <dir> | --archive <zip>) --title <title> [--game <id>]`,
@@ -111,8 +125,9 @@ async function main() {
         title,
         description: option(gameArgs, "--description"),
         category: option(gameArgs, "--category"),
+        tags: option(gameArgs, "--tags")?.split(",").map(tag => tag.trim()).filter(Boolean),
         thumbnailPath: option(gameArgs, "--thumbnail"),
-        visibility: option(gameArgs, "--visibility") === "public" ? "public" : "unlisted",
+        visibility,
         engine: option(gameArgs, "--engine"),
       });
       console.log(JSON.stringify(result, null, 2));
@@ -122,6 +137,7 @@ async function main() {
       const result = subcommand === "draft" ? await getWorldDraft(gameArgs[0]) : await updateGame(gameArgs[0], {
         title: option(gameArgs, "--title"), description: option(gameArgs, "--description"),
         version: option(gameArgs, "--version") ? Number(option(gameArgs, "--version")) : undefined,
+        visibility: option(gameArgs, "--visibility") as "public" | "unlisted" | undefined,
         videoPath: option(gameArgs, "--video"), thumbnailPath: option(gameArgs, "--thumbnail"),
       });
       console.log(JSON.stringify(result, null, 2));
@@ -129,7 +145,7 @@ async function main() {
       if (!gameArgs[0]) throw new Error(`Usage: ${CLI} games status <game-id>`);
       console.log(JSON.stringify(await publishStatus(gameArgs[0]), null, 2));
     } else {
-      throw new Error(`Unknown games command: ${subcommand}. Try: list, upload, draft, update, status`);
+      throw new Error(`Unknown games command: ${subcommand}. Try: list, upload, draft, update, publish, status`);
     }
   } else {
     console.log(GENERAL_HELP);

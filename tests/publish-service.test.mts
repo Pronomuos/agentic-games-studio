@@ -13,7 +13,7 @@ const service = createPublishService({
 function database() {
   let row = {
     id: "game_abc", ownerId: "owner", title: "Live title", slug: "live-title", description: "Live description",
-    visibility: "public", artifactUrl: "https://play.example.com/games/game_abc/0/index.html",
+    category: "arcade", tags: ["live"], visibility: "public", artifactUrl: "https://play.example.com/games/game_abc/0/index.html",
     artifactPrefix: "games/game_abc/0", publishGeneration: 0, publishKind: null,
     publishedAt: new Date(), uploadToDraft: false, draftRevision: null,
   };
@@ -25,7 +25,7 @@ function database() {
   };
   return { db: { transaction: (run: (value: typeof tx) => unknown) => run(tx) } as unknown as PlatformDb, row: () => row };
 }
-const metadata = { engine: "html5", sha256: "a".repeat(64), requestKey: "request-1", title: "Confirmed title", description: "" };
+const metadata = { engine: "html5", sha256: "a".repeat(64), requestKey: "request-1", title: "Confirmed title", description: "", category: "nature", tags: ["Garden", "relaxing", "garden"] };
 
 test("CLI draft upload preserves live metadata and returns the editor instead of a public URL", async () => {
   const { db, row } = database();
@@ -36,6 +36,11 @@ test("CLI draft upload preserves live metadata and returns the editor instead of
   assert.equal(row().description, "Live description");
   assert.equal(game.draftRevision?.title, "Confirmed title");
   assert.equal(game.draftRevision?.description, "");
+  assert.equal(game.draftRevision?.category, "nature");
+  assert.deepEqual(game.draftRevision?.tags, ["garden", "relaxing"]);
+  assert.equal(game.draftRevision?.visibility, "public");
+  assert.equal(row().category, "arcade");
+  assert.deepEqual(row().tags, ["live"]);
   assert.equal(game.draftRevision?.generation, game.publishGeneration);
   const dto = service.publishDto(game);
   assert.equal(dto.publicUrl, null);
@@ -53,4 +58,21 @@ test("MCP direct publication retains the shared service's existing behavior", as
   assert.equal(row().description, "");
   assert.equal(row().draftRevision, null);
   assert.equal(service.publishDto(result.game!).draft, false);
+});
+
+
+test("explicit upload visibility populates the draft while omitted fields survive a later upload", async () => {
+  const { db, row } = database();
+  const first = await service.startPublishForGame(db, "game_abc", "owner", { ...metadata, saveAsDraft: true, visibility: "unlisted" });
+  assert.ok("game" in first);
+  assert.equal(first.game!.draftRevision?.visibility, "unlisted");
+  assert.equal(row().visibility, "public");
+  const next = await service.startPublishForGame(db, "game_abc", "owner", {
+    engine: "html5", sha256: "b".repeat(64), requestKey: "request-2", title: "Rebuilt garden", saveAsDraft: true,
+  });
+  assert.ok("game" in next);
+  assert.equal(next.game!.draftRevision?.visibility, "unlisted");
+  assert.equal(next.game!.draftRevision?.category, "nature");
+  assert.deepEqual(next.game!.draftRevision?.tags, ["garden", "relaxing"]);
+  assert.equal(next.game!.draftRevision?.description, "");
 });

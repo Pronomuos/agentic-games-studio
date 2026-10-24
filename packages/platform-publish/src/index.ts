@@ -176,7 +176,9 @@ export function createPublishService(env: PublishConfig, enqueuePublish: (gameId
         version: (previousDraft?.version ?? 0) + 1, generation,
         title: title ?? (previousDraft && !previousDraft.published ? previousDraft.title : current.title),
         description: body.description ?? (previousDraft && !previousDraft.published ? previousDraft.description : current.description),
-        visibility: current.publishedAt ? current.visibility === "public" ? "public" as const : "unlisted" as const : body.visibility === "public" ? "public" as const : "unlisted" as const,
+        category: body.category !== undefined ? body.category.trim() || "other" : previousDraft && !previousDraft.published ? previousDraft.category ?? current.category : current.category,
+        tags: body.tags !== undefined ? normalizeTags(body.tags) : previousDraft && !previousDraft.published ? previousDraft.tags ?? current.tags : current.tags,
+        visibility: body.visibility === "public" || body.visibility === "unlisted" ? body.visibility : previousDraft && !previousDraft.published ? previousDraft.visibility : current.publishedAt && current.visibility === "public" ? "public" as const : "unlisted" as const,
         engine: engine as typeof ENGINES[number], artifactPrefix: null,
         video: previousDraft?.video ?? null, coverKey: previousDraft?.coverKey ?? null, published: false,
       } : current.draftRevision;

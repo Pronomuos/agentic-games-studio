@@ -41,7 +41,7 @@ test("draft update isolates live text, checks conflicts and publishes exactly on
 test("agent instructions target this draft and reserve publication for the author", () => {
   const text = draftInstructions("game_abc");
   assert.match(text, /games draft "game_abc"/); assert.match(text, /--video/); assert.match(text, /--version/);
-  assert.match(text, /Never publish automatically/); assert.doesNotMatch(text, /games publish/);
+  assert.match(text, /Never publish automatically/); assert.match(text, /games publish "game_abc" --version <reviewed-version>/);
 });
 
 test("a ready draft publishes with an empty description, but never with an empty title", async () => {

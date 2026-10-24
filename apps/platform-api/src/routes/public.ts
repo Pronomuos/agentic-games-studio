@@ -154,7 +154,7 @@ export function registerPublicRoutes(app: FastifyInstance, db: PlatformDb, auth:
     const current = await productUser(request, db, auth);
     const following = current ? await db.query.creatorFollows.findFirst({ where: and(eq(creatorFollows.creatorId, profile.userId), eq(creatorFollows.followerId, current.id)) }) : null;
     const rows = await db.select(cardSelection()).from(games).innerJoin(profiles, eq(profiles.userId, games.ownerId))
-      .where(and(eq(games.ownerId, profile.userId), eq(games.visibility, "public")))
+      .where(and(eq(games.ownerId, profile.userId), inArray(games.visibility, ["public", "unlisted"]), isNotNull(games.publishedAt), isNotNull(games.artifactUrl)))
       .orderBy(desc(games.publishedAt)).limit(50);
     return { ...profile, following: Boolean(following), games: rows.map(gameCard) };
   });

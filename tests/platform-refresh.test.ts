@@ -79,7 +79,7 @@ test("linked worlds keep their source URL, privacy, comments, and ID across upda
   assert.throws(() => request("/api/studio/publish/link", "POST", body), /unauthorized/);
 });
 
-test("mock publication reuses attempts, checks generation, and preserves link-only privacy", () => {
+test("mock publication reuses attempts, checks generation, and lists link worlds only on the profile", () => {
   type Publish = { gameId: string; status: string; generation: number; publicUrl: string | null; requestKey: string };
   const body = { title: "Our garden", description: "A little place.", category: "nature", visibility: "unlisted", requestKey: "browser_attempt_123", sha256: "a".repeat(64) };
   const created = request<Publish>("/api/studio/publish", "POST", body);
@@ -94,7 +94,7 @@ test("mock publication reuses attempts, checks generation, and preserves link-on
   assert.equal(request<{ items: Game[] }>("/api/feed?tab=new").items.some((world) => world.id === created.gameId), false);
   request("/api/auth/sign-out", "POST");
   assert.equal(request<Game>(`/api/games/${created.gameId}`).visibility, "unlisted");
-  assert.equal(request<Profile>("/api/creators/demo-player").games.some((world) => world.id === created.gameId), false);
+  assert.equal(request<Profile>("/api/creators/demo-player").games.some((world) => world.id === created.gameId), true);
   assert.throws(() => request(path), /unauthorized/);
 });
 

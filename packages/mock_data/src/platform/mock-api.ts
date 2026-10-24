@@ -507,7 +507,9 @@ function profileByHandle(handle: string): Profile | undefined {
     ...base,
     following: profileFollowState.get(key) ?? base.following,
     followerCount: def.followerCount,
-    games: (mockSession?.user.id === base.userId ? studioGames.filter((g) => g.creator.handle === key && g.id !== "mock-dream-draft") : publicWorlds().filter((g) => g.creator.handle === key)).sort((a, b) => Number(b.id.startsWith("world-")) - Number(a.id.startsWith("world-"))).map((g) => ({
+    games: [...new Map([...ALL_PUBLIC_GAMES, ...ALL_WORLDS, ...studioGames].map((g) => [g.id, g])).values()]
+      .filter((g) => g.creator.handle === key && g.publishedAt && (g.visibility !== "private" || mockSession?.user.id === base.userId))
+      .sort((a, b) => Number(b.id.startsWith("world-")) - Number(a.id.startsWith("world-"))).map((g) => ({
       ...g,
       playCount: playCounts.get(g.id) ?? g.playCount,
       likeCount: likeCounts.get(g.id) ?? g.likeCount,
