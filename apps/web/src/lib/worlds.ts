@@ -17,7 +17,7 @@ export async function copyLink(path: string) {
 }
 
 export function worldSummary(world: Game) {
-  return world.description || "A little world waiting to be explored.";
+  return world.description || "Interactive world.";
 }
 
 export function formatCount(value: number) {

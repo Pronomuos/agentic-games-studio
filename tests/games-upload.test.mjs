@@ -92,6 +92,7 @@ test("identical ready publication returns the current game without another uploa
   try {
     const result = await runWithAuthToken("mcp-test-token", () => publishGame({
       gameId: "game_existing",
+      title: "Existing world",
       kind: "static",
       files: [{ path: "index.html", content: "<h1>Ready</h1>" }],
     }));
@@ -178,6 +179,7 @@ test("failed publication returns a cause, corrective action, and build log", asy
   try {
     await assert.rejects(runWithAuthToken("mcp-test-token", () => publishGame({
       gameId: "game_existing",
+      title: "Existing world",
       files: [{ path: "index.html", content: "<h1>Published</h1>" }],
     })), /build_failed[\s\S]*pixi\.js[\s\S]*previously published game.*still available/i);
   } finally {

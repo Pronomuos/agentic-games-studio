@@ -31,7 +31,7 @@ test("browser publication validation fails before drafts are created for invalid
   const body = { title: "A garden", description: "A place for friends.", category: "nature", visibility: "unlisted", kind: "static", engine: "html5", requestKey: "attempt_1234", sha256: "a".repeat(64) };
   assert.equal(validBrowserPublication(body), true);
   for (const patch of [{ title: 5 }, { title: "" }, { requestKey: "" }, { sha256: "x" }, { visibility: "friends" }, { kind: "source" }, { description: {} }, { thumbnailContentType: "image/svg+xml" }, { tags: [3] }]) assert.equal(validBrowserPublication({ ...body, ...patch }), false);
-  assert.equal(validBrowserPublication({ ...body, gameId: "existing", title: undefined }), true);
+  assert.equal(validBrowserPublication({ ...body, gameId: "existing", title: undefined }), false);
   assert.equal(validBrowserPublication(null), false);
 });
 

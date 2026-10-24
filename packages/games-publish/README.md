@@ -6,12 +6,14 @@ CLI and SDK for uploading interactive worlds to Flumen. Version 3 uploads a **pr
 npx @flumen-publish/games@3 login
 npx @flumen-publish/games@3 games upload --dir ./dist --title "My little world"
 npx @flumen-publish/games@3 games upload --source . --title "A garden"
-npx @flumen-publish/games@3 games upload --game WORLD_ID --dir ./dist --no-open
+npx @flumen-publish/games@3 games upload --game WORLD_ID --dir ./dist --title "My world" --no-open
 npx @flumen-publish/games@3 games draft WORLD_ID
 npx @flumen-publish/games@3 games update WORLD_ID --version 2 --description "What I made and wanted to share."
 npx @flumen-publish/games@3 games update WORLD_ID --version 3 --video ./walkthrough.mp4
 npx @flumen-publish/games@3 games update WORLD_ID --version 4 --thumbnail ./cover.png
 ```
+
+A non-empty `--title` (up to 100 characters) is required for every upload, including updates. Folder and archive names are never used as fallback titles. The description is optional, may be empty, and is limited to 5,000 characters. Agents must ask the author to confirm the title and whether to include a description, and wait for an explicit answer before uploading or changing either field.
 
 The upload result is `{ gameId, editorUrl, status: "draft" }`. `--no-open` and global `--json` suppress browser opening. If opening fails, the editor URL is still printed. A draft's default audience after publication is **Anyone with the link**. Uploading an update preserves the live audience. The CLI has no command to publish a prepared draft.
 

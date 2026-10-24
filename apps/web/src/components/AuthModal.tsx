@@ -32,11 +32,11 @@ export function AuthModal() {
     if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) hideAuth();
   }}>
     <div className="access-dialog-top"><span className="access-wordmark">flumen</span><button type="button" className="world-icon-button" onClick={hideAuth} aria-label="Close sign in"><Icon name="close" /></button></div>
-    <h1>A little place for your worlds.</h1>
-    <p>Save your discoveries, leave a comment, and share something of your own.</p>
+    <h1>Sign in to Flumen</h1>
+    <p>Sign in to save worlds, comment and publish.</p>
     <button type="button" className="access-google" disabled={busy} onClick={() => void google()}><GoogleMark />{busy ? "Connecting…" : "Continue with Google"}</button>
     {error && <p className="access-error" role="alert">{error}</p>}
     <div className="access-little-world" aria-hidden="true"><Icon name="cube" /><Icon name="leaf" /></div>
-    <small>A model, a garden, a game. Make yourself at home.</small>
+    <small>Explore, publish and share interactive worlds.</small>
   </dialog>;
 }

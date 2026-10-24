@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 import open from "open";
-import { basename, resolve } from "node:path";
 import { listGames, uploadWorld, updateGame, getWorldDraft, publishStatus } from "./index.js";
 import { loginWithDeviceGrant, logout } from "./login.js";
 import { whoami } from "./whoami.js";
@@ -34,8 +33,8 @@ Source project (Flumen installs dependencies and runs the build):
 Options:
   --game <id>           Update an existing world; omit to create or reuse by title
   --archive <zip>       Upload an existing ZIP instead of a directory
-  --title <text>        Optional draft title
-  --description <text>  World story
+  --title <text>        Required title, 1–100 characters; confirm it with the author
+  --description <text>  Optional description, up to 5,000 characters
   --category <text>     World category
   --engine <name>       html5, threejs, unity_web, or godot_web
   --thumbnail <path>    PNG, JPEG, or WebP cover for the draft
@@ -93,12 +92,13 @@ async function main() {
       const buildDir = option(gameArgs, "--dir");
       const sourceDir = option(gameArgs, "--source");
       const archivePath = option(gameArgs, "--archive");
-      const title = option(gameArgs, "--title") ?? (option(gameArgs, "--game") ? undefined : basename(resolve(sourceDir ?? buildDir ?? archivePath ?? ".")));
+      const title = option(gameArgs, "--title");
       if (!buildDir && !sourceDir && !archivePath) {
         throw new Error(
-          `Usage: ${CLI} games upload (--dir <build-dir> | --source <dir> | --archive <zip>) [--game <id>] [--title <title>]`,
+          `Usage: ${CLI} games upload (--dir <build-dir> | --source <dir> | --archive <zip>) --title <title> [--game <id>]`,
         );
       }
+      if (!title?.trim() || title.trim().length > 100) throw new Error("Provide --title with 1–100 characters. Ask the author to confirm the title before uploading.");
       const result = await uploadWorld({
         gameId: option(gameArgs, "--game"),
         buildDir,

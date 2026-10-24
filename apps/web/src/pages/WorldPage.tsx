@@ -46,7 +46,7 @@ export function WorldPage() {
       </> : <>
         {world.thumbnailUrl ? <img className="world-entry-art" src={world.thumbnailUrl} alt="" /> : <GameCoverPlaceholder className="world-entry-placeholder" title={world.title} gameId={world.id} />}
         <div className="world-entry-shade" />
-        <div className="world-place-launch"><span>{world.experienceType || "Interactive world"}</span><button type="button" className="world-button primary-world" onClick={begin}>Explore world<Icon name="arrow" /></button><small>No download. Just a little curiosity.</small></div>
+        <div className="world-place-launch"><span>{world.experienceType || "Interactive world"}</span><button type="button" className="world-button primary-world" onClick={begin}>Explore world<Icon name="arrow" /></button><small>Runs in your browser. No download required.</small></div>
       </>}
       {about && <div className="world-about-panel"><button type="button" className="world-icon-button" aria-label="Close description" onClick={() => setAbout(false)}><Icon name="close" /></button><span className="world-eyebrow">{world.experienceType || "INTERACTIVE WORLD"}</span><h2>{world.title}</h2><p>{world.description}</p><Link to={`/@${world.creator.handle}`}>Made by {world.creator.displayName} <Icon name="arrow" /></Link></div>}
       <button type="button" className="world-expand-button" onClick={() => void fullscreen()} aria-label={expanded ? "Exit fullscreen" : "Expand world"}><Icon name={expanded ? "fullscreenExit" : "fullscreen"} /><span>{expanded ? "Exit fullscreen" : "Expand world"}</span></button>

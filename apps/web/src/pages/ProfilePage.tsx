@@ -50,7 +50,7 @@ export function ProfilePage() {
     if (!session) return showAuth(() => void updateFollowing());
     await updateFollowing();
   }
-  if (error) return <div className="world-page world-empty"><Icon name="compass" /><h1>This corner is still undiscovered.</h1><p>We couldn't find this profile. Check the link and try again.</p><Link className="world-button" to="/">Back home</Link></div>;
+  if (error) return <div className="world-page world-empty"><Icon name="compass" /><h1>Profile not found.</h1><p>We couldn't find this profile. Check the link and try again.</p><Link className="world-button" to="/">Back home</Link></div>;
   if (!profile) return <div className="world-profile"><div className="world-profile-loading" /><WorldGridSkeleton /></div>;
   const collections = profile.collections ?? [];
   const collection = collections.find((item) => item.id === collectionId);
@@ -58,12 +58,12 @@ export function ProfilePage() {
   const cover = profile.coverUrl;
   return (
     <div className="world-profile">
-      <div className={`world-profile-cover${cover ? " has-image" : ""}`} style={cover ? { backgroundImage: `url("${cover}")` } : undefined}><span className="world-profile-cover-note">A little corner of the internet.</span></div>
+      <div className={`world-profile-cover${cover ? " has-image" : ""}`} style={cover ? { backgroundImage: `url("${cover}")` } : undefined}></div>
       <header className="world-profile-header">
         <div className="world-profile-avatar" aria-hidden="true">{profile.avatarUrl ? <img src={profile.avatarUrl} alt="" /> : <span>{profile.displayName.slice(0, 1)}</span>}</div>
         <div className="world-profile-identity">
           <h1>{profile.displayName}<span>@{profile.handle}</span></h1>
-          <p>{profile.bio || "Places, ideas, and little things worth sharing."}</p>
+          {profile.bio && <p>{profile.bio}</p>}
           <button className="world-profile-link" type="button" onClick={() => void copyLink(`/@${profile.handle}`)}><Icon name="link" />{window.location.host}/@{profile.handle}<Icon name="share" /></button>
         </div>
         <div className="world-profile-actions">
@@ -77,15 +77,15 @@ export function ProfilePage() {
       </div>
       <section id="profile-content" role="tabpanel" aria-labelledby={`profile-${tab}-tab`} className="world-profile-content">
         {tab === "worlds" || collection ? <>
-          <div className="world-section-heading"><div>{collection && <button type="button" className="world-text-button" onClick={() => setCollectionId(null)}><Icon name="back" />All collections</button>}<h2>{collection?.title ?? (ownProfile ? "My worlds" : `${profile.displayName.split(" ")[0]}'s worlds`)}</h2><p>{collection?.description ?? "Places to explore. Ideas to play with. Things to share."}</p></div><span className="world-section-note"><Icon name="info" />A closer look on hover</span></div>
-          {worlds.length ? <WorldGrid worlds={worlds} /> : <div className="world-empty"><Icon name="globe" /><h2>A world of possibilities.</h2><p>{ownProfile ? "Your first world belongs here. A model, a garden, an experiment — make it yours." : "Something new is taking shape here. Check back soon."}</p>{ownProfile && <Link className="world-button primary-world" to="/studio/publish"><Icon name="plus" />Add your first world</Link>}</div>}
+          <div className="world-section-heading"><div>{collection && <button type="button" className="world-text-button" onClick={() => setCollectionId(null)}><Icon name="back" />All collections</button>}<h2>{collection?.title ?? (ownProfile ? "My worlds" : `${profile.displayName.split(" ")[0]}'s worlds`)}</h2><p>{collection?.description ?? "Published interactive worlds."}</p></div><span className="world-section-note"><Icon name="info" />A closer look on hover</span></div>
+          {worlds.length ? <WorldGrid worlds={worlds} /> : <div className="world-empty"><Icon name="globe" /><h2>No worlds published yet.</h2><p>{ownProfile ? "Publish a world to add it to your profile." : "This creator hasn't published any worlds yet."}</p>{ownProfile && <Link className="world-button primary-world" to="/studio/publish"><Icon name="plus" />Add your first world</Link>}</div>}
         </> : <>
-          <div className="world-section-heading"><div><h2>A few things that belong together</h2><p>Little collections, with a little intention.</p></div></div>
+          <div className="world-section-heading"><div><h2>Collections</h2><p>Worlds grouped into collections.</p></div></div>
           <div className="world-collections">{collections.map((item) => { const covers = profile.games.filter((world) => item.worldIds.includes(world.id)); return <button type="button" className="world-collection" key={item.id} onClick={() => setCollectionId(item.id)}><span className="world-collection-art">{covers.slice(0, 3).map((world) => <img key={world.id} src={world.thumbnailUrl ?? ""} alt="" />)}</span><span className="world-collection-title">{item.title}<Icon name="arrow" /></span><span>{item.description}</span><small>{covers.length} worlds</small></button>; })}</div>
-          {!collections.length && <div className="world-empty"><Icon name="folder" /><h2>No collections yet.</h2><p>A little space for worlds that belong together.</p></div>}
+          {!collections.length && <div className="world-empty"><Icon name="folder" /><h2>No collections yet.</h2><p>Collections will appear here.</p></div>}
         </>}
       </section>
-      <footer className="world-profile-footer"><span>Made for the joy of making.</span><span>Shared on flumen</span></footer>
+      <footer className="world-profile-footer"><span>Explore. Publish. Share.</span><span>Flumen</span></footer>
       {editing && <EditProfileDialog profile={profile} onClose={() => setEditing(false)} onSave={(value) => { setProfile(value); void refresh(); }} />}
     </div>
   );

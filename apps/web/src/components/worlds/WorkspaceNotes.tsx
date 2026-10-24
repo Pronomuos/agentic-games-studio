@@ -32,6 +32,6 @@ export function WorkspaceNotes({ worlds, onDiscuss }: { worlds: WorkspaceWorld[]
       <div className="workspace-note-person"><span className="world-avatar">{comment.author.avatarUrl ? <img src={comment.author.avatarUrl} alt="" /> : comment.author.displayName.slice(0, 1)}</span><strong>{comment.author.displayName}</strong><small>{timeAgo(comment.createdAt)}</small></div>
       <p>{comment.body}</p>
       <div className="workspace-note-footer">{!onDiscuss && <Link to={workspacePath(world.id)}>{world.title}</Link>}{onDiscuss ? <button type="button" onClick={onDiscuss}>Reply</button> : <Link className="workspace-note-reply" to={`${workspacePath(world.id)}?tab=comments`}>Reply</Link>}</div>
-    </div>) : <p className="workspace-muted">A little quiet here. Notes from visitors will appear as people explore your worlds.</p>}
+    </div>) : <p className="workspace-muted">No comments yet. Comments on your worlds will appear here.</p>}
   </section>;
 }

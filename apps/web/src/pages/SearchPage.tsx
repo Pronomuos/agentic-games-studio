@@ -41,7 +41,7 @@ export function SearchPage() {
   const showPeople = tab !== "worlds" && result.people.length > 0;
   const showWorlds = tab !== "people" && result.items.length > 0;
   return <div className="world-page world-search-page">
-    <header className="world-search-heading"><h1>{query ? <>Results for “{query}”</> : "Find your next little discovery."}</h1>{!query && <p>Search for a world, an idea, or someone who made it.</p>}</header>
+    <header className="world-search-heading"><h1>{query ? <>Results for “{query}”</> : "Search"}</h1>{!query && <p>Search for worlds and creators.</p>}</header>
     <div className="world-search-tabs" role="tablist" aria-label="Search results">{[["all", "All"], ["worlds", "Worlds"], ["people", "People"]].map(([value, label], index) => <button key={value} type="button" id={`search-tab-${value}`} role="tab" aria-selected={tab === value} aria-controls="search-results" tabIndex={tab === value ? 0 : -1} onClick={() => choose(value)} onKeyDown={(event) => {
       const values = ["all", "worlds", "people"];
       const next = event.key === "ArrowRight" ? values[(index + 1) % 3] : event.key === "ArrowLeft" ? values[(index + 2) % 3] : event.key === "Home" ? values[0] : event.key === "End" ? values[2] : null;
@@ -51,7 +51,7 @@ export function SearchPage() {
       {loading ? <WorldGridSkeleton /> : error ? <div className="world-empty" role="alert"><Icon name="search" /><h2>Couldn't load your results.</h2><p>Your search is still here.</p><button type="button" className="world-button" onClick={() => setRetry(retry + 1)}>Try again</button></div> : <>
         {showPeople && <section className="world-search-people" aria-labelledby="search-people-heading"><h2 id="search-people-heading">People</h2><div>{result.people.map((person) => <article className="world-search-person" key={person.id}><Link className="world-search-person-main" to={`/@${person.handle}`}><span className="world-person-avatar">{person.avatarUrl ? <img src={person.avatarUrl} alt="" /> : person.displayName.slice(0, 1)}</span><span><strong>{person.displayName}</strong><small>@{person.handle}</small><p>{person.bio}</p></span></Link><Link className="world-button" to={`/@${person.handle}`}>View profile</Link></article>)}</div>{result.peopleNextCursor && <button className="world-button world-search-more" type="button" disabled={more} onClick={() => void loadMore("people")}>{more ? "Loading…" : "More people"}</button>}</section>}
         {showWorlds && <section className="world-search-worlds" aria-labelledby="search-worlds-heading"><h2 id="search-worlds-heading">Worlds</h2><WorldGrid worlds={result.items} showAuthor />{result.nextCursor && <button className="world-button world-search-more" type="button" disabled={more} onClick={() => void loadMore("worlds")}>{more ? "Loading…" : "More worlds"}</button>}</section>}
-        {!showPeople && !showWorlds && <div className="world-empty"><Icon name="search" /><h2>{query ? `No ${tab === "all" ? "results" : tab} found.` : "A little curiosity goes a long way."}</h2><p>{query ? "Try another name, idea, or description." : "Use the search above to find worlds and people."}</p></div>}
+        {!showPeople && !showWorlds && <div className="world-empty"><Icon name="search" /><h2>{query ? `No ${tab === "all" ? "results" : tab} found.` : "Search worlds and people"}</h2><p>{query ? "Try another name, idea, or description." : "Use the search above to find worlds and people."}</p></div>}
         {moreError && <p className="world-form-error" role="alert">{moreError}</p>}
       </>}
     </div>

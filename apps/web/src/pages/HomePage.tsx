@@ -47,8 +47,8 @@ function RecentlyOpened() {
     return () => { active = false; };
   }, [visits, authLoading, profile?.userId]);
   return <aside className="world-social-aside" aria-label="Recently opened worlds"><section className="world-recent-panel"><h2>Recently opened</h2>
-    {loading || authLoading ? <p className="world-recent-empty" role="status">Loading your worlds…</p> : worlds.length ? worlds.map(({ world, openedAt }) => <Link className="world-aside-mini" key={world.id} to={worldPath(world)}><span className="world-recent-art">{world.thumbnailUrl ? <img src={world.thumbnailUrl} alt="" /> : <GameCoverPlaceholder title={world.title} gameId={world.id} />}</span><span><strong>{world.title}</strong><small>{world.creator.displayName}</small><small>Opened {timeAgo(openedAt)}</small></span></Link>) : <p className="world-recent-empty">A little place for worlds you come back to. Open a world and find it here later.</p>}
-    <div className="world-recent-note"><p>A place for your little worlds.</p><small>Make something. Share it.</small></div>
+    {loading || authLoading ? <p className="world-recent-empty" role="status">Loading your worlds…</p> : worlds.length ? worlds.map(({ world, openedAt }) => <Link className="world-aside-mini" key={world.id} to={worldPath(world)}><span className="world-recent-art">{world.thumbnailUrl ? <img src={world.thumbnailUrl} alt="" /> : <GameCoverPlaceholder title={world.title} gameId={world.id} />}</span><span><strong>{world.title}</strong><small>{world.creator.displayName}</small><small>Opened {timeAgo(openedAt)}</small></span></Link>) : <p className="world-recent-empty">Worlds you open will appear here.</p>}
+    <div className="world-recent-note"><p>Explore. Publish. Share.</p><small>Interactive worlds in your browser.</small></div>
   </section></aside>;
 }
 
@@ -56,7 +56,7 @@ export function HomePage() {
   const { worlds, loading, error, retry, hasMore, more, moreError, loadMore } = useWorldFeed();
   return <div className="world-social-page world-story-feed">
     <div className="world-social-feed"><h1>For you</h1>
-      {loading ? <div className="world-social-skeleton" aria-busy="true" aria-label="Loading your feed"><div /><span /><div /></div> : error ? <div className="world-empty"><h2>Couldn't load your little corner.</h2><button type="button" className="world-button" onClick={retry}>Try again</button></div> : worlds.length ? worlds.map((world) => <WorldFeedCard key={world.id} world={world} />) : <div className="world-empty"><Icon name="globe" /><h2>A little quiet here, for now.</h2><p>New worlds will appear here as people share them.</p><Link to="/explore" className="world-button">Find a little inspiration<Icon name="arrow" /></Link></div>}
+      {loading ? <div className="world-social-skeleton" aria-busy="true" aria-label="Loading your feed"><div /><span /><div /></div> : error ? <div className="world-empty"><h2>Couldn't load your feed.</h2><button type="button" className="world-button" onClick={retry}>Try again</button></div> : worlds.length ? worlds.map((world) => <WorldFeedCard key={world.id} world={world} />) : <div className="world-empty"><Icon name="globe" /><h2>No worlds yet.</h2><p>New worlds will appear here as people share them.</p><Link to="/explore" className="world-button">Explore worlds<Icon name="arrow" /></Link></div>}
       {moreError && <p className="world-form-error" role="alert">Couldn't load more worlds. Your feed is still here.</p>}
       {!loading && !error && hasMore && <button type="button" className="world-button world-feed-more" disabled={more} onClick={() => void loadMore()}>{more ? "Loading…" : moreError ? "Try again" : "More worlds"}</button>}
     </div>

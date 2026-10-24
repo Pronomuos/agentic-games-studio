@@ -44,6 +44,29 @@ test("agent instructions target this draft and reserve publication for the autho
   assert.match(text, /Never publish automatically/); assert.doesNotMatch(text, /games publish/);
 });
 
+test("a ready draft publishes with an empty description, but never with an empty title", async () => {
+  const path = "/api/studio/games/world-ship-study/draft";
+  const d = await request<MockDraft>(path);
+  const empty = await request<MockDraft>(path, "PATCH", { version: d.version, title: "   ", description: "" });
+  await assert.rejects(request(path + "/publish", "POST", { version: empty.version }), /draft_incomplete/);
+  const ready = await request<MockDraft>(path, "PATCH", { version: empty.version, title: "A ship" });
+  await request(path + "/publish", "POST", { version: ready.version });
+  const live = await request<{ title: string; description: string }>("/api/games/world-ship-study");
+  assert.equal(live.title, "A ship");
+  assert.equal(live.description, "");
+});
+
+test("draft metadata enforces the same title and description limits as uploads", async () => {
+  const path = "/api/studio/games/world-ship-study/draft";
+  const d = await request<MockDraft>(path);
+  for (const invalid of [{ title: "a".repeat(101) }, { description: "a".repeat(5001) }]) {
+    await assert.rejects(request(path, "PATCH", { version: d.version, ...invalid }), /invalid_input/);
+  }
+  const boundary = await request<MockDraft>(path, "PATCH", { version: d.version, title: "a".repeat(100), description: "a".repeat(5000) });
+  assert.equal(boundary.title.length, 100);
+  assert.equal(boundary.description.length, 5000);
+});
+
 test("video byte ranges support explicit, open and suffix requests", () => {
   assert.deepEqual(byteRange("bytes=0-31", 100), { start: 0, end: 31, contentRange: "bytes 0-31/100" });
   assert.deepEqual(byteRange("bytes=80-", 100), { start: 80, end: 99, contentRange: "bytes 80-99/100" });

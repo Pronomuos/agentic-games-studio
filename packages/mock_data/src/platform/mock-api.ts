@@ -222,7 +222,8 @@ async function mockDraftAction(match: RegExpMatchArray, method: string, init?: R
   if (d.version !== version) throw new Error("draft_conflict");
   if (action === "publish" && method === "POST") {
     if (!d.published) {
-      if (!d.title.trim() || !d.description.trim() || !d.video || !d.previewUrl) throw new Error("draft_incomplete");
+      if (!d.title.trim() || !d.video || !d.previewUrl) throw new Error("draft_incomplete");
+      if (d.title.length > 100 || d.description.length > 5000) throw new Error("invalid_input");
       Object.assign(world, { title: d.title.trim(), description: d.description.trim(), summary: undefined, slug: slugify(d.title),
         thumbnailUrl: d.coverUrl, previewVideoUrl: d.video.url, visibility: d.visibility, publishedAt: world.publishedAt ?? new Date().toISOString(),
         artifactUrl: d.previewUrl, updatedAt: new Date().toISOString() });
@@ -233,8 +234,9 @@ async function mockDraftAction(match: RegExpMatchArray, method: string, init?: R
   }
   if (d.published) throw new Error("draft_already_published");
   if (!action && method === "PATCH" && b) {
-    if (b.title !== undefined) d.title = b.title.slice(0, 100);
-    if (b.description !== undefined) d.description = b.description.slice(0, 10000);
+    if (b.title !== undefined && (typeof b.title !== "string" || b.title.length > 100) || b.description !== undefined && (typeof b.description !== "string" || b.description.length > 5000)) throw new Error("invalid_input");
+    if (b.title !== undefined) d.title = b.title;
+    if (b.description !== undefined) d.description = b.description;
     if (b.visibility) d.visibility = b.visibility;
   } else if ((action === "video" || action === "cover") && method === "PUT") {
     const file = init?.body;
@@ -601,6 +603,7 @@ export function mockPlatformApi<T>(path: string, init?: RequestInit): T | undefi
     let sourceUrl: URL | undefined;
     if (linked) { try { sourceUrl = new URL(body.url ?? ""); } catch { throw new Error("invalid_input"); } if (sourceUrl.protocol !== "https:" || sourceUrl.username || sourceUrl.password || (body.url?.length ?? 0) > 4096) throw new Error("invalid_input"); }
     if (typeof body.title !== "string" || !body.title.trim() || body.title.length > 100 || !/^[a-zA-Z0-9_-]{8,128}$/.test(body.requestKey ?? "") || (!linked && !/^[a-f0-9]{64}$/.test(body.sha256 ?? "")) || !["unlisted", "public"].includes(body.visibility ?? "")) throw new Error("invalid_input");
+    if (body.description !== undefined && (typeof body.description !== "string" || body.description.length > 5000)) throw new Error("invalid_input");
     const existingId = browserRequestKeys.get(body.requestKey!);
     if (existingId) {
       const existing = browserPublications.get(existingId)!;

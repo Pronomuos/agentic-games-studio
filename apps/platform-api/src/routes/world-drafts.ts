@@ -31,7 +31,7 @@ export function registerWorldDraftRoutes(app: FastifyInstance, db: PlatformDb, a
     app.patch<{ Params: { gameId: string }; Body: { version: number; title?: string; description?: string; visibility?: string } }>(`${base}/games/:gameId/draft`, async (req, reply) => {
       const userId = await owner(req, true); if (!userId) return reply.code(401).send({ error: "unauthorized" });
       const b = req.body;
-      if (!b || (b.title !== undefined && (typeof b.title !== "string" || b.title.length > 100)) || (b.description !== undefined && (typeof b.description !== "string" || b.description.length > 10000)) || (b.visibility !== undefined && !["public", "unlisted"].includes(b.visibility))) return reply.code(400).send({ error: "invalid_input" });
+      if (!b || (b.title !== undefined && (typeof b.title !== "string" || b.title.length > 100)) || (b.description !== undefined && (typeof b.description !== "string" || b.description.length > 5000)) || (b.visibility !== undefined && !["public", "unlisted"].includes(b.visibility))) return reply.code(400).send({ error: "invalid_input" });
       try { return draftDto(await changeDraft(db, userId, req.params.gameId, b.version, d => ({ ...d, ...(b.title !== undefined ? { title: b.title } : {}), ...(b.description !== undefined ? { description: b.description } : {}), ...(b.visibility ? { visibility: b.visibility as "public" | "unlisted" } : {}) }))); }
       catch (e) { if (e instanceof DraftError) return reply.code(e.status).send({ error: e.code }); throw e; }
     });
@@ -76,7 +76,8 @@ export function registerWorldDraftRoutes(app: FastifyInstance, db: PlatformDb, a
       if (d.version !== req.body?.version) throw new DraftError("draft_conflict");
       const publicUrl = `${env.webPublicUrl}/worlds/${game.id}/${slugify(d.title)}`;
       if (d.published) return { gameId: game.id, publicUrl };
-      if (game.publishStatus !== "ready" || !d.artifactPrefix || !d.title.trim() || !d.description.trim() || !d.video) throw new DraftError("draft_incomplete");
+      if (game.publishStatus !== "ready" || !d.artifactPrefix || !d.title.trim() || !d.video) throw new DraftError("draft_incomplete");
+      if (d.title.length > 100 || d.description.length > 5000) throw new DraftError("invalid_input", 400);
       const promoted = await promoteDraft(game.id, d);
       await tx.update(games).set({ ...promoted, title: d.title.trim(), slug: slugify(d.title), description: d.description.trim(), engine: d.engine, visibility: d.visibility, publishedAt: game.publishedAt ?? new Date(), draftRevision: { ...d, published: true }, updatedAt: new Date() }).where(eq(games.id, game.id));
       if (game.visibility !== "public" && d.visibility === "public") {

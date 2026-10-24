@@ -15,13 +15,13 @@ export function EditProfileDialog({ profile, onClose, onSave }: { profile: Profi
     event.preventDefault(); setBusy(true); setError("");
     try {
       const value = await api<Profile>("/api/studio/profile", { method: "PATCH", body: JSON.stringify({ displayName: name.trim(), bio: bio.trim() }) });
-      onSave({ ...profile, ...value }); showToast("Your profile feels a little more like you."); onClose();
+      onSave({ ...profile, ...value }); showToast("Profile updated."); onClose();
     } catch { setError("Couldn't save your profile. Please try again."); } finally { setBusy(false); }
   }
   return <dialog ref={dialog} className="world-dialog" onCancel={onClose} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <form onSubmit={submit}>
-      <div className="world-dialog-heading"><h2>A little about you</h2><button type="button" className="world-icon-button" onClick={onClose} aria-label="Close edit profile"><Icon name="close" /></button></div>
-      <p>Make this little corner of the internet yours.</p>
+      <div className="world-dialog-heading"><h2>Edit profile</h2><button type="button" className="world-icon-button" onClick={onClose} aria-label="Close edit profile"><Icon name="close" /></button></div>
+      <p>Update your name and bio.</p>
       <label>Your name<input autoFocus required maxLength={80} value={name} onChange={(event) => setName(event.target.value)} /></label>
       <label>About you<textarea maxLength={500} rows={4} value={bio} onChange={(event) => setBio(event.target.value)} /></label>
       {error && <p role="alert" className="world-form-error">{error}</p>}

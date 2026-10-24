@@ -21,6 +21,6 @@ export function AppSidebar() {
       {item.icon === "profile" ? <span className="world-nav-avatar">{session?.user.image ? <img src={session.user.image} alt="" /> : session?.user.name.slice(0, 1) ?? <Icon name="users" />}</span> : <Icon name={item.icon} />}<span>{item.label}</span>
     </Link>)}</nav>
     <div className="world-sidebar-secondary"><button type="button" className={pathname.startsWith("/workspace") ? "is-active" : ""} aria-current={pathname.startsWith("/workspace") ? "page" : undefined} onClick={() => guarded("/workspace")}><Icon name="studio" />Workspace</button><button type="button" className={pathname === "/notifications" ? "is-active" : ""} aria-current={pathname === "/notifications" ? "page" : undefined} onClick={() => guarded("/notifications")}><Icon name="bell" /><span>Notifications</span>{session && unread > 0 && <span className="notification-nav-count" aria-label={`${unread} unread`}>{unread > 99 ? "99+" : unread}</span>}</button></div>
-    <div className="world-sidebar-bottom"><p>A place for your<br />little worlds.</p><small>Make something. Share it.</small></div>
+    <div className="world-sidebar-bottom"><p>Explore. Publish. Share.</p><small>© 2026 Flumen</small></div>
   </aside>;
 }

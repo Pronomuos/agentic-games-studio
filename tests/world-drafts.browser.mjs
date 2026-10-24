@@ -15,7 +15,9 @@ test('draft editor: autosave, conflict recovery, media, publication, update isol
     const path='/workspace/worlds/world-cli-garden-draft/draft';
     await page.goto(origin+path);await page.getByRole('heading',{name:'Finish your world',exact:true}).waitFor();
     assert.equal(await page.getByText('Tags',{exact:true}).count(),0);
+    await page.getByRole('button',{name:'Next: Visibility',exact:true}).click();
     assert.equal(await page.getByRole('button',{name:'Publish world',exact:true}).isEnabled(),false);
+    await page.getByRole('button',{name:'Go to Details',exact:true}).click();
     await page.getByLabel('World title',{exact:true}).fill('My garden, shared with friends');
     await page.waitForTimeout(1200);await page.reload();await page.getByLabel('World title',{exact:true}).waitFor();
     assert.equal(await page.getByLabel('World title',{exact:true}).inputValue(),'My garden, shared with friends');
@@ -28,7 +30,7 @@ test('draft editor: autosave, conflict recovery, media, publication, update isol
     assert.equal(await page.getByLabel('World title',{exact:true}).inputValue(),'My title kept after a conflict');
     await page.getByRole('button',{name:'Reload latest · keep my text',exact:true}).click();
     await page.waitForTimeout(1200);
-    assert.equal(await page.getByLabel('Your story',{exact:true}).inputValue(),'A story prepared by my agent.');
+    assert.equal(await page.getByLabel('Description',{exact:true}).inputValue(),'A story prepared by my agent.');
     await page.getByLabel('Upload video preview',{exact:true}).setInputFiles(new URL('../packages/mock_data/assets/worlds/garden-preview.mp4',import.meta.url).pathname);
     await page.getByRole('button',{name:'Use current frame as cover',exact:true}).waitFor();
     await page.locator('.draft-video video').evaluate(async video=>{if(video.readyState>=2)return;await new Promise(resolve=>video.addEventListener('loadeddata',resolve,{once:true}))});
@@ -46,12 +48,19 @@ test('draft editor: autosave, conflict recovery, media, publication, update isol
     if(process.env.DRAFT_SCREENSHOTS_DIR)await page.screenshot({path:process.env.DRAFT_SCREENSHOTS_DIR+'/draft-mobile.png',fullPage:true});
     await page.setViewportSize({width:1536,height:1080});
     if(process.env.DRAFT_SCREENSHOTS_DIR)await page.screenshot({path:process.env.DRAFT_SCREENSHOTS_DIR+'/draft-desktop.png',fullPage:true});
+    await page.getByLabel('Description',{exact:true}).fill('');
+    await page.getByRole('button',{name:'Next: Visibility',exact:true}).click();
+    await page.getByRole('button',{name:'Back to Details',exact:true}).click();
+    assert.equal(await page.getByLabel('World title',{exact:true}).inputValue(),'My title kept after a conflict');
+    assert.equal(await page.getByLabel('Description',{exact:true}).inputValue(),'');
+    await page.getByRole('button',{name:'Next: Visibility',exact:true}).click();
     await page.getByRole('button',{name:'Publish world',exact:true}).click();await page.waitForURL('**/worlds/world-cli-garden-draft/**');
     await page.getByRole('heading',{name:'My title kept after a conflict',exact:true}).waitFor();
     await page.goto(origin+'/workspace/worlds/world-ship-study/draft');await page.getByRole('heading',{name:'Finish your update',exact:true}).waitFor();
     await page.getByLabel('World title',{exact:true}).fill('The ship, a new chapter');await page.waitForTimeout(1200);
     const beforePublish=await page.evaluate(async()=>{const {api}=await import('/src/lib/api.ts');return api('/api/games/world-ship-study')});
     assert.equal(beforePublish.title,'One very good ship');
+    await page.getByRole('button',{name:'Next: Visibility',exact:true}).click();
     await page.getByRole('button',{name:'Publish update',exact:true}).click();await page.waitForURL('**/worlds/world-ship-study/**');
     await page.getByRole('heading',{name:'The ship, a new chapter',exact:true}).waitFor();
     const after=await page.evaluate(async()=>{const {api}=await import('/src/lib/api.ts');return api('/api/games/world-ship-study')});
