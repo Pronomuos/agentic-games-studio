@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes, createHash, randomUUID } from "node:crypto";
-import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, readFile, rm, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after } from "node:test";
@@ -117,7 +117,7 @@ test("Fastify serves MCP and protected-resource discovery and rejects hostile Or
 
 test("OAuth, MCP publishing, recovery, ownership, revocation and CLI compatibility", { skip: !process.env.TEST_MCP_DATABASE_URL }, async t => {
   assert.match(new URL(process.env.TEST_MCP_DATABASE_URL).pathname, /flumen_test/);
-  const { createPlatformDb, authUsers, games, gamesUploadClients, mcpIngestJobs, oauthClients } = await import("../packages/platform-db/src/index.ts");
+  const { createPlatformDb, authUsers, users, games, gamesUploadClients, mcpIngestJobs, oauthClients } = await import("../packages/platform-db/src/index.ts");
   const { eq } = await import("../packages/platform-db/node_modules/drizzle-orm/index.js");
   const { createPlatformApp } = await import("../apps/platform-api/src/app.ts");
   const { processMcpIngest, reconcileMcpIngest } = await import("../apps/platform-worker/src/mcp-ingest.ts");
@@ -303,6 +303,37 @@ test("OAuth, MCP publishing, recovery, ownership, revocation and CLI compatibili
       await processPublish(db, publication.gameId, 1);
       const status = await request(`/api/games-upload/games/${publication.gameId}/publish`, { headers });
       assert.equal((await status.json()).status, "ready");
+    });
+    await t.test("upload completion checks generation, ownership, scope and stored bytes before queueing", async () => {
+      const cli = await tokenFor(`${base}/api/games-upload`);
+      const readOnly = await tokenFor(`${base}/api/games-upload`, "games:read");
+      const bytes = await readFile(join(temp, "static.zip"));
+      const headers = { Authorization: `Bearer ${cli.access_token}`, "Content-Type": "application/json" };
+      const start = await request("/api/games-upload/publish", { method: "POST", headers, body: JSON.stringify({ title: `Complete ${identifier}`, engine: "html5", kind: "static", sha256: createHash("sha256").update(bytes).digest("hex"), requestKey: `complete-${identifier}` }) });
+      assert.equal(start.status, 200, await start.clone().text());
+      const publication = await start.json();
+      const path = `/api/games-upload/games/${publication.gameId}/publish/complete`;
+      const complete = (generation, customHeaders = headers, customPath = path) => request(customPath, { method: "POST", headers: customHeaders, body: JSON.stringify({ generation }) });
+      assert.equal((await complete(0)).status, 400);
+      assert.equal((await complete(1)).status, 409, "missing archive must never start a build");
+      assert.equal((await complete(2)).status, 409, "a stale or future generation cannot be queued");
+      assert.equal((await complete(1, { ...headers, Authorization: `Bearer ${readOnly.access_token}` })).status, 403);
+      const foreignId = `foreign_${identifier}`;
+      await db.insert(authUsers).values({ id: foreignId, name: "Foreign", email: `${foreignId}@example.com` });
+      await db.insert(users).values({ id: foreignId, authUserId: foreignId });
+      await db.insert(games).values({ id: foreignId, ownerId: foreignId, title: "Foreign", slug: foreignId });
+      assert.equal((await complete(1, headers, `/api/games-upload/games/${foreignId}/publish/complete`)).status, 404);
+      assert.equal((await complete(1, headers, "/api/games-upload/games/game_not_owned/publish/complete")).status, 404);
+      const target = join(process.env.PLATFORM_LOCAL_UPLOADS_ROOT, `${publication.gameId}.1.artifact.zip`);
+      await writeFile(target, Buffer.alloc(0));
+      assert.equal((await complete(1)).status, 409, "an empty archive must never start a build");
+      await truncate(target, 1024 ** 3 + 1);
+      assert.equal((await complete(1)).status, 409, "an oversized archive must never start a build");
+      await copyFile(join(temp, "static.zip"), target);
+      assert.equal((await complete(1)).status, 200);
+      assert.equal((await complete(1)).status, 200, "completion retries are idempotent");
+      await processPublish(db, publication.gameId, 1);
+      assert.equal((await (await complete(1)).json()).status, "ready");
     });
     await t.test("disabled clients, read-only tokens and tampered tokens cannot publish", async () => {
       const readOnly = await tokenFor(`${base}/mcp`, "games:read");

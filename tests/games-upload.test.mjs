@@ -11,6 +11,7 @@ import { packageFromVirtualFiles } from "../packages/games-publish/src/archive.j
 import { packageArchiveFile } from "../packages/games-publish/src/archive.js";
 import { runWithAuthToken } from "../packages/games-publish/src/auth-context.js";
 import { extractArchive, validateWebBuild } from "../apps/platform-worker/src/deploy.ts";
+import { buildSourceArchive } from "../apps/platform-worker/src/build.ts";
 import { releaseContentHeaders } from "../packages/shared/src/release-mime.js";
 import { detectDeployKind } from "../packages/shared/src/deploy-kind.js";
 import { inspectPublishArchive } from "../packages/platform-publish/src/archive.ts";
@@ -109,6 +110,28 @@ test("missing assets and root-relative paths return actionable failures", async 
     await writeFile(join(root, "index.html"), '<script src="/main.js"></script>');
     await assert.rejects(validateWebBuild(root, "html5"), /Root-relative asset/);
   } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("default Vite source builds produce working assets below a versioned game path", async () => {
+  const root = await mkdtemp(join(tmpdir(), "flumen-vite-source-"));
+  let packaged;
+  try {
+    const source = join(root, "source"), build = join(root, "build"), output = join(root, "output");
+    await mkdir(source); await mkdir(build); await mkdir(output);
+    await writeFile(join(source, "package.json"), JSON.stringify({ name: "vite-fixture", private: true, scripts: { build: "vite build" } }));
+    await writeFile(join(source, "index.html"), '<script type="module" src="/main.js"></script>');
+    await writeFile(join(source, "main.js"), "document.body.textContent='Vite fixture ready';");
+    packaged = await packageSourceDir(source);
+    const modules = new URL("../apps/web/node_modules", import.meta.url).pathname;
+    const built = await buildSourceArchive(packaged.archive, build, { installCommand: `ln -s '${modules.replaceAll("'", "'\\''")}' node_modules` });
+    await extractArchive(built.artifactPath, output);
+    await validateWebBuild(output, "html5");
+    assert.match(await readFile(join(output, "index.html"), "utf8"), /src="\.\/assets\//);
+    assert.match(built.buildLog, /--base=\.\//);
+  } finally {
+    if (packaged) await rm(packaged.temp, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test("relative dot asset paths from Vite builds are accepted", async () => {
@@ -364,6 +387,35 @@ test("ZIP streams declare their exact size for direct object-storage uploads", a
   await promisify(execFile)(process.execPath, ["--import", "tsx", new URL("../packages/games-publish/src/cli.ts", import.meta.url).pathname, "games", "upload", "--dir", root, "--title", "Size fixture", "--no-open"], { env: { ...process.env, FLUMEN_API_URL: `http://127.0.0.1:${server.address().port}`, FLUMEN_TOKEN: "private-flumen-token" }, timeout: 10000 });
   assert.ok(received.bytes > 0); assert.equal(received.length, String(received.bytes));
   assert.equal(received.transfer, undefined); assert.equal(received.authorization, undefined);
+});
+
+test("direct uploads notify the API immediately with the exact generation before polling", async t => {
+  const calls = []; let requestKey, completed = false;
+  const completePath = "/api/games-upload/games/game_notify/publish/complete";
+  const server = createServer(async (req, res) => {
+    const chunks = []; for await (const chunk of req) chunks.push(chunk);
+    const body = Buffer.concat(chunks); calls.push({ method: req.method, path: req.url, authorization: req.headers.authorization });
+    res.setHeader("Content-Type", "application/json");
+    if (req.url === "/api/games-upload/publish") {
+      requestKey = JSON.parse(body).requestKey;
+      res.end(JSON.stringify({ gameId: "game_notify", generation: 7, requestKey, status: "uploading", upload: { direct: true, completePath, url: `http://127.0.0.1:${server.address().port}/object.zip` } }));
+    } else if (req.url === completePath) {
+      assert.deepEqual(JSON.parse(body), { generation: 7 }); completed = true; res.end("{}");
+    } else if (req.method === "PUT") res.end("{}");
+    else {
+      assert.equal(completed, true);
+      res.end(JSON.stringify({ gameId: "game_notify", requestKey, status: "ready", editorUrl: "https://example.test/draft" }));
+    }
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const root = await mkdtemp(join(tmpdir(), "flumen-upload-notify-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeFile(join(root, "index.html"), "<h1>Notify</h1>");
+  await promisify(execFile)(process.execPath, ["--import", "tsx", new URL("../packages/games-publish/src/cli.ts", import.meta.url).pathname, "games", "upload", "--dir", root, "--title", "Notify fixture", "--no-open"], { env: { ...process.env, FLUMEN_API_URL: `http://127.0.0.1:${server.address().port}`, FLUMEN_TOKEN: "private-flumen-token" }, timeout: 10000 });
+  assert.deepEqual(calls.map(c => c.method), ["POST", "PUT", "POST", "GET"]);
+  assert.equal(calls[1].authorization, undefined);
+  assert.equal(calls[2].authorization, "Bearer private-flumen-token");
 });
 
 test("CLI publication requires a reviewed version, returns the public URL, and never retries changed drafts", async t => {

@@ -14,7 +14,7 @@ import { createPublishService, type PublishStartBody } from "@flumen/platform-pu
 import { gameDto } from "../services/games.js";
 import { linkedWorldUrl, validBrowserPublication, validLinkedPublication } from "../services/browser-publication.js";
 
-const { resolvePublishGame, startPublishForGame, startPublishAfterUpload, storeGameThumbnail, parsePublishThumbnail, publishDto, localUploadPath } = createPublishService(env, enqueuePublish, enqueueArtifactCleanup);
+const { resolvePublishGame, startPublishForGame, startPublishAfterUpload, completeUpload, storeGameThumbnail, parsePublishThumbnail, publishDto, localUploadPath } = createPublishService(env, enqueuePublish, enqueueArtifactCleanup);
 
 export function registerGamesUploadRoutes(app: FastifyInstance, db: PlatformDb, auth: PlatformAuth) {
   app.get("/api/games-upload/me", async (request, reply) => {
@@ -138,7 +138,21 @@ export function registerGamesUploadRoutes(app: FastifyInstance, db: PlatformDb, 
     }
     const started = await startPublishForGame(db, game.id, device.userId, body);
     if ("error" in started) return reply.code(started.error === "invalid_input" ? 400 : 404).send({ error: started.error });
-    return { ...publishDto(started.game), generation: started.game.publishGeneration, upload: started.upload && !started.upload.direct ? { ...started.upload, url: started.upload.url!.replace("/api/games-upload/", base + "/") } : started.upload };
+    const upload = started.upload && { ...started.upload,
+      ...(!started.upload.direct ? { url: started.upload.url!.replace("/api/games-upload/", base + "/") } : {}),
+      ...("completePath" in started.upload && started.upload.completePath ? { completePath: started.upload.completePath.replace("/api/games-upload/", base + "/") } : {}),
+    };
+    return { ...publishDto(started.game), generation: started.game.publishGeneration, upload };
+  });
+
+  app.post<{ Params: { gameId: string }; Body: { generation?: number } }>(`${base}/games/:gameId/publish/complete`, async (request, reply) => {
+    const device = await publishingActor(request, "games:publish", base);
+    if (!device) return reply.code(403).send({ error: "missing_scope" });
+    const generation = request.body?.generation;
+    if (!Number.isSafeInteger(generation) || generation! < 1) return reply.code(400).send({ error: "invalid_generation" });
+    const completed = await completeUpload(db, device.userId, request.params.gameId, generation!, env.archiveLimit);
+    if ("error" in completed) return reply.code(completed.error === "game_not_found" ? 404 : 409).send({ error: completed.error });
+    return publishDto(completed.game);
   });
 
   app.put<{ Params: { gameId: string } }>(`${base}/games/:gameId/publish/archive`, async (request, reply) => {

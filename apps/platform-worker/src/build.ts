@@ -38,6 +38,13 @@ function defaultInstallCommand(root: string) {
   return "npm install";
 }
 
+async function defaultBuildCommand(root: string) {
+  const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8")) as { scripts?: { build?: string } };
+  // Vite defaults to /assets, while games are hosted below immutable version paths.
+  return typeof pkg.scripts?.build === "string" && /(?:^|[;&|]\s*)(?:npx\s+)?vite\s+build\b/.test(pkg.scripts.build)
+    ? "npm run build -- --base=./" : "npm run build";
+}
+
 function runCommand(cwd: string, command: string, log: string[]) {
   try {
     const output = execSync(command, { cwd, encoding: "utf8", maxBuffer: 8 * 1024 * 1024, env: { ...process.env, CI: "true" } });
@@ -72,7 +79,7 @@ async function runLocalBuild(workspace: string, settings: GamesUploadProjectSett
   const root = settings?.rootDirectory ? join(workspace, settings.rootDirectory) : workspace;
   if (!existsSync(join(root, "package.json"))) throw new Error("package_json_missing");
   const install = settings?.installCommand ?? defaultInstallCommand(root);
-  const build = settings?.buildCommand ?? "npm run build";
+  const build = settings?.buildCommand ?? await defaultBuildCommand(root);
   const installCode = runCommand(root, install, log);
   if (installCode !== 0) throw new Error("install_failed");
   const buildCode = runCommand(root, build, log);
@@ -110,7 +117,7 @@ async function runE2bBuild(workspace: string, settings: GamesUploadProjectSettin
     await sandbox.commands.run(`mkdir -p ${JSON.stringify(remoteRoot)}`);
     await uploadDir(workspace, remoteRoot);
     const install = settings?.installCommand ?? defaultInstallCommand(workspace);
-    const build = settings?.buildCommand ?? "npm run build";
+    const build = settings?.buildCommand ?? await defaultBuildCommand(settings?.rootDirectory ? join(workspace, settings.rootDirectory) : workspace);
     const run = async (command: string, failureCode: string, cwd = root) => {
       try {
         const result = await sandbox.commands.run(command, { cwd, timeoutMs: env.e2bSandboxTimeoutMs });

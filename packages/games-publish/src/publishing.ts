@@ -21,7 +21,7 @@ export type PublishStatus = {
 type PublishStartResponse = PublishStatus & {
   requestKey: string | null;
   generation: number;
-  upload?: { url: string; method: "PUT"; contentType: string; direct: boolean };
+  upload?: { url: string; method: "PUT"; contentType: string; direct: boolean; completePath?: string };
 };
 
 type PackagedArchive = {
@@ -168,6 +168,10 @@ async function startPublish(input: PublishGameInput & {
   if (!upload.ok) throw new Error(`Game upload failed (${upload.status}): ${(await upload.text()).slice(0, 300)}. Check the archive size and retry.`);
 
   if (started.upload.direct) {
+    const completePath = `/api/games-upload/games/${encodeURIComponent(started.gameId)}/publish/complete`;
+    if (started.upload.completePath === completePath) {
+      await requestJson(completePath, { method: "POST", body: JSON.stringify({ generation: started.generation }) }, token);
+    }
     return waitForPublish(started.gameId, requestKey);
   }
 

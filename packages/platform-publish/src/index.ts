@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
-import { unlink } from "node:fs/promises";
+import { stat, unlink } from "node:fs/promises";
 import { join } from "node:path";
-import { DeleteObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { advancePublishAfterUpload, authUsers, games, profiles, users, mcpIngestJobs, type McpPublishInput, type GamesUploadProjectSettings, type PlatformDb } from "@flumen/platform-db";
@@ -146,6 +146,26 @@ export function createPublishService(env: PublishConfig, enqueuePublish: (gameId
     return updated;
   }
 
+  async function completeUpload(db: PlatformDb, ownerId: string, gameId: string, generation: number, maxBytes: number) {
+    const owned = () => db.query.games.findFirst({ where: and(eq(games.id, gameId), eq(games.ownerId, ownerId)) });
+    const current = await owned();
+    if (!current) return { error: "game_not_found" as const };
+    if (current.publishGeneration !== generation) return { error: "publish_superseded" as const };
+    if (current.publishStatus !== "uploading") return { game: current };
+    if (!current.publishKind || !current.publishSha256) return { error: "upload_not_ready" as const };
+    let size: number | undefined;
+    try {
+      size = env.releaseStorage === "r2"
+        ? (await storage().send(new HeadObjectCommand({ Bucket: env.uploadBucket, Key: uploadKey(gameId, generation, current.publishKind) }))).ContentLength
+        : (await stat(localUploadPath(gameId, generation, current.publishKind))).size;
+    } catch { return { error: "upload_not_ready" as const }; }
+    if (!size || size > maxBytes) return { error: "upload_not_ready" as const };
+    const updated = await startPublishAfterUpload(db, gameId, generation);
+    if (updated) return { game: updated };
+    const fresh = await owned();
+    return fresh?.publishGeneration === generation ? { game: fresh } : { error: "publish_superseded" as const };
+  }
+
   async function startPublishForGame(
     db: PlatformDb,
     gameId: string,
@@ -235,7 +255,7 @@ export function createPublishService(env: PublishConfig, enqueuePublish: (gameId
       game: selected,
       upload: !body.ingestInput && selected.publishStatus === "uploading"
         ? env.releaseStorage === "r2"
-          ? { method: "PUT" as const, url: uploadUrl, contentType: "application/zip", direct: true }
+          ? { method: "PUT" as const, url: uploadUrl, contentType: "application/zip", direct: true, completePath: `/api/games-upload/games/${selected.id}/publish/complete` }
           : { method: "PUT" as const, url: `/api/games-upload/games/${selected.id}/publish/archive`, contentType: "application/zip", direct: false }
         : undefined,
     };
@@ -259,7 +279,7 @@ export function createPublishService(env: PublishConfig, enqueuePublish: (gameId
     return game ? publishDto(game) : null;
   }
 
-  return { getAccount, listGames, getPublishStatus, resolvePublishGame, startPublishForGame, startPublishAfterUpload, storeGameThumbnail, parsePublishThumbnail, publishDto, localUploadPath };
+  return { getAccount, listGames, getPublishStatus, resolvePublishGame, startPublishForGame, startPublishAfterUpload, completeUpload, storeGameThumbnail, parsePublishThumbnail, publishDto, localUploadPath };
 }
 export * from "./games.js";
 export * from "./publish-state.js";
