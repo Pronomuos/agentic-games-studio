@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { lstat, mkdtemp, mkdir, readdir, writeFile } from "node:fs/promises";
+import { lstat, mkdtemp, mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
 import yauzl from "yauzl";
 import { tmpdir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
 import yazl from "yazl";
+import { assertArchiveSize, MAX_GAME_FILES, MAX_EXTRACTED_BYTES } from "./limits.js";
 
 export type VirtualFile = { path: string; content: string; encoding?: "utf8" | "base64" };
 
@@ -40,7 +41,7 @@ async function collectBuildFiles(root: string, options?: { requireIndex?: boolea
         throw new Error(`Cannot publish "${relative(root, path)}": it looks like a hidden or sensitive file. Remove it or publish a clean build directory.`);
       }
       if (stat.isDirectory()) await visit(path); else files.push({ source: path, name: relative(root, path).split(sep).join("/"), size: stat.size });
-      if (files.length > 10_000) throw new Error("The publish directory contains more than 10,000 files. Publish the generated build folder instead of the whole project.");
+      if (files.length > MAX_GAME_FILES) throw new Error("The publish directory contains more than 15,000 files. Publish the generated build folder instead of the whole project.");
     }
   }
   await visit(root);
@@ -48,7 +49,7 @@ async function collectBuildFiles(root: string, options?: { requireIndex?: boolea
   if (options?.requireIndex !== false && !files.some((file) => file.name === "index.html")) {
     throw new Error("No index.html was found at the root of the publish directory. Pass the built site with --dir, or pass the source project with --source so Flumen can build it.");
   }
-  if (files.reduce((total, file) => total + file.size, 0) > 2 * 1024 ** 3) throw new Error("The unpacked game is larger than the 2 GiB limit. Remove unused assets and try again.");
+  if (files.reduce((total, file) => total + file.size, 0) > MAX_EXTRACTED_BYTES) throw new Error("The unpacked game is larger than the 2 GiB limit. Remove unused assets and try again.");
   return files;
 }
 
@@ -59,6 +60,8 @@ async function zipFiles(files: BuildFile[], label: string) {
   for (const file of files) zip.addFile(file.source, file.name, { mtime: new Date("1980-01-01T00:00:00Z"), mode: 0o644 });
   zip.end();
   await pipeline(zip.outputStream, createWriteStream(archive));
+  try { assertArchiveSize((await stat(archive)).size); }
+  catch (error) { await rm(temp, { recursive: true, force: true }); throw error; }
   const hash = createHash("sha256");
   for await (const chunk of createReadStream(archive)) hash.update(chunk);
   const names = files.map((file) => file.name);
@@ -141,6 +144,7 @@ export async function packageArchiveFile(archivePath: string, kind?: "source" | 
   const archive = resolve(archivePath);
   const stat = await lstat(archive);
   if (!stat.isFile()) throw new Error("Archive path is not a file");
+  assertArchiveSize(stat.size);
   const hash = createHash("sha256");
   for await (const chunk of createReadStream(archive)) hash.update(chunk);
   const resolvedKind = kind ?? detectDeployKind(await listZipEntryNames(archive));

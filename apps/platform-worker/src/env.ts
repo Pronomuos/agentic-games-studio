@@ -1,3 +1,5 @@
+import { DEFAULT_GAME_ARCHIVE_BYTES, DEFAULT_GAME_EXTRACTED_BYTES, DEFAULT_GAME_FILE_COUNT } from "@flumen/shared";
+
 function optional(name: string, fallback: string) { return process.env[name] ?? fallback; }
 function required(name: string) { const value = process.env[name]; if (!value) throw new Error(`${name} is required`); return value; }
 
@@ -18,9 +20,9 @@ export const env = {
   r2SecretAccessKey: process.env.R2_SECRET_ACCESS_KEY ?? "",
   uploadBucket: optional("PLATFORM_UPLOAD_BUCKET", "flumen-platform-uploads"),
   releaseBucket: optional("PLATFORM_RELEASE_BUCKET", "flumen-platform-releases"),
-  maxArchiveBytes: Number(optional("PLATFORM_MAX_ARCHIVE_BYTES", String(1024 ** 3))),
-  maxExtractedBytes: Number(optional("PLATFORM_MAX_EXTRACTED_BYTES", String(2 * 1024 ** 3))),
-  maxFiles: Number(optional("PLATFORM_MAX_FILES", "10000")),
+  maxArchiveBytes: Number(optional("PLATFORM_MAX_ARCHIVE_BYTES", String(DEFAULT_GAME_ARCHIVE_BYTES))),
+  maxExtractedBytes: Number(optional("PLATFORM_MAX_EXTRACTED_BYTES", String(DEFAULT_GAME_EXTRACTED_BYTES))),
+  maxFiles: Number(optional("PLATFORM_MAX_FILES", String(DEFAULT_GAME_FILE_COUNT))),
   smtpHost: process.env.SMTP_HOST ?? "",
   smtpPort: Number(optional("SMTP_PORT", "587")),
   smtpUser: process.env.SMTP_USER ?? "",
@@ -33,6 +35,9 @@ export const env = {
 };
 
 export function assertPlatformWorkerConfigured() {
+  for (const limit of [env.maxArchiveBytes, env.maxExtractedBytes, env.maxFiles]) {
+    if (!Number.isSafeInteger(limit) || limit <= 0) throw new Error("Invalid platform upload limits");
+  }
   if (env.runtimeEnabled) {
     if (env.runtimeNodeToken.length < 32 || !/^[a-f0-9]{64}$/i.test(env.runtimeSecretsKey)) throw new Error("Runtime requires a node token and a separate 32-byte hex secrets key");
     if (!Number.isSafeInteger(env.runtimeNodeCapacity) || env.runtimeNodeCapacity < 2 || env.runtimeNodeCapacity > 6) throw new Error("Invalid runtime capacity");

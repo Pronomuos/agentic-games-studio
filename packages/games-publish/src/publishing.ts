@@ -132,6 +132,7 @@ async function startPublish(input: PublishGameInput & {
   const token = await resolveAuthToken();
   const requestKey = publishRequestKey(input);
   const thumbnail = await publishThumbnailPayload(input);
+  const archiveBytes = (await stat(input.archive)).size;
   const started = await requestJson<PublishStartResponse>("/api/games-upload/publish", {
     method: "POST",
     body: JSON.stringify({
@@ -142,6 +143,7 @@ async function startPublish(input: PublishGameInput & {
       tags: input.tags,
       engine: input.engine,
       sha256: input.sha256,
+      archiveBytes,
       kind: input.kind,
       projectSettings: input.projectSettings,
       requestKey,
@@ -159,7 +161,7 @@ async function startPublish(input: PublishGameInput & {
     method: "PUT",
     headers: {
       "Content-Type": "application/zip",
-      "Content-Length": String((await stat(input.archive)).size),
+      "Content-Length": String(archiveBytes),
       ...(started.upload.direct ? {} : { Authorization: `Bearer ${token}`, Resource: gamesUploadResourceUrl(), "X-Publish-Generation": String(started.generation) }),
     },
     body: createReadStream(input.archive) as unknown as RequestInit["body"],

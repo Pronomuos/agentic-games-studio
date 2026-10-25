@@ -1,14 +1,14 @@
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import { pipeline } from "node:stream/promises";
-import { detectDeployKind, forbiddenCreatorArtifactSegment } from "@flumen/shared";
+import { detectDeployKind, forbiddenCreatorArtifactSegment, DEFAULT_GAME_FILE_COUNT, DEFAULT_GAME_EXTRACTED_BYTES } from "@flumen/shared";
 import type { McpVirtualFile } from "@flumen/platform-db";
 import yauzl from "yauzl";
 import yazl from "yazl";
 
 export const INLINE_FILE_LIMIT = 10 * 1024 * 1024;
 export function validateVirtualFiles(files: McpVirtualFile[]) {
-  if (!files.length || files.length > 10_000) throw new Error("invalid_file_count");
+  if (!files.length || files.length > DEFAULT_GAME_FILE_COUNT) throw new Error("invalid_file_count");
   const names = new Set<string>();
   let bytes = 0;
   return files.map(file => {
@@ -34,7 +34,7 @@ export async function writeVirtualArchive(files: McpVirtualFile[], destination: 
   await pipeline(zip.outputStream, createWriteStream(destination, { flags: "wx" }));
 }
 
-export async function inspectPublishArchive(archive: string, explicitKind?: "source" | "static", maxFiles = 10_000, maxExpanded = 2 * 1024 ** 3) {
+export async function inspectPublishArchive(archive: string, explicitKind?: "source" | "static", maxFiles = DEFAULT_GAME_FILE_COUNT, maxExpanded = DEFAULT_GAME_EXTRACTED_BYTES) {
   const names = await new Promise<string[]>((resolve, reject) => {
     yauzl.open(archive, { lazyEntries: true, validateEntrySizes: true }, (error, zip) => {
       if (error || !zip) return reject(new Error("invalid_zip"));

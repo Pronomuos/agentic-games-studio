@@ -7,7 +7,7 @@ import { createMcpHandler, McpServer, type CallToolResult, type Tool } from "@mo
 import { toNodeHandler } from "@modelcontextprotocol/node";
 import { z } from "zod/v4";
 import type { PlatformDb, McpPublishInput } from "@flumen/platform-db";
-import { createPublishService, validateVirtualFiles, validateDownloadUrl, downloadFile } from "@flumen/platform-publish";
+import { createPublishService, validateVirtualFiles, validateDownloadUrl, downloadFile, INLINE_FILE_LIMIT } from "@flumen/platform-publish";
 import { env } from "../env.js";
 import { authIssuer } from "../auth-forward.js";
 import { canonicalMcpResourceUrl } from "../games-upload-resource.js";
@@ -21,6 +21,7 @@ const FileInput = z.object({
   download_url: z.string().max(16_384), file_id: z.string().min(1).max(512),
   mime_type: z.string().max(200).optional(), file_name: z.string().max(512).optional(),
 }).strict();
+const MCP_REQUEST_LIMIT = 16 * 1024 * 1024;
 export const PublishInput = z.object({
   gameId: z.string().min(1).max(128).optional(), title: z.string().trim().min(1).max(100),
   description: z.string().max(5000).optional(), category: z.string().max(40).optional(),
@@ -28,8 +29,18 @@ export const PublishInput = z.object({
   engine: z.enum(["html5", "threejs", "unity_web", "godot_web"]).optional(),
   kind: z.enum(["source", "static"]).optional(), visibility: z.enum(["public", "unlisted"]).optional(),
   archive: FileInput.optional(), thumbnail: FileInput.optional(),
-  files: z.array(z.object({ path: z.string().max(1024), content: z.string(), encoding: z.enum(["utf8", "base64"]).optional() }).strict()).max(10_000).optional(),
+  files: z.array(z.object({ path: z.string().max(1024), content: z.string(), encoding: z.enum(["utf8", "base64"]).optional() }).strict()).max(env.maxFiles)
+    .describe("Small text-only projects: at most 10 MiB decoded in total, with a 16 MiB JSON request limit. Do not inline binary assets or dump base64 into model context. For local ZIPs use prepare_world_upload and stream the ZIP directly to its upload URL; ZIP attachments use archive.")
+    .optional(),
 }).strict();
+export const DirectUploadInput = PublishInput.omit({ archive: true, files: true, thumbnail: true }).extend({
+  kind: z.enum(["source", "static"]),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/).describe("SHA-256 of the local ZIP, calculated with a local file tool; never include ZIP bytes."),
+  sizeBytes: z.number().int().positive().max(env.archiveLimit).describe(`Exact size of the local ZIP in bytes; maximum ${env.archiveLimit}.`),
+}).strict();
+function uploadLimits() {
+  return { archiveBytes: env.archiveLimit, extractedBytes: env.maxExtractedBytes, files: env.maxFiles, inlineBytes: INLINE_FILE_LIMIT, mcpRequestBytes: MCP_REQUEST_LIMIT };
+}
 const service = createPublishService(env, enqueuePublish, enqueueArtifactCleanup);
 type Principal = NonNullable<Awaited<ReturnType<typeof verifyResourceAccessToken>>>;
 
@@ -51,8 +62,9 @@ export function mcpRequestKey(input: z.infer<typeof PublishInput>) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
-export function createFlumenMcpServer(db: PlatformDb, authenticate: () => Promise<Principal | null>) {
-  const server = new McpServer({ name: "flumen-games", version: "2.0.0" }, { maxToolInputElements: 60_000 });
+export function createFlumenMcpServer(db: PlatformDb, authenticate: () => Promise<Principal | null>, publishing = service) {
+  const service = publishing;
+  const server = new McpServer({ name: "flumen-games", version: "2.1.0" }, { maxToolInputElements: 100_000 });
   const descriptors: Tool[] = [];
   function register(name: string, title: string, description: string, schema: z.ZodObject, scope: GamesUploadScope,
     run: (args: Record<string, unknown>, principal: Principal) => Promise<unknown>, extra: Record<string, unknown> = {}) {
@@ -76,7 +88,7 @@ export function createFlumenMcpServer(db: PlatformDb, authenticate: () => Promis
     async (_args, principal) => {
       const account = await service.getAccount(db, principal.device.userId);
       if (!account) throw new Error("account_not_found");
-      return { ...account, id: account.userId };
+      return { ...account, id: account.userId, uploadLimits: uploadLimits() };
     }, { "openai/profile": true });
   register("list_games", "Your Flumen games", "List your games. Optionally filter by title or ID.", z.object({ query: z.string().max(200).optional() }).strict(), "games:read",
     async (args, principal) => ({ games: await service.listGames(db, principal.device.userId, args.query as string | undefined) }));
@@ -107,9 +119,39 @@ export function createFlumenMcpServer(db: PlatformDb, authenticate: () => Promis
       const { requestKey: _key, ...visible } = service.publishDto(started.game);
       return visible;
     };
-  const uploadDescription = "Upload a ZIP attachment or inline files as a private draft; this never publishes. Supply exactly one of archive or files and an author-confirmed title (also for updates); confirm whether to include a description. gameId updates an existing world while preserving its live version. flumen.json configures client/server builds. New drafts default to unlisted; omitted visibility on updates preserves the audience. Poll get_publish_status, then get_world_draft for preview and review. Publication separately requires a video and explicit approval of the exact draft version.";
+  const uploadDescription = `Upload a ZIP attachment or small inline text files as a private draft; this never publishes. ZIP limit: ${env.archiveLimit} bytes; up to ${env.maxFiles} files. For a ZIP on local disk, use prepare_world_upload instead and stream the ZIP to storage without putting file contents in model context. Inline files: 10 MiB decoded total, 16 MiB JSON request; use archive or prepare_world_upload for binary assets or larger projects. Supply exactly one of archive or files and an author-confirmed title (also for updates); confirm whether to include a description. gameId updates an existing world while preserving its live version. flumen.json configures client/server builds. New drafts default to unlisted; omitted visibility on updates preserves the audience. Poll get_publish_status, then get_world_draft for preview and review. Publication separately requires a video and explicit approval of the exact draft version.`;
   register("upload_world", "Upload a world draft", uploadDescription, PublishInput, "games:publish", upload, { "openai/fileParams": ["archive", "thumbnail"] });
   register("publish_game", "Upload a draft (compatibility alias)", "Compatibility alias for upload_world. Despite its legacy name, it only uploads a private draft. " + uploadDescription, PublishInput, "games:publish", upload, { "openai/fileParams": ["archive", "thumbnail"] });
+  register("prepare_world_upload", "Upload a local ZIP directly to storage",
+    `Preferred for projects on local disk, binary assets and large games. Create a ZIP locally, compute its SHA-256 and byte size, then call this tool with metadata only. Maximum ZIP ${env.archiveLimit} bytes and ${env.maxFiles} files. It reserves a private draft and returns a short-lived PUT URL. With a local file/network tool, stream the ZIP bytes to that URL with the returned headers; never add a Flumen Authorization header, print the signed URL or include file/base64 contents in model context. Then call complete_world_upload with gameId and generation, and poll get_publish_status. Repeating the same request reuses its generation and refreshes its upload URL. Never publishes; author review and video are separate. Supply an author-confirmed title; confirm whether to include a description.`,
+    DirectUploadInput, "games:publish", async (args, principal) => {
+      const input = DirectUploadInput.parse(args);
+      if (env.releaseStorage !== "r2") throw new Error("direct_upload_unavailable");
+      const game = await service.resolvePublishGame(db, principal.device.userId, principal.device.id, input);
+      if (!game) throw new Error("game_not_found");
+      const started = await service.startPublishForGame(db, game.id, principal.device.userId, {
+        ...input, archiveBytes: input.sizeBytes, saveAsDraft: true, mcpDirectUpload: true,
+        engine: input.engine ?? "html5", requestKey: mcpRequestKey(input),
+      });
+      if ("error" in started) throw new Error(started.error);
+      const { requestKey: _key, ...visible } = service.publishDto(started.game);
+      return { ...visible, generation: started.game.publishGeneration, limits: uploadLimits(),
+        upload: started.upload ? { method: "PUT", url: started.upload.url, expiresInSeconds: 900,
+          headers: { "Content-Type": "application/zip", "Content-Length": String(input.sizeBytes) },
+        } : null,
+      };
+    });
+  register("complete_world_upload", "Finish a direct ZIP upload",
+    "After streaming the ZIP to the PUT URL from prepare_world_upload, call this with its gameId and generation. Checks ownership, generation and stored size before starting the existing build pipeline. Retrying is safe. Poll get_publish_status, then get_world_draft for a playable preview. Never publishes.",
+    z.object({ gameId: z.string().min(1).max(128), generation: z.number().int().positive() }).strict(), "games:publish", async (args, principal) => {
+      const current = await db.query.games.findFirst({ where: and(eq(games.id, String(args.gameId)), eq(games.ownerId, principal.device.userId)) });
+      if (!current) throw new Error("game_not_found");
+      if (!current.uploadToDraft) throw new Error("upload_draft_first");
+      const completed = await service.completeUpload(db, principal.device.userId, current.id, Number(args.generation), env.archiveLimit);
+      if ("error" in completed) throw new Error(completed.error);
+      const { requestKey: _key, ...visible } = service.publishDto(completed.game!);
+      return visible;
+    });
   const gameIdSchema = z.string().min(1).max(128);
   async function ownedDraft(gameId: string, userId: string) {
     const game = await db.query.games.findFirst({ where: and(eq(games.id, gameId), eq(games.ownerId, userId)) });
@@ -157,7 +199,7 @@ export function registerMcpRoutes(app: FastifyInstance, db: PlatformDb) {
   const metadata = { resource, resource_name: "Flumen Games", authorization_servers: [authIssuer()],
     scopes_supported: ["games:read", "games:publish", "offline_access"], bearer_methods_supported: ["header"] };
   for (const url of ["/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp"]) app.get(url, async () => metadata);
-  app.route({ method: ["GET", "POST", "DELETE"], url: "/mcp", bodyLimit: 16 * 1024 * 1024,
+  app.route({ method: ["GET", "POST", "DELETE"], url: "/mcp", bodyLimit: MCP_REQUEST_LIMIT,
     config: { rateLimit: { max: 120, timeWindow: "1 minute", keyGenerator: request => createHash("sha256").update(request.headers.authorization ?? request.ip).digest("hex") } },
     handler: async (request: FastifyRequest, reply) => {
       const hosts = new Set([new URL(resource).hostname, "localhost", "127.0.0.1", "[::1]"]);
@@ -170,8 +212,8 @@ export function registerMcpRoutes(app: FastifyInstance, db: PlatformDb) {
         reply.header("WWW-Authenticate", mcpChallenge("games:read games:publish"));
         if (request.method === "GET") return reply.code(401).send({ error: "authorization_required" });
       }
-      const handler = createMcpHandler(() => createFlumenMcpServer(db, authenticate), { legacy: "stateless", maxRequestBodySize: 16 * 1024 * 1024 });
-      const node = toNodeHandler(handler, { maxRequestBodySize: 16 * 1024 * 1024 });
+      const handler = createMcpHandler(() => createFlumenMcpServer(db, authenticate), { legacy: "stateless", maxRequestBodySize: MCP_REQUEST_LIMIT });
+      const node = toNodeHandler(handler, { maxRequestBodySize: MCP_REQUEST_LIMIT });
       reply.hijack();
       for (const [name, value] of Object.entries(reply.getHeaders())) if (value !== undefined) reply.raw.setHeader(name, value);
       try { await node(request.raw, reply.raw, request.body); }

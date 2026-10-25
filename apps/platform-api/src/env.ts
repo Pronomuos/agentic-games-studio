@@ -1,3 +1,5 @@
+import { DEFAULT_GAME_ARCHIVE_BYTES, DEFAULT_GAME_EXTRACTED_BYTES, DEFAULT_GAME_FILE_COUNT } from "@flumen/shared";
+
 function required(name: string) {
   const value = process.env[name];
   if (!value) throw new Error(`${name} is required`);
@@ -39,7 +41,9 @@ export const env = {
   r2SecretAccessKey: process.env.R2_SECRET_ACCESS_KEY ?? "",
   uploadBucket: optional("PLATFORM_UPLOAD_BUCKET", "flumen-platform-uploads"),
   releaseBucket: optional("PLATFORM_RELEASE_BUCKET", "flumen-platform-releases"),
-  archiveLimit: Number(optional("PLATFORM_MAX_ARCHIVE_BYTES", String(1024 ** 3))),
+  archiveLimit: Number(optional("PLATFORM_MAX_ARCHIVE_BYTES", String(DEFAULT_GAME_ARCHIVE_BYTES))),
+  maxExtractedBytes: Number(optional("PLATFORM_MAX_EXTRACTED_BYTES", String(DEFAULT_GAME_EXTRACTED_BYTES))),
+  maxFiles: Number(optional("PLATFORM_MAX_FILES", String(DEFAULT_GAME_FILE_COUNT))),
   smtpHost: process.env.SMTP_HOST ?? "",
   smtpPort: Number(optional("SMTP_PORT", "465")),
   smtpUser: process.env.SMTP_USER ?? process.env.EMAIL_INFO ?? "",
@@ -49,6 +53,9 @@ export const env = {
 };
 
 export function assertPlatformConfigured() {
+  for (const limit of [env.archiveLimit, env.maxExtractedBytes, env.maxFiles]) {
+    if (!Number.isSafeInteger(limit) || limit <= 0) throw new Error("Invalid platform upload limits");
+  }
   if (!Number.isSafeInteger(env.port) || env.port <= 0) throw new Error("Invalid PLATFORM_API_PORT");
   if (env.runtimeEnabled) {
     if (env.runtimeNodeToken.length < 32 || !/^[a-f0-9]{64}$/i.test(env.runtimeSecretsKey)) throw new Error("Runtime requires a node token and a separate 32-byte hex secrets key");

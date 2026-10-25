@@ -16,6 +16,8 @@ export type PublishConfig = {
 };
 export type PublishStartBody = {
   ingestInput?: McpPublishInput;
+  mcpDirectUpload?: boolean;
+  archiveBytes?: number;
   saveAsDraft?: boolean;
   gameId?: string;
   title?: string;
@@ -177,6 +179,7 @@ export function createPublishService(env: PublishConfig, enqueuePublish: (gameId
     const sha256 = body.sha256;
     const requestKey = body.requestKey?.trim().slice(0, 128);
     const visibility = body.visibility === "unlisted" ? "unlisted" : "public";
+    if (body.archiveBytes !== undefined && (!Number.isSafeInteger(body.archiveBytes) || body.archiveBytes <= 0)) return { error: "invalid_input" as const };
     if (!engine || !ENGINES.includes(engine as typeof ENGINES[number]) || (!body.ingestInput && !/^[a-f0-9]{64}$/.test(sha256 ?? "")) || !requestKey) {
       return { error: "invalid_input" as const };
     }
@@ -185,7 +188,7 @@ export function createPublishService(env: PublishConfig, enqueuePublish: (gameId
       const current = await tx.query.games.findFirst({ where: and(eq(games.id, gameId), eq(games.ownerId, deviceUserId)) });
       if (!current) return null;
       if (current.uploadToDraft === Boolean(body.saveAsDraft) && (!body.saveAsDraft || !current.draftRevision?.published) && shouldReuseActivePublish(current, requestKey)) return { game: current, superseded: null };
-      if (body.ingestInput) {
+      if (body.ingestInput || body.mcpDirectUpload) {
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`mcp-user:${deviceUserId}`}))`);
         const count = await tx.select({ count: sql<number>`count(*)::integer` }).from(mcpIngestJobs).where(and(eq(mcpIngestJobs.userId, deviceUserId), sql`${mcpIngestJobs.createdAt} > now() - interval '1 hour'`));
         if (count[0]!.count >= 10) throw new Error("publish_rate_limit");
@@ -226,10 +229,13 @@ export function createPublishService(env: PublishConfig, enqueuePublish: (gameId
         publishUpdatedAt: new Date(),
         updatedAt: new Date(),
       }).where(eq(games.id, current.id)).returning();
-      if (body.ingestInput) {
+      if (body.ingestInput || body.mcpDirectUpload) {
         await tx.insert(mcpIngestJobs).values({
           id: id("ingest"), gameId, generation: updated!.publishGeneration,
-          userId: deviceUserId, input: body.ingestInput,
+          userId: deviceUserId, input: body.ingestInput ?? null,
+          // Direct transfers need no ingest worker. Retain a metadata-only
+          // receipt so they share the same per-user publication rate limit.
+          state: body.ingestInput ? "pending" : "done",
           expiresAt: new Date(Date.now() + 60 * 60_000),
         });
       }
@@ -247,7 +253,9 @@ export function createPublishService(env: PublishConfig, enqueuePublish: (gameId
     const uploadUrl = !body.ingestInput && env.releaseStorage === "r2" && selected.publishStatus === "uploading"
       ? await getSignedUrl(
         storage() as unknown as Parameters<typeof getSignedUrl>[0],
-        new PutObjectCommand({ Bucket: env.uploadBucket, Key: uploadKey(selected.id, selected.publishGeneration, selected.publishKind!), ContentType: "application/zip" }) as unknown as Parameters<typeof getSignedUrl>[1],
+        new PutObjectCommand({ Bucket: env.uploadBucket, Key: uploadKey(selected.id, selected.publishGeneration, selected.publishKind!), ContentType: "application/zip",
+          ...(body.archiveBytes !== undefined ? { ContentLength: body.archiveBytes } : {}),
+        }) as unknown as Parameters<typeof getSignedUrl>[1],
         { expiresIn: 900 },
       )
       : null;

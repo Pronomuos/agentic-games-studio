@@ -50,6 +50,7 @@ Omit --visibility on updates to preserve the current audience.
 The world stays a draft until you publish in the editor or run games publish <id> --version <n> after the author approves.
 For a multiplayer world, include flumen.json with client and server settings.
 Servers run on Node.js 24 and start when players arrive.
+Upload limits: ZIP up to 1 GiB, 15,000 files, 2 GiB unpacked.
 
 Generated folders such as node_modules, .git, and .turbo are ignored.`;
 

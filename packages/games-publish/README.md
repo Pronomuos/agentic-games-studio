@@ -68,3 +68,7 @@ flumen-publish games upload --source ./my-game --title "Together"
 ```
 
 The server listens on `0.0.0.0:$PORT` and returns HTTP 200 at its health path. The browser obtains its server URL from `await window.Flumen.ready`; call `window.Flumen.reconnect()` after a disconnect. Set database credentials and other secrets in Studio, rather than uploading `.env` files. Hosting must be enabled on the target Flumen instance. An example is available in the Flumen repository under `templates/multiplayer`.
+
+## Upload limits
+
+ZIP up to 1 GiB, 15,000 files, and 2 GiB unpacked by default. The CLI streams ZIP bytes directly to storage and sends size and SHA-256 separately. Oversized archives fail before upload. The server validates each archive before replacing a working game.

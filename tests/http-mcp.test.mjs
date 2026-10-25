@@ -3,6 +3,8 @@ import { randomBytes, createHash, randomUUID } from "node:crypto";
 import { copyFile, mkdtemp, readFile, rm, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createWriteStream } from "node:fs";
+import { pipeline } from "node:stream/promises";
 import test, { after } from "node:test";
 
 process.env.PLATFORM_DATABASE_URL = process.env.TEST_MCP_DATABASE_URL ?? "postgresql://flumen:flumen@127.0.0.1:1/unused";
@@ -17,7 +19,7 @@ process.env.PLATFORM_LOCAL_UPLOADS_ROOT = join(temp, "uploads");
 process.env.PLATFORM_LOCAL_RELEASES_ROOT = join(temp, "releases");
 process.env.npm_config_cache = join(temp, "npm-cache");
 const { createMcpHandler } = await import("../apps/platform-api/node_modules/@modelcontextprotocol/server/dist/index.mjs");
-const { createFlumenMcpServer, mcpRequestKey, PublishInput, registerMcpRoutes } = await import("../apps/platform-api/src/routes/mcp.ts");
+const { createFlumenMcpServer, mcpRequestKey, PublishInput, DirectUploadInput, registerMcpRoutes } = await import("../apps/platform-api/src/routes/mcp.ts");
 const { validateVirtualFiles, writeVirtualArchive, inspectPublishArchive, isPublicAddress, resolvePublicDownloadUrl, validateDownloadUrl, createPublishService } = await import("../packages/platform-publish/src/index.ts");
 const queues = await import("../apps/platform-api/src/queue.ts");
 after(async () => { await Promise.all([queues.publishQueue, queues.emailQueue, queues.artifactCleanupQueue, queues.mcpIngestQueue].map(q => q.close())); await rm(temp, { recursive: true, force: true }); });
@@ -37,7 +39,7 @@ test("anonymous discovery advertises draft workflow tools, OAuth policies and co
   const handler = createMcpHandler(() => createFlumenMcpServer({}, async () => null));
   try {
     const { result } = await rpc(handler, "tools/list");
-    assert.deepEqual(result.tools.map(t => t.name), ["get_account", "list_games", "get_publish_status", "upload_world", "publish_game", "get_world_draft", "update_world_draft", "publish_world_draft"]);
+    assert.deepEqual(result.tools.map(t => t.name), ["get_account", "list_games", "get_publish_status", "upload_world", "publish_game", "prepare_world_upload", "complete_world_upload", "get_world_draft", "update_world_draft", "publish_world_draft"]);
     for (const tool of result.tools) assert.equal(tool.securitySchemes[0].type, "oauth2");
     const publish = result.tools.find(t => t.name === "publish_game");
     assert.deepEqual(publish._meta["openai/fileParams"], ["archive", "thumbnail"]);
@@ -46,6 +48,10 @@ test("anonymous discovery advertises draft workflow tools, OAuth policies and co
       assert.deepEqual(schema.required, ["download_url", "file_id"]);
       assert.deepEqual(Object.keys(schema.properties), ["download_url", "file_id", "mime_type", "file_name"]);
     }
+    const direct = result.tools.find(t => t.name === "prepare_world_upload");
+    assert.equal(direct.inputSchema.properties.sizeBytes.maximum, 1024 ** 3);
+    assert.equal(publish.inputSchema.properties.files.maxItems, 15_000);
+    assert.match(publish.inputSchema.properties.files.description, /10 MiB.*prepare_world_upload/);
     const call = await rpc(handler, "tools/call", { name: "get_account", arguments: {} });
     assert.equal(call.result.isError, true);
     assert.match(call.result._meta["mcp/www_authenticate"][0], /resource_metadata=.*oauth-protected-resource\/mcp/);
@@ -58,6 +64,8 @@ test("read-only token cannot publish", async () => {
     for (const [name, args] of [
       ["publish_game", { title: "Test", files: [{ path: "index.html", content: "ok" }] }],
       ["upload_world", { title: "Test", files: [{ path: "index.html", content: "ok" }] }],
+      ["prepare_world_upload", { title: "Test", kind: "static", sha256: "a".repeat(64), sizeBytes: 12 * 1024 ** 2 }],
+      ["complete_world_upload", { gameId: "game_a", generation: 1 }],
       ["update_world_draft", { gameId: "game_a", version: 1, description: "edit" }],
       ["publish_world_draft", { gameId: "game_a", version: 1 }],
     ]) {
@@ -66,6 +74,56 @@ test("read-only token cannot publish", async () => {
       assert.match(call.result._meta["mcp/www_authenticate"][0], /insufficient_scope/);
     }
   } finally { await handler.close(); }
+});
+
+test("direct ZIP uploads accept a 1 GiB descriptor without including archive bytes", async () => {
+  const args = { title: "Large game", kind: "static", sha256: "a".repeat(64), sizeBytes: 1024 ** 3 };
+  assert.equal(DirectUploadInput.safeParse(args).success, true);
+  for (const sizeBytes of [0, -1, 1.5, 1024 ** 3 + 1]) assert.equal(DirectUploadInput.safeParse({ ...args, sizeBytes }).success, false);
+  const { env } = await import("../apps/platform-api/src/env.ts");
+  const previousStorage = env.releaseStorage;
+  env.releaseStorage = "r2";
+  let accepted;
+  const handler = createMcpHandler(() => createFlumenMcpServer({}, async () => ({ device: { id: "client", userId: "owner" }, scopes: ["games:publish"] }), {
+    resolvePublishGame: async () => ({ id: "large_game" }),
+    startPublishForGame: async (_db, _id, owner, input) => {
+      assert.equal(owner, "owner"); accepted = input;
+      return { game: { id: "large_game", publishGeneration: 3 }, upload: { url: "https://storage.example/signed-put" } };
+    },
+    publishDto: () => ({ gameId: "large_game", draft: true, publicUrl: null, requestKey: "private" }),
+  }));
+  try {
+    const { result } = await rpc(handler, "tools/call", { name: "prepare_world_upload", arguments: args });
+    assert.equal(result.isError, undefined, JSON.stringify(result));
+    assert.equal(result.structuredContent.generation, 3);
+    assert.equal(result.structuredContent.upload.headers["Content-Length"], String(1024 ** 3));
+    assert.equal(result.structuredContent.limits.archiveBytes, 1024 ** 3);
+    assert.equal(result.structuredContent.requestKey, undefined);
+    assert.equal(accepted.archiveBytes, 1024 ** 3);
+    assert.equal(accepted.saveAsDraft, true); assert.equal(accepted.mcpDirectUpload, true);
+    assert.equal(accepted.ingestInput, undefined);
+    assert.ok(JSON.stringify(accepted).length < 1000, "only descriptor metadata enters the model/queue path");
+  } finally { await handler.close(); env.releaseStorage = previousStorage; }
+});
+
+test("the file limit accepts 15,000 entries and rejects the next file", () => {
+  const files = Array.from({ length: 15_000 }, (_, n) => ({ path: `file-${n}.txt`, content: "x" }));
+  assert.equal(validateVirtualFiles(files).length, 15_000);
+  assert.throws(() => validateVirtualFiles([...files, { path: "extra.txt", content: "x" }]), /invalid_file_count/);
+});
+
+test("CLI archive limits agree with the server and reject oversized files before reading them", async () => {
+  const server = await import("../packages/shared/src/publish-limits.ts");
+  const cli = await import("../packages/games-publish/src/limits.ts");
+  assert.equal(cli.MAX_ARCHIVE_BYTES, server.DEFAULT_GAME_ARCHIVE_BYTES);
+  assert.equal(cli.MAX_EXTRACTED_BYTES, server.DEFAULT_GAME_EXTRACTED_BYTES);
+  assert.equal(cli.MAX_GAME_FILES, server.DEFAULT_GAME_FILE_COUNT);
+  const { packageArchiveFile } = await import("../packages/games-publish/src/archive.ts");
+  const archive = join(temp, "oversized-cli.zip");
+  await writeFile(archive, "");
+  await assert.rejects(packageArchiveFile(archive), /empty/);
+  await truncate(archive, server.DEFAULT_GAME_ARCHIVE_BYTES + 1);
+  await assert.rejects(packageArchiveFile(archive), /1 GiB/);
 });
 
 test("inline paths, duplicate names, encoding and decoded size are checked before acceptance", () => {
@@ -334,6 +392,55 @@ test("OAuth, MCP publishing, recovery, ownership, revocation and CLI compatibili
       assert.equal((await complete(1)).status, 200, "completion retries are idempotent");
       await processPublish(db, publication.gameId, 1);
       assert.equal((await (await complete(1)).json()).status, "ready");
+    });
+    await t.test("a local ZIP above the inline limit uses metadata-only MCP and preserves the live game on a bad replacement", async () => {
+      const { default: yazl } = await import("../packages/platform-publish/node_modules/yazl/index.js");
+      const zip = new yazl.ZipFile();
+      zip.addBuffer(Buffer.from("<h1>Large direct upload</h1>"), "index.html");
+      zip.addBuffer(Buffer.alloc(12 * 1024 ** 2, 90), "assets/large.bin", { compress: false });
+      zip.end();
+      const path = join(temp, "large-direct.zip");
+      await pipeline(zip.outputStream, createWriteStream(path));
+      const bytes = await readFile(path);
+      const input = { title: `Direct ${identifier}`, kind: "static", sha256: createHash("sha256").update(bytes).digest("hex"), sizeBytes: bytes.length };
+      assert.ok(input.sizeBytes > 10 * 1024 ** 2);
+      assert.ok(JSON.stringify(input).length < 400);
+      const { env } = await import("../apps/platform-api/src/env.ts");
+      const saved = Object.fromEntries(["releaseStorage", "r2AccountId", "r2AccessKeyId", "r2SecretAccessKey"].map(key => [key, env[key]]));
+      async function prepare(args) {
+        Object.assign(env, { releaseStorage: "r2", r2AccountId: "a".repeat(32), r2AccessKeyId: "test-key", r2SecretAccessKey: "test-secret" });
+        try { return await mcpCall("prepare_world_upload", args); }
+        finally { Object.assign(env, saved); }
+      }
+      const prepared = await prepare(input);
+      assert.equal(prepared.isError, undefined);
+      const direct = prepared.structuredContent;
+      assert.equal(direct.draft, true); assert.equal(direct.publicUrl, null);
+      assert.match(new URL(direct.upload.url).searchParams.get("X-Amz-SignedHeaders"), /content-length/);
+      assert.equal((await prepare(input)).structuredContent.generation, direct.generation);
+      const receipt = await db.query.mcpIngestJobs.findFirst({ where: eq(mcpIngestJobs.gameId, direct.gameId) });
+      assert.equal(receipt.state, "done"); assert.equal(receipt.input, null);
+      const complete = () => mcpCall("complete_world_upload", { gameId: direct.gameId, generation: direct.generation });
+      assert.equal((await complete()).content[0].text, "upload_not_ready");
+      assert.equal((await mcpCall("complete_world_upload", { gameId: direct.gameId, generation: direct.generation + 1 })).content[0].text, "publish_superseded");
+      assert.equal((await mcpCall("complete_world_upload", { gameId: `foreign_${identifier}`, generation: 1 })).content[0].text, "game_not_found");
+      const target = join(process.env.PLATFORM_LOCAL_UPLOADS_ROOT, `${direct.gameId}.${direct.generation}.artifact.zip`);
+      await copyFile(path, target);
+      assert.equal((await complete()).isError, undefined);
+      assert.equal((await complete()).isError, undefined, "repeated completion is idempotent");
+      await processPublish(db, direct.gameId, direct.generation);
+      assert.equal((await mcpCall("get_publish_status", { gameId: direct.gameId })).structuredContent.status, "ready");
+      const original = await db.query.games.findFirst({ where: eq(games.id, gameId) });
+      const replacement = (await prepare({ ...input, gameId, sha256: "e".repeat(64) })).structuredContent;
+      await copyFile(path, join(process.env.PLATFORM_LOCAL_UPLOADS_ROOT, `${gameId}.${replacement.generation}.artifact.zip`));
+      assert.equal((await mcpCall("complete_world_upload", { gameId, generation: replacement.generation })).isError, undefined);
+      await processPublish(db, gameId, replacement.generation);
+      const failed = await db.query.games.findFirst({ where: eq(games.id, gameId) });
+      assert.equal(failed.publishErrorCode, "checksum_mismatch");
+      assert.equal(failed.artifactPrefix, original.artifactPrefix);
+      assert.equal(failed.artifactUrl, original.artifactUrl);
+      const limited = await prepare({ ...input, gameId, sha256: "f".repeat(64) });
+      assert.equal(limited.content[0].text, "publish_rate_limit", "direct transfers share the existing ten-per-hour publication allowance");
     });
     await t.test("disabled clients, read-only tokens and tampered tokens cannot publish", async () => {
       const readOnly = await tokenFor(`${base}/mcp`, "games:read");

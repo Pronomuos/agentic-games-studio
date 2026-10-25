@@ -114,7 +114,8 @@ export function registerGamesUploadRoutes(app: FastifyInstance, db: PlatformDb, 
   app.post<{ Body: PublishStartBody }>(`${base}/publish`, { config: { rateLimit: { max: 10, timeWindow: "1 hour", keyGenerator: request => digest(request.headers.authorization ?? request.ip) } } }, async (request, reply) => {
     const device = await publishingActor(request, "games:publish", base);
     if (!device) return reply.code(403).send({ error: "missing_scope" });
-    if (request.body && "ingestInput" in request.body) return reply.code(400).send({ error: "invalid_input" });
+    if (request.body && ("ingestInput" in request.body || "mcpDirectUpload" in request.body)) return reply.code(400).send({ error: "invalid_input" });
+    if (request.body?.archiveBytes !== undefined && (!Number.isSafeInteger(request.body.archiveBytes) || request.body.archiveBytes <= 0 || request.body.archiveBytes > env.archiveLimit)) return reply.code(400).send({ error: "archive_too_large" });
     if (base === "/api/studio" && !validBrowserPublication(request.body)) return reply.code(400).send({ error: "invalid_input" });
     if (base === "/api/games-upload" && (!request.body || !["source", "static"].includes(request.body.kind ?? "static") || !validBrowserPublication({ ...request.body, kind: "static", visibility: request.body.visibility ?? "unlisted" }))) return reply.code(400).send({ error: "invalid_input" });
     const body = { ...(request.body ?? {}), saveAsDraft: base === "/api/games-upload" };
