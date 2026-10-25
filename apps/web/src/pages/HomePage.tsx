@@ -52,11 +52,12 @@ function RecentlyOpened() {
   </section></aside>;
 }
 
-export function HomePage() {
-  const { worlds, loading, error, retry, hasMore, more, moreError, loadMore } = useWorldFeed();
+export function HomePage({ subscriptions = false }: { subscriptions?: boolean }) {
+  const { worlds, loading, error, retry, hasMore, more, moreError, loadMore } = useWorldFeed(true, subscriptions ? "following" : "new");
   return <div className="world-social-page world-story-feed">
-    <div className="world-social-feed"><h1>For you</h1>
-      {loading ? <div className="world-social-skeleton" aria-busy="true" aria-label="Loading your feed"><div /><span /><div /></div> : error ? <div className="world-empty"><h2>Couldn't load your feed.</h2><button type="button" className="world-button" onClick={retry}>Try again</button></div> : worlds.length ? worlds.map((world) => <WorldFeedCard key={world.id} world={world} />) : <div className="world-empty"><Icon name="globe" /><h2>No worlds yet.</h2><p>New worlds will appear here as people share them.</p><Link to="/explore" className="world-button">Explore worlds<Icon name="arrow" /></Link></div>}
+    <div className="world-social-feed"><h1>{subscriptions ? "Subscriptions" : "For you"}</h1>
+      {subscriptions && <p className="world-subscriptions-description">New worlds from creators you subscribe to.</p>}
+      {loading ? <div className="world-social-skeleton" aria-busy="true" aria-label="Loading your feed"><div /><span /><div /></div> : error ? <div className="world-empty"><h2>Couldn't load your feed.</h2><button type="button" className="world-button" onClick={retry}>Try again</button></div> : worlds.length ? worlds.map((world) => <WorldFeedCard key={world.id} world={world} />) : <div className="world-empty"><Icon name="globe" /><h2>{subscriptions ? "No new worlds in your subscriptions yet." : "No worlds yet."}</h2><p>{subscriptions ? "Subscribe to creators to see their new worlds here." : "New worlds will appear here as people share them."}</p><Link to="/explore" className="world-button">Explore worlds<Icon name="arrow" /></Link></div>}
       {moreError && <p className="world-form-error" role="alert">Couldn't load more worlds. Your feed is still here.</p>}
       {!loading && !error && hasMore && <button type="button" className="world-button world-feed-more" disabled={more} onClick={() => void loadMore()}>{more ? "Loading…" : moreError ? "Try again" : "More worlds"}</button>}
     </div>

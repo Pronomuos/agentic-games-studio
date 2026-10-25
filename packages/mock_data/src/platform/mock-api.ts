@@ -448,7 +448,7 @@ function toDetail(game: Game): GameDetail {
     likeCount: likeCounts.get(game.id) ?? game.likeCount,
     playUrl: "artifactUrl" in game && typeof game.artifactUrl === "string" ? game.artifactUrl : playUrlFor(game),
     liked: Boolean(mockSession) && liked.has(game.id),
-    followingCreator: followingCreator.has(game.creator.id),
+    followingCreator: Boolean(mockSession && followingCreator.has(game.creator.id)),
     related: related.length ? related : ALL_PUBLIC_GAMES.filter((g) => g.id !== game.id).slice(0, 4),
   };
 }
@@ -483,7 +483,7 @@ function feedPage(tab: string, exclude: Set<string>): { items: Game[]; nextCurso
     return { items, nextCursor: null };
   }
   if (tab === "following") {
-    const items = publicWorlds().filter((g) => followingCreator.has(g.creator.id) && !exclude.has(g.id));
+    const items = publicWorlds().filter((g) => followingCreator.has(g.creator.id) && !exclude.has(g.id)).sort((a,b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? "") || b.id.localeCompare(a.id));
     return { items, nextCursor: null };
   }
   const cutoff = Date.now() - PLAY_FEED_WINDOW_MS;
@@ -505,7 +505,7 @@ function profileByHandle(handle: string): Profile | undefined {
   if (!base || !def) return undefined;
   return {
     ...base,
-    following: profileFollowState.get(key) ?? base.following,
+    following: Boolean(mockSession && (profileFollowState.get(key) ?? base.following)),
     followerCount: def.followerCount,
     games: [...new Map([...ALL_PUBLIC_GAMES, ...ALL_WORLDS, ...studioGames].map((g) => [g.id, g])).values()]
       .filter((g) => g.creator.handle === key && g.publishedAt && (g.visibility !== "private" || mockSession?.user.id === base.userId))
@@ -799,11 +799,21 @@ export function mockPlatformApi<T>(path: string, init?: RequestInit): T | undefi
     return { deleted: true } as T;
   }
 
+  const subscriptionMatch = pathname.match(/^\/api\/creators\/([^/]+)\/subscription$/);
+  if (subscriptionMatch && method === "GET") {
+    const profile = Object.values(PROFILES).find(p => p.userId === subscriptionMatch[1]);
+    if (!profile) throw new Error("not_found");
+    return { following: Boolean(mockSession && followingCreator.has(profile.userId)), subscriberCount: CREATOR_BY_HANDLE.get(profile.handle)?.followerCount ?? profile.followerCount } as T;
+  }
+
   const followMatch = pathname.match(/^\/api\/creators\/([^/]+)\/follow$/);
   if (followMatch && (method === "PUT" || method === "DELETE")) {
+    if (!mockSession) throw new Error("unauthorized");
+    if (followMatch[1] === mockSession.user.id) throw new Error("cannot_follow_self");
     const id = followMatch[1];
     const profile = Object.values(PROFILES).find((p) => p.userId === id || p.id === id);
-    const creatorId = profile?.userId ?? id;
+    if (!profile) throw new Error("not_found");
+    const creatorId = profile.userId;
     if (method === "PUT") followingCreator.add(creatorId);
     else followingCreator.delete(creatorId);
     if (profile) {
@@ -820,7 +830,7 @@ export function mockPlatformApi<T>(path: string, init?: RequestInit): T | undefi
       };
       if (def && delta) def.followerCount += delta;
     }
-    return { following: followingCreator.has(creatorId) } as T;
+    return { following: followingCreator.has(creatorId), subscriberCount: CREATOR_BY_HANDLE.get(profile.handle)?.followerCount ?? profile.followerCount } as T;
   }
 
   if (pathname === "/api/notifications" && method === "GET") {

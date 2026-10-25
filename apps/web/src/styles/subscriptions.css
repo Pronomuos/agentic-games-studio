@@ -1,0 +1,29 @@
+/* Creator subscriptions use the same controls in feeds, previews and profiles. */
+.world-button.world-subscribe { color:var(--world-accent); border-color:var(--world-accent); min-height:36px; padding:7px 11px; font-size:12px; }
+.world-button.world-subscribe:hover { background:var(--world-accent-fill); }
+.world-button.world-subscribe.is-subscribed { color:var(--world-ink); border-color:var(--world-line); }
+.world-subscribe.is-subscribed .icon { color:var(--world-accent); }
+.world-subscribe:disabled { opacity:.6; cursor:wait; }
+.world-subscribe:focus-visible { outline:2px solid var(--world-accent); outline-offset:3px; }
+.world-reactions { flex-wrap:wrap; }
+.world-reactions-subscription { display:flex; align-items:center; padding-left:15px; border-left:1px solid var(--world-line); }
+.world-reactions-subscription:has(.world-subscribe) { min-height:36px; }
+.world-reactions-subscription:empty,.world-reactions-subscription:not(:has(.world-subscribe)) { display:none; }
+.world-reactions .world-reactions-share { margin-left:auto; }
+.world-reactions .world-reactions-share~.world-reactions-save { margin-left:0; }
+.world-profile-subscribers { display:block; color:var(--world-muted); font-size:12px; margin:8px 0; }
+.world-story-feed .world-social-feed>.world-subscriptions-description { margin:-6px 0 20px; color:var(--world-muted); font-size:14px; line-height:1.6; }
+@media(max-width:600px) {
+  .world-reactions { gap:10px; }
+  .world-reactions-subscription { padding-left:10px; }
+  .world-button.world-subscribe { padding:6px 8px; font-size:11px; gap:5px; }
+  .world-subscribe .icon { width:15px; height:15px; }
+  .world-reactions .world-icon-button { gap:5px; font-size:11px; }
+  .world-reactions .world-icon-button .icon { width:19px; height:19px; }
+  .world-sidebar nav>a { min-width:0; }
+  .world-sidebar nav { grid-template-columns:repeat(5,minmax(0,1fr)); }
+  .world-sidebar nav>a { padding:8px 2px; font-size:9px; }
+  .world-sidebar nav>a>span { max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+  .world-detail-reactions .world-icon-button { padding:7px 4px; font-size:11px; gap:4px; }
+  .world-card .world-reactions-subscription { border-left:0; padding-left:0; }
+}

@@ -47,7 +47,7 @@ function LegacyWorldRedirect() {
     return <Navigate to={`/worlds/${encodeURIComponent(worldId)}${query ? "?" + query : ""}${hash}`} replace />;
   }
   const tab = params.get("tab");
-  return <Navigate to={tab === "saved" ? "/saved" : tab === "following" ? "/" : "/explore"} replace />;
+  return <Navigate to={tab === "saved" ? "/saved" : tab === "following" ? "/subscriptions" : "/explore"} replace />;
 }
 function HomeRoute() {
   const { search } = useLocation();
@@ -62,7 +62,8 @@ export default function App() {
         <Routes>
           <Route path="/" element={<HomeRoute />} />
           <Route path="/play" element={<LegacyWorldRedirect />} />
-          <Route path="/friends" element={<Navigate to="/" replace />} />
+          <Route path="/friends" element={<Navigate to="/subscriptions" replace />} />
+          <Route path="/subscriptions" element={<RequireAuth><HomePage subscriptions /></RequireAuth>} />
           <Route path="/explore" element={<WorldsPage view="explore" />} />
           <Route path="/saved" element={<WorldsPage view="saved" />} />
           <Route path="/worlds/:gameId/:slug?" element={<WorldPage />} />
