@@ -68,6 +68,14 @@ export function registerSocialRoutes(app: FastifyInstance, db: PlatformDb, auth:
     return { liked: false, likeCount: count };
   });
 
+  app.get<{ Params: { creatorId: string } }>("/api/creators/:creatorId/subscription", async (request, reply) => {
+    const profile = await db.query.profiles.findFirst({ where: eq(profiles.userId, request.params.creatorId) });
+    if (!profile) return reply.code(404).send({ error: "not_found" });
+    const viewer = await productUser(request, db, auth);
+    const following = viewer ? await db.query.creatorFollows.findFirst({ where: and(eq(creatorFollows.creatorId, profile.userId), eq(creatorFollows.followerId, viewer.id)) }) : null;
+    return { following: Boolean(following), subscriberCount: profile.followerCount };
+  });
+
   app.put<{ Params: { creatorId: string } }>("/api/creators/:creatorId/follow", async (request, reply) => {
     const user = await requireUser(request, reply, db, auth);
     if (!user) return;
@@ -80,19 +88,22 @@ export function registerSocialRoutes(app: FastifyInstance, db: PlatformDb, auth:
         await tx.update(profiles).set({ followerCount: sql`${profiles.followerCount} + 1` }).where(eq(profiles.userId, profile.userId));
         await tx.insert(notifications).values({ id: id("ntf"), userId: profile.userId, actorUserId: user.id, type: "new_follower", dedupeKey: `follow:${profile.userId}:${user.id}` }).onConflictDoNothing();
       }
-      return Boolean(created);
+      const current = await tx.query.profiles.findFirst({ where: eq(profiles.userId, profile.userId) });
+      return { created: Boolean(created), subscriberCount: current!.followerCount };
     });
-    return { following: true, created: result };
+    return { following: true, ...result };
   });
 
   app.delete<{ Params: { creatorId: string } }>("/api/creators/:creatorId/follow", async (request, reply) => {
     const user = await requireUser(request, reply, db, auth);
     if (!user) return;
-    await db.transaction(async (tx) => {
+    const subscriberCount = await db.transaction(async (tx) => {
       const [deleted] = await tx.delete(creatorFollows).where(and(eq(creatorFollows.creatorId, request.params.creatorId), eq(creatorFollows.followerId, user.id))).returning();
       if (deleted) await tx.update(profiles).set({ followerCount: sql`greatest(0, ${profiles.followerCount} - 1)` }).where(eq(profiles.userId, request.params.creatorId));
+      const current = await tx.query.profiles.findFirst({ where: eq(profiles.userId, request.params.creatorId) });
+      return current?.followerCount ?? 0;
     });
-    return { following: false };
+    return { following: false, subscriberCount };
   });
 
   app.get<{ Params: { gameId: string }; Querystring: { sort?: string } }>("/api/games/:gameId/comments", async (request, reply) => {

@@ -6,8 +6,10 @@ import { Icon } from "../components/Icon";
 import { api } from "../lib/api";
 import { copyLink } from "../lib/worlds";
 import { useAuth } from "../state/auth";
-import { showToast } from "../lib/toast";
-import type { Game, Profile } from "../types";
+import { SubscribeButton } from "../components/worlds/SubscribeButton";
+import { useCreatorSubscription } from "../state/creator-subscriptions";
+import { formatCount } from "../lib/worlds";
+import type { Creator, Game, Profile } from "../types";
 
 export function ProfilePage() {
   const { handle: rawHandle = "" } = useParams();
@@ -17,8 +19,7 @@ export function ProfilePage() {
   const [tab, setTab] = useState("worlds");
   const [collectionId, setCollectionId] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
-  const [following, setFollowing] = useState(false);
-  const { session, profile: viewer, loading: authLoading, showAuth, refresh } = useAuth();
+  const { profile: viewer, loading: authLoading, refresh } = useAuth();
   useEffect(() => {
     let active = true;
     setProfile(null); setError(false); setTab("worlds"); setCollectionId(null);
@@ -37,19 +38,6 @@ export function ProfilePage() {
     return () => { active = false; };
   }, [handle, viewer?.userId, authLoading]);
   const ownProfile = !!profile && profile.userId === viewer?.userId;
-  async function follow() {
-    if (!profile) return;
-    const current = profile;
-    async function updateFollowing() {
-      setFollowing(true);
-      try {
-        const result = await api<{ following: boolean }>(`/api/creators/${current.userId}/follow`, { method: current.following ? "DELETE" : "PUT", body: "{}" });
-        setProfile({ ...current, following: result.following });
-      } catch { showToast("Couldn't update following. Try again.", "error"); } finally { setFollowing(false); }
-    }
-    if (!session) return showAuth(() => void updateFollowing());
-    await updateFollowing();
-  }
   if (error) return <div className="world-page world-empty"><Icon name="compass" /><h1>Profile not found.</h1><p>We couldn't find this profile. Check the link and try again.</p><Link className="world-button" to="/">Back home</Link></div>;
   if (!profile) return <div className="world-profile"><div className="world-profile-loading" /><WorldGridSkeleton /></div>;
   const collections = profile.collections ?? [];
@@ -64,11 +52,12 @@ export function ProfilePage() {
         <div className="world-profile-identity">
           <h1>{profile.displayName}<span>@{profile.handle}</span></h1>
           {profile.bio && <p>{profile.bio}</p>}
+          <SubscriberCount creator={{ ...profile, id: profile.userId }} fallback={profile.followerCount} />
           <button className="world-profile-link" type="button" onClick={() => void copyLink(`/@${profile.handle}`)}><Icon name="link" />{window.location.host}/@{profile.handle}<Icon name="share" /></button>
         </div>
         <div className="world-profile-actions">
           <button type="button" className="world-button" onClick={() => void copyLink(`/@${profile.handle}`)}><Icon name="share" />Share profile</button>
-          {ownProfile ? <button type="button" className="world-button" onClick={() => setEditing(true)}><Icon name="edit" />Edit profile</button> : <button type="button" className={`world-button${profile.following ? "" : " primary-world"}`} onClick={() => void follow()} disabled={following}>{profile.following ? <><Icon name="check" />Following</> : "Follow"}</button>}
+          {ownProfile ? <button type="button" className="world-button" onClick={() => setEditing(true)}><Icon name="edit" />Edit profile</button> : <SubscribeButton creator={{ ...profile, id: profile.userId }} />}
         </div>
       </header>
       <div className="world-profile-tabs" role="tablist" aria-label="Profile content">
@@ -89,4 +78,10 @@ export function ProfilePage() {
       {editing && <EditProfileDialog profile={profile} onClose={() => setEditing(false)} onSave={(value) => { setProfile(value); void refresh(); }} />}
     </div>
   );
+}
+
+function SubscriberCount({ creator, fallback }: { creator: Creator; fallback: number }) {
+  const value = useCreatorSubscription(creator);
+  const count = value.ready ? value.subscriberCount : fallback;
+  return <small className="world-profile-subscribers">{formatCount(count)} {count === 1 ? "subscriber" : "subscribers"}</small>;
 }
