@@ -48,3 +48,11 @@ test('cleanup RPC failure keeps a verified build successful and preserves its di
  assert.match(await readFile(join(result.outputRoot,'index.html'),'utf8'),/assets/);
  assert.match(log.join(''),/sandbox cleanup was not confirmed/);
 });
+
+test('noisy build output is bounded before reaching the SDK while preserving the final diagnostic',async t=>{
+ const f=await setup(t),log=[];let largestOutput=0;const originalRun=f.sandbox.commands.run;
+ f.sandbox.commands.run=async(...args)=>{const result=await originalRun(...args);largestOutput=Math.max(largestOutput,Buffer.byteLength(result.stdout));return result;};
+ const build=join(f.source,'build.cjs');await writeFile(build,(await readFile(build,'utf8'))+"\nfor(let i=0;i<1280;i++)process.stdout.write('x'.repeat(8192));console.log('final-build-diagnostic');\n");
+ const result=await runE2bBuild(f.source,{installCommand:'true',buildCommand:'node build.cjs'},log,undefined,{sandboxFactory:async()=>f.sandbox,fetcher:f.fetcher});
+ assert.ok(result.outputRoot);assert.match(log.join(''),/final-build-diagnostic/);assert.match(log.join(''),/build output trimmed/);assert.ok(largestOutput<300_000,`SDK received ${largestOutput} output bytes`);
+});

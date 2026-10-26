@@ -55,3 +55,26 @@ with open(archive,'rb') as f:
     for block in iter(lambda:f.read(1048576),b''):h.update(block)
 print(json.dumps({'files':files,'bytes':size,'sha256':h.hexdigest()}))
 `;
+
+/** Bound SDK result accumulation as well as the persisted log, retaining a final tail. */
+export const BUILD_COMMAND = String.raw`
+import os, subprocess, sys
+command=sys.argv[1]
+process=subprocess.Popen(command,shell=True,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,env={**os.environ,'CI':'true'})
+sent=0;limit=262144;tail=b'';trimmed=False
+while True:
+    chunk=process.stdout.read1(8192)
+    if not chunk:break
+    tail=(tail+chunk)[-32768:]
+    shown=b''
+    if sent<limit:
+        shown=chunk[:limit-sent]
+        sys.stdout.buffer.write(shown);sys.stdout.buffer.flush();sent+=len(shown)
+    if len(chunk)>len(shown):
+        trimmed=True
+code=process.wait()
+if trimmed:
+    sys.stdout.buffer.write(b'\n'+tail+b'\n[build output trimmed; final 32 KiB retained]\n')
+    sys.stdout.buffer.flush()
+sys.exit(code if code>=0 else 128-code)
+`;

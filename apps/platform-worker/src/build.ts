@@ -5,7 +5,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import type { Sandbox as BuildSandbox } from "@e2b/code-interpreter";
 import { BuildReporter, type BuildObserver } from "./build-events.js";
-import { UNPACK_SOURCE, PACK_RESULT } from "./build-archives.js";
+import { UNPACK_SOURCE, PACK_RESULT, BUILD_COMMAND } from "./build-archives.js";
 import { pipeline } from "node:stream/promises";
 import yazl from "yazl";
 import type { GamesUploadProjectSettings } from "@flumen/platform-db";
@@ -124,7 +124,8 @@ export async function runE2bBuild(workspace: string, settings: GamesUploadProjec
     });
     const run = async (command: string, failureCode: string, cwd = root, stream = true) => {
       try {
-        const result = await sandbox.commands.run(command, { cwd, timeoutMs: env.e2bSandboxTimeoutMs,
+        const boundedCommand = stream ? `python3 -c ${shellQuote(BUILD_COMMAND)} ${shellQuote(command)}` : command;
+        const result = await sandbox.commands.run(boundedCommand, { cwd, timeoutMs: env.e2bSandboxTimeoutMs,
           ...(stream ? { onStdout: (text: string) => reporter.output(text), onStderr: (text: string) => reporter.output(text) } : {}) });
         if (result.exitCode !== 0) { if (!stream) reporter.append(result.stderr); throw new Error(failureCode); }
         return result;
