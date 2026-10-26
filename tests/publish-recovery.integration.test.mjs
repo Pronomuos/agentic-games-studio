@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {randomUUID} from 'node:crypto';
+import {mkdtemp,mkdir,writeFile,readFile,copyFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+
+test('source publication resumes after a restart in validating and a ready job is a no-op', {skip:!process.env.TEST_MCP_DATABASE_URL}, async t=>{
+ assert.match(new URL(process.env.TEST_MCP_DATABASE_URL).pathname,/flumen_test/);
+ const root=await mkdtemp(join(tmpdir(),'flumen-source-recovery-'));
+ process.env.PLATFORM_DATABASE_URL=process.env.TEST_MCP_DATABASE_URL;
+ process.env.REDIS_URL=process.env.TEST_MCP_REDIS_URL;
+ process.env.PLATFORM_RELEASE_STORAGE='local';process.env.NODE_ENV='test';
+ process.env.E2B_API_KEY='';process.env.E2B_CREATOR_BUILD_TEMPLATE_ID='';
+ process.env.PLATFORM_LOCAL_UPLOADS_ROOT=join(root,'uploads');process.env.PLATFORM_LOCAL_RELEASES_ROOT=join(root,'releases');
+ await mkdir(process.env.PLATFORM_LOCAL_UPLOADS_ROOT);await mkdir(process.env.PLATFORM_LOCAL_RELEASES_ROOT);
+ const {createPlatformDb,authUsers,users,games}=await import('../packages/platform-db/src/index.ts');
+ const {eq}=await import('../packages/platform-db/node_modules/drizzle-orm/index.js');
+ const {packageSourceDir}=await import('../packages/games-publish/src/archive.js');
+ const {processPublish}=await import('../apps/platform-worker/src/deploy.ts');
+ const db=createPlatformDb(process.env.TEST_MCP_DATABASE_URL),id='game_'+randomUUID().replaceAll('-',''),uid=randomUUID();
+ t.after(async()=>{await db.delete(authUsers).where(eq(authUsers.id,uid));await db.$client.end();await rm(root,{recursive:true,force:true});});
+ await db.insert(authUsers).values({id:uid,name:'Recovery Test',email:uid+'@example.test'});await db.insert(users).values({id:uid,authUserId:uid});
+ const source=join(root,'source');await mkdir(source);
+ const html='<a href="about:blank">ready after restart</a><script>const template=\'<img src="lang/\'+language+\'.png">\';</script>';
+ await writeFile(join(source,'package.json'),'{}');
+ await writeFile(join(source,'build.cjs'),`const fs=require('node:fs');fs.mkdirSync('dist',{recursive:true});fs.writeFileSync('dist/index.html',${JSON.stringify(html)});`);
+ const archive=await packageSourceDir(source);t.after(()=>rm(archive.temp,{recursive:true,force:true}));
+ await copyFile(archive.archive,join(process.env.PLATFORM_LOCAL_UPLOADS_ROOT,`${id}.1.source.zip`));
+ await db.insert(games).values({id,ownerId:uid,title:'Recovery',slug:id,publishGeneration:1,publishStatus:'validating',publishKind:'source',publishEngine:'html5',publishVisibility:'unlisted',publishSha256:archive.sha256,publishSettings:{installCommand:'true',buildCommand:'node build.cjs',outputDirectory:'dist'}});
+ await processPublish(db,id,1);
+ const ready=await db.query.games.findFirst({where:eq(games.id,id)});assert.equal(ready.publishStatus,'ready',ready.publishErrorMessage);assert.match(ready.publishBuildLog,/download:.*checksum:.*build:.*validate:.*activate:/s);
+ assert.equal(await readFile(join(process.env.PLATFORM_LOCAL_RELEASES_ROOT,ready.artifactPrefix,'index.html'),'utf8'),html);
+ await processPublish(db,id,1);const repeated=await db.query.games.findFirst({where:eq(games.id,id)});assert.equal(repeated.updatedAt.getTime(),ready.updatedAt.getTime());
+});
