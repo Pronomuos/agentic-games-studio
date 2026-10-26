@@ -41,3 +41,10 @@ test('a stalled result download is bounded, cancels its stream and removes parti
  const stream=new ReadableStream({start(c){c.enqueue(new Uint8Array([1,2]));},cancel(){cancelled=true;}});
  await assert.rejects(writeBoundedBuildFile(stream,join(root,'out.zip'),100,'too_large',{idleMs:25,timeoutMs:1000}),/build_output_download_timeout/);assert.equal(cancelled,true);await assert.rejects(readFile(join(root,'out.zip')),{code:'ENOENT'});
 });
+
+test('cleanup RPC failure keeps a verified build successful and preserves its diagnostic',async t=>{
+ const f=await setup(t),log=[];f.sandbox.kill=async()=>{throw new Error('cleanup network unavailable');};
+ const result=await runE2bBuild(f.source,{installCommand:'true',buildCommand:'node build.cjs'},log,undefined,{sandboxFactory:async()=>f.sandbox,fetcher:f.fetcher});
+ assert.match(await readFile(join(result.outputRoot,'index.html'),'utf8'),/assets/);
+ assert.match(log.join(''),/sandbox cleanup was not confirmed/);
+});

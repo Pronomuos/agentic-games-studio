@@ -170,6 +170,7 @@ export async function processPublish(db: PlatformDb, gameId: string, generation:
   const localUpload = localPublishUploadPath(gameId, generation, kind);
   const temp = await mkdtemp(join(tmpdir(), "flumen-platform-"));
   let buildLog = active.publishBuildLog ?? "";
+  let sourceLogBase: string | undefined;
   let stagedPrefix: string | undefined;
   let committed = false;
   let server: ServerBundle | undefined;
@@ -200,7 +201,7 @@ export async function processPublish(db: PlatformDb, gameId: string, generation:
     if (!expectedHash || await sha256(uploadedArchive) !== expectedHash) throw new InvalidArtifact("checksum_mismatch", "ZIP checksum mismatch");
     if (kind === "source") {
       await stage("build: compiling source project");
-      const beforeBuild = buildLog;
+      const beforeBuild = buildLog; sourceLogBase = beforeBuild;
       const transferTimings = { ...progress.timingsMs };
       const built = await buildSourceArchive(uploadedArchive, temp, active.publishSettings ?? null, async event => {
         Object.assign(progress, event.progress, { timingsMs: { ...transferTimings, ...event.progress.timingsMs } });
@@ -310,7 +311,7 @@ export async function processPublish(db: PlatformDb, gameId: string, generation:
         if (alreadyActive) return;
         await enqueueArtifactCleanup(`runtime/${gameId}/${stagedVersion}`);
       }
-      if (error instanceof SourceBuildError) buildLog = truncateBuildLog(`${buildLog}\n${error.buildLog}`);
+      if (error instanceof SourceBuildError) buildLog = truncateBuildLog(`${sourceLogBase ?? buildLog}\n${error.buildLog}`);
       const code = error instanceof InvalidArtifact || error instanceof SourceBuildError || error instanceof ArchiveDownloadError ? error.code : kind === "source" ? "build_failed" : "publish_failed";
       const message = error instanceof Error ? error.message : String(error);
       progress.errorPhase ??= progress.phase; phase("failed");

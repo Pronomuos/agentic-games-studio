@@ -173,7 +173,13 @@ export async function runE2bBuild(workspace: string, settings: GamesUploadProjec
     }
     return { outputRoot: localOutput, serverBundle };
   } finally {
-    await sandbox.kill();
+    try { await sandbox.kill({ requestTimeoutMs: 10_000 }); }
+    catch {
+      // Artifact validity does not depend on a cleanup RPC. The sandbox also has
+      // the lifetime limit passed at creation; never mask the build's outcome.
+      reporter.append("\n[warning] sandbox cleanup was not confirmed; its configured lifetime limit still applies\n");
+      await reporter.flush();
+    }
   }
 }
 
