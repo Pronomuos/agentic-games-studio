@@ -39,7 +39,7 @@ function authorizationServerMetadataUrl(apiOrigin: string) {
 }
 
 export async function fetchAuthorizationServerMetadata(apiOrigin: string): Promise<OAuthMetadata> {
-  const response = await fetch(authorizationServerMetadataUrl(apiOrigin), {
+  const response = await oauthFetch(authorizationServerMetadataUrl(apiOrigin), {
     headers: { Accept: "application/json", "User-Agent": CLI_USER_AGENT },
   });
   const json = await response.json();
@@ -59,7 +59,7 @@ export async function fetchAuthorizationServerMetadata(apiOrigin: string): Promi
 
 async function registerDynamicClient(_apiOrigin: string) {
   const issuer = oauthIssuer();
-  const response = await fetch(`${issuer}/oauth2/register`, {
+  const response = await oauthFetch(`${issuer}/oauth2/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "User-Agent": CLI_USER_AGENT },
     body: JSON.stringify({
@@ -93,7 +93,7 @@ export async function deviceAuthorizationRequest(metadata: OAuthMetadata, client
     scope: GAMES_UPLOAD_SCOPES.join(" "),
     resource,
   });
-  const response = await fetch(endpoint, {
+  const response = await oauthFetch(endpoint, {
     method: "POST",
     headers: {
       "Content-Type": "application/x-www-form-urlencoded",
@@ -123,7 +123,7 @@ export async function deviceAccessTokenRequest(
     client_id: clientId,
     resource,
   });
-  const response = await fetch(metadata.token_endpoint, {
+  const response = await oauthFetch(metadata.token_endpoint, {
     method: "POST",
     headers: {
       "Content-Type": "application/x-www-form-urlencoded",
@@ -149,7 +149,7 @@ export async function refreshAccessToken(metadata: OAuthMetadata, clientId: stri
     client_id: clientId,
     resource,
   });
-  const response = await fetch(metadata.token_endpoint, {
+  const response = await oauthFetch(metadata.token_endpoint, {
     method: "POST",
     headers: {
       "Content-Type": "application/x-www-form-urlencoded",
@@ -170,7 +170,7 @@ export async function refreshAccessToken(metadata: OAuthMetadata, clientId: stri
 export async function revokeToken(metadata: OAuthMetadata, clientId: string, token: string) {
   if (!metadata.revocation_endpoint) return;
   const body = new URLSearchParams({ token, client_id: clientId });
-  await fetch(metadata.revocation_endpoint, {
+  await oauthFetch(metadata.revocation_endpoint, {
     method: "POST",
     headers: {
       "Content-Type": "application/x-www-form-urlencoded",
@@ -213,3 +213,8 @@ export async function pollDeviceToken(
 }
 
 export { gamesUploadResourceUrl };
+
+/** A single hung metadata/token request must not outlive device grant expiry. */
+function oauthFetch(input: string | URL, init: RequestInit = {}) {
+  return fetch(input, { ...init, signal: init.signal ?? AbortSignal.timeout(30_000) });
+}

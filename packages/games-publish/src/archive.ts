@@ -1,3 +1,4 @@
+import { forbiddenCreatorArtifactSegment as forbiddenPath } from "./artifact-policy.js";
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import { lstat, mkdtemp, mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
@@ -12,19 +13,8 @@ export type VirtualFile = { path: string; content: string; encoding?: "utf8" | "
 
 type BuildFile = { source: string; name: string; size: number };
 
-const ALLOWED_DOT_SEGMENTS = new Set([".gitignore", ".dockerignore", ".editorconfig", ".prettierignore", ".eslintignore", ".npmignore"]);
-const BUILD_IGNORED_SEGMENTS = new Set([".git", ".turbo", "node_modules"]);
+const BUILD_IGNORED_SEGMENTS = new Set([".git", ".github", ".DS_Store", ".turbo", "node_modules"]);
 const SOURCE_IGNORED_SEGMENTS = new Set([...BUILD_IGNORED_SEGMENTS, "coverage", "dist"]);
-
-function forbiddenPath(name: string) {
-  const lower = name.toLowerCase();
-  if (lower === "node_modules") return true;
-  if (/^(?:credentials|service-account)(?:[-_.]|$)/.test(lower)) return true;
-  if (/\.(?:pem|key|p12|pfx)$/.test(lower)) return true;
-  if (lower === "id_rsa" || lower === "id_ed25519") return true;
-  if (!lower.startsWith(".")) return false;
-  return !ALLOWED_DOT_SEGMENTS.has(lower);
-}
 
 async function collectBuildFiles(root: string, options?: { requireIndex?: boolean; source?: boolean }) {
   const files: BuildFile[] = [];
@@ -87,16 +77,24 @@ export async function packageSourceDir(sourceDir: string) {
 }
 
 export async function materializeVirtualFiles(files: VirtualFile[]) {
-  const root = await mkdtemp(join(tmpdir(), "flumen-files-"));
+  const seen = new Set<string>();
   for (const file of files) {
-    const normalized = file.path.replace(/^\/+/, "").split("\\").join("/");
-    if (!normalized || normalized.includes("..") || forbiddenPath(normalized.split("/").pop() ?? "")) throw new Error(`Forbidden virtual path: ${file.path}`);
-    const target = join(root, normalized);
-    await mkdir(resolve(target, ".."), { recursive: true });
-    const body = file.encoding === "base64" ? Buffer.from(file.content, "base64") : Buffer.from(file.content, "utf8");
-    await writeFile(target, body);
+    const path = file.path;
+    if (!path || path.includes("\\") || path.includes("\0") || path.startsWith("/") || /^[a-z]:/i.test(path)
+      || path.split("/").some(part => !part || part === "." || part === ".." || forbiddenPath(part))) throw new Error(`Forbidden virtual path: ${path}`);
+    if (seen.has(path)) throw new Error(`Duplicate virtual path: ${path}`);
+    seen.add(path);
   }
-  return root;
+  const root = await mkdtemp(join(tmpdir(), "flumen-files-"));
+  try {
+    for (const file of files) {
+      const target = join(root, file.path);
+      await mkdir(resolve(target, ".."), { recursive: true });
+      const body = Buffer.from(file.content, file.encoding === "base64" ? "base64" : "utf8");
+      await writeFile(target, body);
+    }
+    return root;
+  } catch (error) { await rm(root, { recursive: true, force: true }); throw error; }
 }
 
 export function detectDeployKind(paths: string[], explicit?: "source" | "static") {
@@ -114,14 +112,11 @@ export function detectDeployKind(paths: string[], explicit?: "source" | "static"
 
 export async function packageFromVirtualFiles(files: VirtualFile[], kind?: "source" | "static") {
   const root = await materializeVirtualFiles(files);
-  const paths = files.map((file) => file.path.replace(/^\/+/, ""));
-  const resolvedKind = detectDeployKind(paths, kind);
-  if (resolvedKind === "source") {
-    const result = await packageSourceDir(root);
-    return { ...result, materializedRoot: root };
-  }
-  const result = await packageBuild(root);
-  return { ...result, kind: "static" as const, materializedRoot: root };
+  try {
+    const resolvedKind = detectDeployKind(files.map(file => file.path), kind);
+    const result = resolvedKind === "source" ? await packageSourceDir(root) : await packageBuild(root);
+    return { ...result, kind: resolvedKind, materializedRoot: root };
+  } catch (error) { await rm(root, { recursive: true, force: true }); throw error; }
 }
 
 async function listZipEntryNames(archivePath: string) {

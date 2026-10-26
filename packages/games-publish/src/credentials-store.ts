@@ -44,8 +44,9 @@ async function readFileCredentials(path: string): Promise<StoredCredentials | nu
   try {
     const raw = JSON.parse(await readFile(path, "utf8")) as StoredCredentials;
     return hasUsableToken(raw) ? raw : null;
-  } catch {
-    return null;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return null;
+    throw new CredentialStorageError();
   }
 }
 
@@ -91,13 +92,28 @@ async function effectiveStorage(mode: CredStorage): Promise<"file" | "keyring"> 
   return keyringOk ? "keyring" : "file";
 }
 
+export class CredentialStorageError extends Error {
+  readonly code = "credential_storage_unavailable";
+  constructor() { super("Saved Flumen login storage is inaccessible. Allow the official CLI to access the OS keyring or its config directory, then retry. Do not start another login or copy tokens to work around access restrictions."); }
+}
+
+/** Distinguish an inaccessible store from an absent login without exposing its error payload. */
+export async function readCredentialSources(preferKeyring: boolean, readers: { keyring: () => Promise<StoredCredentials | null>; file: () => Promise<StoredCredentials | null> }) {
+  let inaccessible = false;
+  for (const reader of preferKeyring ? [readers.keyring, readers.file] : [readers.file, readers.keyring]) {
+    try { const value = await reader(); if (value) return value; }
+    catch { inaccessible = true; }
+  }
+  if (inaccessible) throw new CredentialStorageError();
+  return null;
+}
+
 export async function readStoredCredentials(): Promise<StoredCredentials | null> {
   const path = authConfigPath();
-  const storage = await effectiveStorage(resolveCredStorage());
-  if (storage === "keyring") {
-    return (await readKeyringCredentials(path)) ?? await readFileCredentials(path);
-  }
-  return (await readFileCredentials(path)) ?? await readKeyringCredentials(path);
+  let storage: "file" | "keyring";
+  try { storage = await effectiveStorage(resolveCredStorage()); }
+  catch { throw new CredentialStorageError(); }
+  return readCredentialSources(storage === "keyring", { keyring: () => readKeyringCredentials(path), file: () => readFileCredentials(path) });
 }
 
 export async function writeStoredCredentials(creds: StoredCredentials) {

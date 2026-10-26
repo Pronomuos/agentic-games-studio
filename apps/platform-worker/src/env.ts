@@ -20,6 +20,8 @@ export const env = {
   r2SecretAccessKey: process.env.R2_SECRET_ACCESS_KEY ?? "",
   uploadBucket: optional("PLATFORM_UPLOAD_BUCKET", "flumen-platform-uploads"),
   releaseBucket: optional("PLATFORM_RELEASE_BUCKET", "flumen-platform-releases"),
+  archiveDownloadIdleMs: Number(optional("PLATFORM_ARCHIVE_DOWNLOAD_IDLE_MS", "30000")),
+  archiveDownloadTimeoutMs: Number(optional("PLATFORM_ARCHIVE_DOWNLOAD_TIMEOUT_MS", "600000")),
   maxArchiveBytes: Number(optional("PLATFORM_MAX_ARCHIVE_BYTES", String(DEFAULT_GAME_ARCHIVE_BYTES))),
   maxExtractedBytes: Number(optional("PLATFORM_MAX_EXTRACTED_BYTES", String(DEFAULT_GAME_EXTRACTED_BYTES))),
   maxFiles: Number(optional("PLATFORM_MAX_FILES", String(DEFAULT_GAME_FILE_COUNT))),
@@ -35,7 +37,7 @@ export const env = {
 };
 
 export function assertPlatformWorkerConfigured() {
-  for (const limit of [env.maxArchiveBytes, env.maxExtractedBytes, env.maxFiles]) {
+  for (const limit of [env.maxArchiveBytes, env.maxExtractedBytes, env.maxFiles, env.archiveDownloadIdleMs, env.archiveDownloadTimeoutMs]) {
     if (!Number.isSafeInteger(limit) || limit <= 0) throw new Error("Invalid platform upload limits");
   }
   if (env.runtimeEnabled) {

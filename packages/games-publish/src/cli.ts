@@ -8,7 +8,7 @@ import { setSessionTokenOverride } from "./session.js";
 
 const CLI = "flumen-publish";
 
-const GENERAL_HELP = `Flumen Publish
+const GENERAL_HELP = `Flumen Publish — npm package @flumen-publish/games; command flumen-publish
 
 Commands:
   ${CLI} login                         Sign in through the browser
@@ -52,7 +52,7 @@ For a multiplayer world, include flumen.json with client and server settings.
 Servers run on Node.js 24 and start when players arrive.
 Upload limits: ZIP up to 1 GiB, 15,000 files, 2 GiB unpacked.
 
-Generated folders such as node_modules, .git, and .turbo are ignored.`;
+Generated folders such as node_modules, .git, .github, and .turbo are ignored. Safe project config files and empty placeholders are accepted. Credentials and secret files are rejected.`;
 
 function option(args: string[], flag: string) {
   const index = args.indexOf(flag);

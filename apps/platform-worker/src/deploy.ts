@@ -5,9 +5,11 @@ import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { DeleteObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
-import { and, eq, sql } from "drizzle-orm";
+import { DeleteObjectCommand } from "@aws-sdk/client-s3";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import yauzl from "yauzl";
+import { parse, type DefaultTreeAdapterMap } from "parse5";
+import { downloadArchive, ArchiveDownloadError } from "./archive-download.js";
 import { creatorArchivePrefix, forbiddenCreatorArtifactSegment } from "@flumen/shared";
 import { creatorFollows, games, notifications, type PlatformDb } from "@flumen/platform-db";
 import { activateRuntime, cleanupRuntimeHistory, injectRuntimeClient, prepareRuntime, versionId, type ServerBundle } from "./runtime.js";
@@ -27,16 +29,14 @@ export function localPublishUploadPath(gameId: string, generation: number, kind:
   return join(env.localUploadsRoot, `${gameId}.${generation}.${kind === "source" ? "source" : "artifact"}.zip`);
 }
 
-async function archiveToFile(key: string, localPath: string, destination: string) {
+async function archiveToFile(key: string, localPath: string, destination: string, onEvent: Parameters<typeof downloadArchive>[4]["onEvent"]) {
   const client = storageClient();
   if (!client) {
     if (!existsSync(localPath)) throw new Error("uploaded_archive_missing");
     await pipeline(createReadStream(localPath), createWriteStream(destination));
     return;
   }
-  const object = await client.send(new GetObjectCommand({ Bucket: env.uploadBucket, Key: key }));
-  if (!object.Body) throw new Error("uploaded_archive_missing");
-  await pipeline(object.Body as Readable, createWriteStream(destination));
+  await downloadArchive(client, env.uploadBucket, key, destination, { maxBytes: env.maxArchiveBytes, idleTimeoutMs: env.archiveDownloadIdleMs, timeoutMs: env.archiveDownloadTimeoutMs, onEvent });
 }
 
 async function removeUpload(key: string, localPath: string) {
@@ -110,9 +110,19 @@ export async function validateWebBuild(root: string, engine: string) {
   let index: string;
   try { index = new TextDecoder("utf-8", { fatal: true }).decode(await readFile(join(root, "index.html"))); }
   catch { throw new InvalidArtifact("invalid_index", "index.html must be valid UTF-8"); }
-  for (const match of index.matchAll(/\b(?:src|href)\s*=\s*["']([^"']+)["']/gi)) {
-    const reference = match[1]!;
-    if (/^(?:https?:|data:|blob:|mailto:|#|\/\/)/i.test(reference)) continue;
+  // Read actual HTML attributes, never strings inside scripts or comments.
+  function* references(document: DefaultTreeAdapterMap["node"]): Generator<string> {
+    const stack = [document];
+    while (stack.length) {
+      const node = stack.pop()!;
+      if ("attrs" in node) for (const attribute of node.attrs) {
+        if (attribute.name === "src" || attribute.name === "href") yield attribute.value.trim();
+      }
+      if ("childNodes" in node) for (let i = node.childNodes.length - 1; i >= 0; i--) stack.push(node.childNodes[i]!);
+    }
+  }
+  for (const reference of references(parse(index))) {
+    if (!reference || /^(?:[a-z][a-z0-9+.-]*:|#|\/\/)/i.test(reference)) continue;
     if (reference.startsWith("/")) throw new InvalidArtifact("absolute_asset_path", `Root-relative asset will not load: ${reference}`);
     let pathname: string;
     try { pathname = decodeURIComponent(reference.split(/[?#]/, 1)[0]!).replace(/^(?:\.\/)+/, ""); } catch { throw new InvalidArtifact("invalid_asset_path", `Invalid asset: ${reference}`); }
@@ -147,23 +157,32 @@ export async function processPublish(db: PlatformDb, gameId: string, generation:
   let committed = false;
   let server: ServerBundle | undefined;
   let stagedVersion: string | undefined;
+  async function stage(message: string) {
+    buildLog = truncateBuildLog(`${buildLog}\n[${new Date().toISOString()}] ${message}`);
+    await db.update(games).set({ publishBuildLog: buildLog, publishUpdatedAt: new Date() })
+      .where(and(eq(games.id, gameId), eq(games.publishGeneration, generation)));
+  }
   try {
     const uploadedArchive = join(temp, kind === "source" ? "source.zip" : "artifact.zip");
-    await archiveToFile(uploadKey, localUpload, uploadedArchive);
+    await stage("download: reading uploaded ZIP");
+    await archiveToFile(uploadKey, localUpload, uploadedArchive, event => stage(
+      `download: attempt ${event.attempt} ${event.phase}${event.bytes !== undefined ? `; ${event.bytes} bytes` : ""}${event.code ? `; ${event.code}` : ""}`));
+    await stage("checksum: verifying ZIP");
     let archive = uploadedArchive;
     let expectedHash = active.publishSha256;
     if (!expectedHash || await sha256(uploadedArchive) !== expectedHash) throw new InvalidArtifact("checksum_mismatch", "ZIP checksum mismatch");
     if (kind === "source") {
+      await stage("build: compiling source project");
       const built = await buildSourceArchive(uploadedArchive, temp, active.publishSettings ?? null);
       server = built.serverBundle;
       archive = built.artifactPath;
       expectedHash = built.sha256;
-      buildLog = built.buildLog;
+      buildLog = truncateBuildLog(`${buildLog}\n${built.buildLog}`);
       const [stillCurrent] = await db.update(games).set({
         publishStatus: "validating",
-        publishBuildLog: built.buildLog,
+        publishBuildLog: buildLog,
         publishUpdatedAt: new Date(),
-      }).where(and(eq(games.id, gameId), eq(games.publishGeneration, generation), eq(games.publishStatus, "building"))).returning();
+      }).where(and(eq(games.id, gameId), eq(games.publishGeneration, generation), inArray(games.publishStatus, ["building", "validating"]))).returning();
       if (!stillCurrent) {
         await removeUpload(uploadKey, localUpload).catch(() => undefined);
         return;
@@ -174,7 +193,9 @@ export async function processPublish(db: PlatformDb, gameId: string, generation:
     mkdirSync(root);
     if (statSync(archive).size > env.maxArchiveBytes) throw new InvalidArtifact("artifact_too_large", "Archive exceeds upload limit");
     if (!expectedHash || await sha256(archive) !== expectedHash) throw new InvalidArtifact("checksum_mismatch", "ZIP checksum mismatch");
+    await stage("extract: checking archive paths and limits");
     await extractArchive(archive, root);
+    await stage("validate: checking HTML resources");
     await validateWebBuild(root, engine);
     if (!await currentPublish(db, gameId, generation)) {
       await removeUpload(uploadKey, localUpload).catch(() => undefined);
@@ -182,6 +203,7 @@ export async function processPublish(db: PlatformDb, gameId: string, generation:
     }
     if (server) await injectRuntimeClient(root, gameId, versionId(gameId, generation));
     stagedPrefix = artifactUploadPrefix(gameId, generation, active.uploadToDraft);
+    await stage("upload: storing validated game files");
     const uploaded = await uploadGameArtifact(root, gameId, generation, active.uploadToDraft);
     if (uploaded.uploadMetrics) {
       const { files, bytes, durationMs, concurrency } = uploaded.uploadMetrics;
@@ -189,6 +211,7 @@ export async function processPublish(db: PlatformDb, gameId: string, generation:
     }
     stagedPrefix = uploaded.artifactPrefix;
     stagedVersion = versionId(gameId, generation);
+    await stage("activate: preparing game version");
     await prepareRuntime(db, active, uploaded, server);
     const [updated] = await db.transaction(async (tx) => {
       await runtimeLock(tx);
@@ -251,8 +274,8 @@ export async function processPublish(db: PlatformDb, gameId: string, generation:
         if (alreadyActive) return;
         await enqueueArtifactCleanup(`runtime/${gameId}/${stagedVersion}`);
       }
-      if (error instanceof SourceBuildError) buildLog = error.buildLog;
-      const code = error instanceof InvalidArtifact || error instanceof SourceBuildError ? error.code : kind === "source" ? "build_failed" : "publish_failed";
+      if (error instanceof SourceBuildError) buildLog = truncateBuildLog(`${buildLog}\n${error.buildLog}`);
+      const code = error instanceof InvalidArtifact || error instanceof SourceBuildError || error instanceof ArchiveDownloadError ? error.code : kind === "source" ? "build_failed" : "publish_failed";
       const message = error instanceof Error ? error.message : String(error);
       await db.update(games).set({
         publishStatus: "failed",

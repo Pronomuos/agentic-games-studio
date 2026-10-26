@@ -1,6 +1,6 @@
 {
   "name": "@flumen-publish/games",
-  "version": "3.0.2",
+  "version": "3.0.3",
   "description": "Upload interactive worlds as drafts to Flumen",
   "type": "module",
   "publishConfig": {
@@ -17,7 +17,7 @@
     "README.md"
   ],
   "scripts": {
-    "build": "tsc",
+    "build": "node scripts/sync-artifact-policy.mjs && tsc",
     "prepack": "npm run build",
     "typecheck": "tsc --noEmit"
   },

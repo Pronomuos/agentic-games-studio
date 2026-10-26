@@ -10,6 +10,7 @@ export function storageClient() {
   if (client !== undefined) return client;
   client = env.releaseStorage === "r2" ? new S3Client({
     region: "auto",
+    requestHandler: { connectionTimeout: 10_000, socketTimeout: 30_000 },
     endpoint: `https://${env.r2AccountId}.r2.cloudflarestorage.com`,
     credentials: { accessKeyId: env.r2AccessKeyId, secretAccessKey: env.r2SecretAccessKey },
   }) : null;

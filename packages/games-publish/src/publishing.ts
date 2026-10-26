@@ -1,5 +1,5 @@
+import { uploadArchiveFile } from "./upload.js";
 import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
 import { extname, resolve } from "node:path";
 import { readFile, rm, stat } from "node:fs/promises";
 import { packageArchiveFile, packageBuild, packageFromVirtualFiles, packageSourceDir, type VirtualFile } from "./archive.js";
@@ -98,7 +98,7 @@ async function waitForPublish(gameId: string, requestKey: string) {
     if (result.status === "ready" || result.status === "failed") return result;
     await new Promise((resolveDelay) => setTimeout(resolveDelay, 2_000));
   }
-  throw new Error("Publishing is still running after 6 minutes. Check it with `flumen-publish games status <gameId>`.");
+  throw new Error(`Processing continues on the server; do not upload again. Resume with: flumen-publish games status ${gameId}. The latest status includes the current stage and build log.`);
 }
 
 async function publishThumbnailPayload(input: PublishGameInput) {
@@ -157,17 +157,11 @@ async function startPublish(input: PublishGameInput & {
   if (!started.upload) throw new Error("Flumen did not provide an upload URL. Retry the publish command.");
 
   const destination = new URL(started.upload.url, `${apiUrl}/`);
-  const upload = await fetch(destination, {
-    method: "PUT",
-    headers: {
-      "Content-Type": "application/zip",
-      "Content-Length": String(archiveBytes),
-      ...(started.upload.direct ? {} : { Authorization: `Bearer ${token}`, Resource: gamesUploadResourceUrl(), "X-Publish-Generation": String(started.generation) }),
-    },
-    body: createReadStream(input.archive) as unknown as RequestInit["body"],
-    duplex: "half",
-  } as RequestInit);
-  if (!upload.ok) throw new Error(`Game upload failed (${upload.status}): ${(await upload.text()).slice(0, 300)}. Check the archive size and retry.`);
+  const upload = await uploadArchiveFile(destination, input.archive, {
+    "Content-Type": "application/zip",
+    "Content-Length": String(archiveBytes),
+    ...(started.upload.direct ? {} : { Authorization: `Bearer ${token}`, Resource: gamesUploadResourceUrl(), "X-Publish-Generation": String(started.generation) }),
+  });
 
   if (started.upload.direct) {
     const completePath = `/api/games-upload/games/${encodeURIComponent(started.gameId)}/publish/complete`;

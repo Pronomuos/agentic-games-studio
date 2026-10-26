@@ -1,5 +1,10 @@
 /** Dot-path segments allowed in creator source/static uploads (not secrets). */
 const ALLOWED_DOT_SEGMENTS = new Set([
+  ".github",
+  ".gitattributes",
+  ".jshintrc",
+  ".jshintignore",
+  ".placeholder",
   ".gitignore",
   ".dockerignore",
   ".editorconfig",

@@ -57,6 +57,7 @@
     "test:game-runtime": "node --import tsx --test tests/game-runtime.test.mjs tests/runtime-launch.test.mjs",
     "test:game-runtime:integration": "node --import tsx --test tests/game-runtime.integration.test.mjs",
     "test:game-runtime:sandbox": "bash scripts/test-runtime-sandbox.sh",
+    "test:publish-resilience": "pnpm --filter @flumen/shared build && pnpm --filter @flumen-publish/games build && node --import tsx --test tests/publish-resilience.test.mjs tests/artifact-upload.test.mjs",
     "test:http-mcp": "pnpm --filter @flumen/shared build && pnpm --filter @flumen/platform-db build && pnpm --filter @flumen/platform-publish build && node --import tsx --test tests/http-mcp.test.mjs"
   },
   "devDependencies": {

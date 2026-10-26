@@ -52,16 +52,13 @@ export async function saveState(path: string, value: unknown) {
 export async function requestJson<T>(path: string, init: RequestInit = {}, authToken?: string | null): Promise<T> {
   let token = authToken;
   if (token === undefined) {
-    try {
-      const { resolveAuthToken } = await import("./auth-context.js");
-      token = await resolveAuthToken();
-    } catch {
-      token = undefined;
-    }
+    const { resolveAuthToken } = await import("./auth-context.js");
+    token = await resolveAuthToken();
   }
   const resource = gamesUploadResourceUrl();
   const response = await fetch(`${apiUrl}${path}`, {
     ...init,
+    signal: init.signal ?? AbortSignal.timeout(30_000),
     headers: {
       ...(init.body ? { "Content-Type": "application/json" } : {}),
       ...(token ? { Authorization: `Bearer ${token}`, Resource: resource } : {}),

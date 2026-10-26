@@ -13,6 +13,7 @@ export async function fetchAccount(accessToken?: string): Promise<AccountInfo> {
   const token = accessToken ?? await requireAccessToken();
   const resource = gamesUploadResourceUrl();
   const response = await fetch(`${apiUrl}/api/games-upload/me`, {
+    signal: AbortSignal.timeout(30_000),
     headers: {
       Authorization: `Bearer ${token}`,
       Resource: resource,
