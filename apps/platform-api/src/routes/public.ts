@@ -1,3 +1,4 @@
+import { publicGameLink } from "@flumen/platform-publish";
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, gt, gte, ilike, inArray, isNotNull, lt, notInArray, or, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
@@ -132,7 +133,7 @@ export function registerPublicRoutes(app: FastifyInstance, db: PlatformDb, auth:
 
   app.get<{ Params: { gameId: string } }>("/api/games/:gameId", async (request, reply) => {
     const current = await productUser(request, db, auth);
-    const [row] = await db.select({ ...cardSelection(), artifactUrl: games.artifactUrl })
+    const [row] = await db.select({ ...cardSelection(), artifactUrl: games.artifactUrl, artifactPrefix: games.artifactPrefix })
       .from(games).innerJoin(profiles, eq(profiles.userId, games.ownerId))
       .where(eq(games.id, request.params.gameId)).limit(1);
     if (!row || row.visibility === "private" && row.ownerId !== current?.id || !row.artifactUrl) {
@@ -145,7 +146,8 @@ export function registerPublicRoutes(app: FastifyInstance, db: PlatformDb, auth:
     const related = await db.select(cardSelection()).from(games).innerJoin(profiles, eq(profiles.userId, games.ownerId))
       .where(and(eq(games.visibility, "public"), lt(games.id, row.id), eq(games.category, row.category)))
       .orderBy(desc(games.trendingScore)).limit(8);
-    return { ...gameCard(row), playUrl: row.artifactUrl, liked: Boolean(liked), followingCreator: Boolean(following), related: related.map(gameCard) };
+    const isolatedPlayUrl = row.visibility === "private" ? "" : publicGameLink(row.artifactPrefix, "", env.gamePreviewDomain);
+    return { ...gameCard(row), playUrl: isolatedPlayUrl || row.artifactUrl, playIsolated: Boolean(isolatedPlayUrl), liked: Boolean(liked), followingCreator: Boolean(following), related: related.map(gameCard) };
   });
 
   app.get<{ Params: { handle: string } }>("/api/creators/:handle", async (request, reply) => {

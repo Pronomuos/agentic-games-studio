@@ -300,6 +300,28 @@ test("OAuth, MCP publishing, recovery, ownership, revocation and CLI compatibili
       review = (await mcpCall("get_world_draft", { gameId })).structuredContent;
       assert.equal(review.published, true); assert.equal(review.description, "Reviewed story");
     });
+    await t.test("published origins check actual database visibility and version on every request", async () => {
+      const { env } = await import("../apps/platform-api/src/env.ts");
+      const previousDomain = env.gamePreviewDomain;
+      const original = await db.query.games.findFirst({ where: eq(games.id, gameId) });
+      env.gamePreviewDomain = "preview.example";
+      const generation = original.artifactPrefix.split("/").at(-1);
+      const host = `p-${gameId.slice(5)}-${generation}.preview.example`;
+      try {
+        const detail = await app.inject(`/api/games/${gameId}`);
+        assert.equal(detail.statusCode, 200); assert.equal(detail.json().playUrl, `https://${host}/`); assert.equal(detail.json().playIsolated, true);
+        assert.equal((await app.inject({ url: "/isolated-assets/", headers: { host } })).statusCode, 200);
+        const wrong = `p-${gameId.slice(5)}-999.preview.example`;
+        assert.equal((await app.inject({ url: "/isolated-assets/", headers: { host: wrong } })).statusCode, 404);
+        await db.update(games).set({ visibility: "private" }).where(eq(games.id, gameId));
+        assert.equal((await app.inject({ url: "/isolated-assets/", headers: { host } })).statusCode, 404);
+        await db.update(games).set({ visibility: original.visibility, artifactPrefix: null }).where(eq(games.id, gameId));
+        assert.equal((await app.inject({ url: "/isolated-assets/", headers: { host } })).statusCode, 404);
+      } finally {
+        await db.update(games).set({ visibility: original.visibility, artifactPrefix: original.artifactPrefix }).where(eq(games.id, gameId));
+        env.gamePreviewDomain = previousDomain;
+      }
+    });
     await t.test("failed replacement keeps live artifact and sanitizes URL errors", async () => {
       const original = await db.query.games.findFirst({ where: eq(games.id, gameId) });
       await mcpCall("publish_game", { gameId, title: `MCP ${identifier}`, archive: { file_id: "expired-file", download_url: "https://127.0.0.1/archive?secret=hidden" } });

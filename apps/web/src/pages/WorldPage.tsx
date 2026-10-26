@@ -41,7 +41,7 @@ export function WorldPage() {
     </header>
     <div className={`world-entry-stage${started ? " is-started" : ""}`} ref={stage}>
       {started ? <>
-        <iframe src={world.playUrl} title={world.title} sandbox="allow-scripts allow-pointer-lock allow-forms" allow="autoplay; fullscreen; gamepad" allowFullScreen />
+        <iframe src={world.playUrl} title={world.title} sandbox={`allow-scripts allow-pointer-lock allow-forms${world.playIsolated ? " allow-same-origin" : ""}`} allow="autoplay; fullscreen; gamepad" allowFullScreen />
         <div className="world-stage-toolbar"><button type="button" onClick={() => setAbout(!about)} aria-expanded={about}><Icon name="info" />About this world</button></div>
       </> : <>
         {world.thumbnailUrl ? <img className="world-entry-art" src={world.thumbnailUrl} alt="" /> : <GameCoverPlaceholder className="world-entry-placeholder" title={world.title} gameId={world.id} />}

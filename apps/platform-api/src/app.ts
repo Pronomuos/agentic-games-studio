@@ -1,3 +1,4 @@
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { redactRequestUrl } from "./isolated-preview.js";
 import { registerMcpRoutes } from "./routes/mcp.js";
 import { registerRuntimeRoutes } from "./routes/runtime.js";
@@ -6,7 +7,7 @@ import cors from "@fastify/cors";
 import cookie from "@fastify/cookie";
 import formbody from "@fastify/formbody";
 import rateLimit from "@fastify/rate-limit";
-import { createPlatformDb } from "@flumen/platform-db";
+import { games, createPlatformDb } from "@flumen/platform-db";
 import { createAuth } from "./auth.js";
 import { authIssuer, forwardAuthHandler } from "./auth-forward.js";
 import { assertPlatformConfigured, env } from "./env.js";
@@ -67,7 +68,10 @@ export async function createPlatformApp() {
   registerAuthProxy(app, auth);
   // await registerLegacyAuthRoutes(app, db);
 
-  registerAssetRoutes(app);
+  registerAssetRoutes(app, async (gameId, prefix) => {
+    const [game] = await db.select({ id: games.id }).from(games).where(and(eq(games.id, gameId), eq(games.artifactPrefix, prefix), inArray(games.visibility, ["public", "unlisted"]), isNotNull(games.publishedAt))).limit(1);
+    return Boolean(game);
+  });
   registerPublicRoutes(app, db, auth);
   registerSocialRoutes(app, db, auth);
   registerGamesUploadRoutes(app, db, auth);

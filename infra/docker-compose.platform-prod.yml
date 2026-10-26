@@ -140,6 +140,8 @@ services:
       GAMES_PLAY_DOMAIN: ${GAMES_PLAY_DOMAIN:-share-games.flumen.tech}
     volumes:
       - ./caddy/Caddyfile.platform-prod:/etc/caddy/Caddyfile:ro
+      - ../data/preview-tls/caddy:/etc/caddy/preview-origins:ro
+      - ../data/preview-tls/active:/etc/caddy/preview-tls:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on:

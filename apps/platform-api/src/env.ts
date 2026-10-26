@@ -1,3 +1,4 @@
+import { isValidPreviewDomain } from "@flumen/platform-publish";
 import { DEFAULT_GAME_ARCHIVE_BYTES, DEFAULT_GAME_EXTRACTED_BYTES, DEFAULT_GAME_FILE_COUNT } from "@flumen/shared";
 
 function required(name: string) {
@@ -54,6 +55,7 @@ export const env = {
 };
 
 export function assertPlatformConfigured() {
+  if (env.gamePreviewDomain && !isValidPreviewDomain(env.gamePreviewDomain)) throw new Error("Invalid PLATFORM_GAME_PREVIEW_DOMAIN");
   for (const limit of [env.archiveLimit, env.maxExtractedBytes, env.maxFiles]) {
     if (!Number.isSafeInteger(limit) || limit <= 0) throw new Error("Invalid platform upload limits");
   }

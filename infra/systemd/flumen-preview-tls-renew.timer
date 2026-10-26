@@ -1,0 +1,10 @@
+[Unit]
+Description=Check Flumen game HTTPS renewal daily
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=2h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

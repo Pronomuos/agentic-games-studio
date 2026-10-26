@@ -21,8 +21,19 @@ export function verifyPreviewToken(token: string, secret: string, now = Date.now
 export function previewLink(prefix: string, baseUrl: string, secret: string, now = Date.now(), domain = "") {
   const version = /^drafts\/game_([a-f0-9]{1,40})\/([1-9][0-9]{0,9})\/build\/$/.exec(prefix);
   if (domain && version) {
-    if (!/^[a-z0-9]+(?:[-.][a-z0-9]+)*$/i.test(domain)) throw new Error("invalid_preview_domain");
+    if (!isValidPreviewDomain(domain)) throw new Error("invalid_preview_domain");
     return { previewUrl: `https://g-${version[1]}-${version[2]}.${domain}/?token=${signPreviewToken(prefix, secret, now)}`, previewExpiresAt: new Date(previewExpiry(now)).toISOString() };
   }
   return { previewUrl: `${baseUrl.replace(/\/$/, "")}/draft-preview/${signPreviewToken(prefix, secret, now)}/index.html`, previewExpiresAt: new Date(previewExpiry(now)).toISOString() };
+}
+
+export function isValidPreviewDomain(domain: string) {
+  return domain.length <= 199 && /^(?=.{1,199}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(domain);
+}
+/** Retain linked/legacy releases and disabled deployments without rewriting stored URLs. */
+export function publicGameLink(prefix: string | null | undefined, fallback: string, domain = "") {
+  const version = /^games\/game_([a-f0-9]{1,40})\/([1-9][0-9]{0,9})$/.exec(prefix ?? "");
+  if (!domain || !version) return fallback;
+  if (!isValidPreviewDomain(domain)) throw new Error("invalid_preview_domain");
+  return `https://p-${version[1]}-${version[2]}.${domain}/`;
 }

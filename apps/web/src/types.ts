@@ -8,7 +8,7 @@ export type Game = {
   playCount: number; likeCount: number; commentCount: number; publishedAt: string | null;
   updatedAt: string; creator: Creator;
 };
-export type GameDetail = Game & { playUrl: string; liked: boolean; followingCreator: boolean; related: Game[] };
+export type GameDetail = Game & { playUrl: string; playIsolated?: boolean; liked: boolean; followingCreator: boolean; related: Game[] };
 export type WorldCollection = { id: string; title: string; description: string; worldIds: string[] };
 export type Profile = Creator & { userId: string; bio: string; followerCount: number; following: boolean; games: Game[]; coverUrl?: string; collections?: WorldCollection[] };
 export type Comment = {

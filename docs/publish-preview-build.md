@@ -10,12 +10,12 @@ The E2B builder sends the validated source ZIP once, checks its SHA-256, safely 
 
 ## Optional isolated preview origins
 
-Leave PLATFORM_GAME_PREVIEW_DOMAIN empty until wildcard DNS and TLS are provisioned. Existing preview paths remain active by default. The optional `infra/caddy/preview-origins.example` illustrates the additional wildcard virtual host; it is not imported by production Caddy.
+Leave PLATFORM_GAME_PREVIEW_DOMAIN empty until wildcard DNS and TLS are provisioned. Existing preview paths remain active by default. Production Caddy imports generated files from an initially empty directory. `infra/caddy/preview_tls.py` validates and installs the wildcard configuration; the example remains reference-only.
 
-To activate: provision `*.share-games.flumen.tech` to the existing ingress, issue and renew a matching wildcard certificate, mount that certificate into Caddy, add and validate the virtual host, then set PLATFORM_GAME_PREVIEW_DOMAIN=share-games.flumen.tech and restart the API. A different suffix may be used consistently. Do not activate the environment variable before HTTPS works.
+See `docs/game-origins-operations.md` for initial issuance, activation, renewal and rollback. Never activate PLATFORM_GAME_PREVIEW_DOMAIN before public HTTPS works. The helper validates wildcard DNS, the certificate chain and key, Caddy configuration and an HTTPS 404 probe before changing the API environment.
 
-Each immutable game generation has a distinct origin. A signed capability is exchanged for a host-only secure HttpOnly cookie and removed from the address. Root-relative assets resolve at that origin. Public control API CORS and the existing game CSP are not relaxed. Browser and security checks are required before enabling the wildcard configuration.
+Each immutable game generation has distinct draft (`g-...`) and published (`p-...`) origins. Published hosts require the current released artifact and public/unlisted visibility on each request. Old release pointers and linked games retain legacy URLs. A signed capability is exchanged for a host-only secure HttpOnly cookie and removed from the address. Root-relative assets resolve at that origin. Public control API CORS and the existing game CSP are not relaxed. Browser and security checks are required before enabling the wildcard configuration.
 
 ## Remaining work
 
-Automatic browser launch checks, dependency/result caching, broader project layout inference, automatic external-dependency packaging, wildcard certificate automation, and activation of isolated origins are separate follow-ups. External script/style/import-map origins are warnings; they are not silently rewritten. npm publication remains a manual release step.
+Automatic browser launch checks, dependency/result caching, broader project layout inference, automatic external-dependency packaging, initial certificate issuance and activation of isolated origins are separate follow-ups. External script/style/import-map origins are warnings; they are not silently rewritten. npm publication remains a manual release step.

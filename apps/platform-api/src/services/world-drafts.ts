@@ -41,10 +41,11 @@ export function privateAssetUrl(key: string, now = Date.now()) {
 export function draftDto(game: typeof games.$inferSelect) {
   const d = game.draftRevision!;
   const now = Date.now();
+  const previewUrl = d.artifactPrefix ? privateAssetUrl(`${d.artifactPrefix}/index.html`, now) : null;
   return { gameId: game.id, ...d, video: d.video ? { ...d.video, url: privateAssetUrl(d.video.key, now) } : null,
     coverUrl: d.coverKey ? privateAssetUrl(d.coverKey, now) : game.thumbnailUrl,
-    previewIsolated: ![new URL(env.webPublicUrl).origin, new URL(env.apiPublicUrl).origin].includes(new URL(env.playBaseUrl).origin),
-    previewUrl: d.artifactPrefix ? privateAssetUrl(`${d.artifactPrefix}/index.html`, now) : null,
+    previewIsolated: Boolean(previewUrl && ![new URL(env.webPublicUrl).origin, new URL(env.apiPublicUrl).origin].includes(new URL(previewUrl).origin)),
+    previewUrl,
     previewExpiresAt: d.artifactPrefix ? new Date(previewExpiry(now)).toISOString() : null,
     buildStatus: game.publishStatus, buildError: game.publishErrorMessage,
     editorUrl: editorUrl(game.id), updatedAt: game.updatedAt, isUpdate: Boolean(game.publishedAt) };

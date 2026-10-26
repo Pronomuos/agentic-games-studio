@@ -1,0 +1,13 @@
+[Unit]
+Description=Renew Flumen game wildcard certificate
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=yauser
+WorkingDirectory=/home/yauser/flumen-games
+ExecStart=/usr/bin/python3 /home/yauser/flumen-games/infra/caddy/preview_tls.py renew
+UMask=0077
+NoNewPrivileges=true
+TimeoutStartSec=20min

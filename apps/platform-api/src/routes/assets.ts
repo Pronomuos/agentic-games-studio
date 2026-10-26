@@ -1,9 +1,9 @@
-import { isolatedPrefix } from "../isolated-preview.js";
+import { isolatedAssetScope } from "../isolated-preview.js";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply } from "fastify";
 import { releaseContentHeaders } from "@flumen/shared";
 import { safeAssetKey, safeDraftPath } from "../asset-key.js";
 import { readPreviewToken, readPrivateAsset, DraftError } from "../services/world-drafts.js";
@@ -25,19 +25,24 @@ function storage() {
   return objectStorage;
 }
 
-export function registerAssetRoutes(app: FastifyInstance) {
+export function registerAssetRoutes(app: FastifyInstance, canReadPublicVersion?: (gameId: string, prefix: string) => Promise<boolean>) {
   app.get<{ Params: { "*": string }; Querystring: { token?: string } }>("/isolated-assets/*", { config: assetConfig }, async (request, reply) => {
-    const prefix = isolatedPrefix(request.headers.host ?? "", env.gamePreviewDomain);
-    if (!prefix) return reply.code(404).send({ error: "not_found" });
+    reply.header("Cache-Control", "private, no-store").header("Referrer-Policy", "no-referrer").header("X-Content-Type-Options", "nosniff");
+    const scope = isolatedAssetScope(request.headers.host ?? "", env.gamePreviewDomain);
+    if (!scope) return reply.code(404).send({ error: "not_found" });
+    const prefix = scope.prefix;
     const suffix = safeDraftPath(request.params["*"] || "index.html");
     if (!suffix) return reply.code(404).send({ error: "not_found" });
-    reply.header("Referrer-Policy", "no-referrer").header("X-Content-Type-Options", "nosniff");
+    if (scope.kind === "published") {
+      if (!await canReadPublicVersion?.(scope.gameId, prefix.slice(0, -1))) return reply.code(404).send({ error: "not_found" });
+      return servePublicAsset(prefix + suffix, request.headers.range, reply);
+    }
     const cookies = Object.fromEntries((request.headers.cookie ?? "").split(";").map(v => v.trim().split("=")).filter(parts => parts.length === 2));
-    const grant = request.query.token ?? cookies.flumen_preview;
+    const grant = request.query.token ?? cookies["__Host-flumen_preview"];
     if (!grant || readPreviewToken(grant) !== prefix) return reply.code(404).send({ error: "not_found" });
     if (request.query.token) {
       const payload = JSON.parse(Buffer.from(grant.split(".")[0]!, "base64url").toString()) as { expires: number };
-      reply.header("Set-Cookie", `flumen_preview=${grant}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${Math.max(0, Math.floor((payload.expires - Date.now()) / 1000))}`);
+      reply.header("Set-Cookie", `__Host-flumen_preview=${grant}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${Math.max(0, Math.floor((payload.expires - Date.now()) / 1000))}`);
       const target = new URL(request.url, "https://preview.invalid"); target.searchParams.delete("token");
       return reply.header("Cache-Control", "private, no-store").redirect(target.pathname.replace(/^\/isolated-assets/, "") + target.search);
     }
@@ -70,8 +75,13 @@ export function registerAssetRoutes(app: FastifyInstance) {
     const key = safeAssetKey(request.params["*"]);
     if (!key) return reply.code(404).send({ error: "asset_not_found" });
 
+    return servePublicAsset(key, request.headers.range, reply);
+  });
+}
+
+async function servePublicAsset(key: string, rangeHeader: string | undefined, reply: FastifyReply) {
     if (env.releaseStorage === "r2") {
-      const object = await storage().send(new GetObjectCommand({ Bucket: env.releaseBucket, Key: key, ...(request.headers.range ? { Range: request.headers.range } : {}) })).catch(() => null);
+      const object = await storage().send(new GetObjectCommand({ Bucket: env.releaseBucket, Key: key, ...(rangeHeader ? { Range: rangeHeader } : {}) })).catch(() => null);
       if (!object?.Body) return reply.code(404).send({ error: "asset_not_found" });
       if (object.ContentRange) reply.code(206).header("Content-Range", object.ContentRange);
       reply.header("Accept-Ranges", "bytes").header("Access-Control-Allow-Origin", "*");
@@ -93,10 +103,9 @@ export function registerAssetRoutes(app: FastifyInstance) {
     reply.header("Cache-Control", key.startsWith("games/") || key.startsWith("releases/") ? "public, max-age=31536000, immutable" : "public, max-age=3600");
     const size = statSync(path).size;
     let range: ReturnType<typeof byteRange>;
-    try { range = byteRange(request.headers.range, size); } catch { return reply.code(416).header("Content-Range", `bytes */${size}`).send(); }
+    try { range = byteRange(rangeHeader, size); } catch { return reply.code(416).header("Content-Range", `bytes */${size}`).send(); }
     reply.header("Accept-Ranges", "bytes").header("Access-Control-Allow-Origin", "*");
     if (range) { reply.code(206).header("Content-Range", range.contentRange).header("Content-Length", range.end - range.start + 1); return reply.send(createReadStream(path, { start: range.start, end: range.end })); }
     reply.header("Content-Length", size);
     return reply.send(createReadStream(path));
-  });
 }

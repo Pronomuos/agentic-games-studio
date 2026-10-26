@@ -15,3 +15,8 @@ data/releases
 data/sources
 data/chat-agent
 infra/bin/
+
+# Private ACME account, registrar credentials, keys and generated ingress config.
+/data/preview-tls/
+
+__pycache__/
