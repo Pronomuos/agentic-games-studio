@@ -193,7 +193,7 @@ test("identical ready publication returns the current game without another uploa
       kind: "static",
       files: [{ path: "index.html", content: "<h1>Ready</h1>" }],
     }));
-    assert.deepEqual(result, { gameId: "game_existing", editorUrl: "https://games.flumen.tech/workspace/worlds/game_existing/draft", status: "draft" });
+    assert.deepEqual(result, { gameId: "game_existing", editorUrl: "https://games.flumen.tech/workspace/worlds/game_existing/draft", previewUrl: null, previewExpiresAt: null, progress: null, status: "draft" });
     assert.deepEqual(calls.map(({ method }) => method), ["POST"]);
     assert.equal("generation" in result, false);
     assert.equal("deploymentId" in result, false);

@@ -1,3 +1,4 @@
+import { inspectProject } from "./inspect.js";
 import { uploadArchiveFile } from "./upload.js";
 import { createHash } from "node:crypto";
 import { extname, resolve } from "node:path";
@@ -12,10 +13,14 @@ export type PublishStatus = {
   status: "idle" | "uploading" | "processing" | "ready" | "failed";
   publicUrl: string | null;
   editorUrl: string;
+  previewUrl?: string | null;
+  previewExpiresAt?: string | null;
   draft: boolean;
   errorCode: string | null;
   errorMessage: string | null;
   buildLog: string | null;
+  readiness?: { artifact: string; automatedLaunchCheck: string };
+  progress?: { phase: string; phaseStartedAt: string; timingsMs: Record<string, number>; buildPlan?: unknown } | null;
 };
 
 type PublishStartResponse = PublishStatus & {
@@ -39,6 +44,8 @@ export type PublishGameInput = GameMetadata & {
   gameId?: string;
   buildDir?: string;
   sourceDir?: string;
+  projectDir?: string;
+  onProgress?: (status: PublishStatus) => void;
   archivePath?: string;
   files?: VirtualFile[];
   engine?: string;
@@ -89,9 +96,10 @@ export async function publishStatus(gameId: string): Promise<PublishStatus> {
   return visibleStatus(await fetchPublishStatus(gameId));
 }
 
-async function waitForPublish(gameId: string, requestKey: string) {
+async function waitForPublish(gameId: string, requestKey: string, onProgress?: (status: PublishStatus) => void) {
   for (let attempt = 0; attempt < 180; attempt += 1) {
     const result = await fetchPublishStatus(gameId);
+    onProgress?.(visibleStatus(result));
     if (result.requestKey !== requestKey) {
       throw new Error("Publish was superseded by a newer publication for this game. Run the command again if these files should be current.");
     }
@@ -153,7 +161,7 @@ async function startPublish(input: PublishGameInput & {
   }, token);
 
   if (started.status === "ready" || started.status === "failed") return started;
-  if (started.status === "processing") return waitForPublish(started.gameId, requestKey);
+  if (started.status === "processing") return waitForPublish(started.gameId, requestKey, input.onProgress);
   if (!started.upload) throw new Error("Flumen did not provide an upload URL. Retry the publish command.");
 
   const destination = new URL(started.upload.url, `${apiUrl}/`);
@@ -168,15 +176,19 @@ async function startPublish(input: PublishGameInput & {
     if (started.upload.completePath === completePath) {
       await requestJson(completePath, { method: "POST", body: JSON.stringify({ generation: started.generation }) }, token);
     }
-    return waitForPublish(started.gameId, requestKey);
+    return waitForPublish(started.gameId, requestKey, input.onProgress);
   }
 
   const afterUpload = await upload.json().catch(() => null) as PublishStartResponse | null;
   if (afterUpload?.status === "ready" || afterUpload?.status === "failed") return afterUpload;
-  return waitForPublish(started.gameId, requestKey);
+  return waitForPublish(started.gameId, requestKey, input.onProgress);
 }
 
 async function packageInput(input: PublishGameInput): Promise<PackagedArchive> {
+  if (input.projectDir) {
+    const detected = await inspectProject(input.projectDir, input.kind);
+    return detected.kind === "source" ? packageSourceDir(detected.directory) : { ...(await packageBuild(detected.directory)), kind: "static" };
+  }
   if (input.files?.length) return packageFromVirtualFiles(input.files, input.kind);
   if (input.sourceDir) return packageSourceDir(input.sourceDir);
   if (input.archivePath) return packageArchiveFile(input.archivePath, input.kind);
@@ -184,7 +196,7 @@ async function packageInput(input: PublishGameInput): Promise<PackagedArchive> {
   throw new Error("Provide buildDir, sourceDir, archivePath, or files.");
 }
 
-export async function uploadWorld(input: PublishGameInput): Promise<{ gameId: string; editorUrl: string; status: "draft" }> {
+export async function uploadWorld(input: PublishGameInput): Promise<{ gameId: string; editorUrl: string; previewUrl: string | null; previewExpiresAt: string | null; progress: PublishStatus["progress"]; readiness?: PublishStatus["readiness"]; status: "draft" }> {
   if (typeof input.title !== "string" || !input.title.trim() || input.title.trim().length > 100) throw new Error("Provide a title with 1–100 characters. Ask the author to confirm the title before uploading.");
   if (input.description !== undefined && (typeof input.description !== "string" || input.description.length > 5000)) throw new Error("Description is optional and must be at most 5,000 characters.");
   const packaged = await packageInput(input);
@@ -208,7 +220,7 @@ export async function uploadWorld(input: PublishGameInput): Promise<{ gameId: st
       const { updateGame } = await import("./client.js");
       await updateGame(result.gameId, { thumbnailPath: input.thumbnailPath, thumbnailBase64: input.thumbnailBase64 });
     }
-    return { gameId: result.gameId, editorUrl: result.editorUrl, status: "draft" };
+    return { gameId: result.gameId, editorUrl: result.editorUrl, previewUrl: result.previewUrl ?? null, previewExpiresAt: result.previewExpiresAt ?? null, progress: result.progress ?? null, ...(result.readiness ? { readiness: result.readiness } : {}), status: "draft" };
   } finally {
     if (packaged.temp) await rm(packaged.temp, { recursive: true, force: true });
     if (packaged.materializedRoot) await rm(packaged.materializedRoot, { recursive: true, force: true });

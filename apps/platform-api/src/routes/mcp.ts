@@ -1,3 +1,5 @@
+import { createBuildPlan } from "@flumen/shared";
+import { readGameLogs } from "../services/game-logs.js";
 import { createHash } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -64,7 +66,7 @@ export function mcpRequestKey(input: z.infer<typeof PublishInput>) {
 
 export function createFlumenMcpServer(db: PlatformDb, authenticate: () => Promise<Principal | null>, publishing = service) {
   const service = publishing;
-  const server = new McpServer({ name: "flumen-games", version: "2.2.0" }, { maxToolInputElements: 100_000 });
+  const server = new McpServer({ name: "flumen-games", version: "2.3.0" }, { maxToolInputElements: 100_000 });
   const descriptors: Tool[] = [];
   function register(name: string, title: string, description: string, schema: z.ZodObject, scope: GamesUploadScope,
     run: (args: Record<string, unknown>, principal: Principal) => Promise<unknown>, extra: Record<string, unknown> = {}) {
@@ -92,13 +94,25 @@ export function createFlumenMcpServer(db: PlatformDb, authenticate: () => Promis
     }, { "openai/profile": true });
   register("list_games", "Your Flumen games", "List your games. Optionally filter by title or ID.", z.object({ query: z.string().max(200).optional() }).strict(), "games:read",
     async (args, principal) => ({ games: await service.listGames(db, principal.device.userId, args.query as string | undefined) }));
-  register("get_publish_status", "Upload and build status", "Poll while uploading or processing. Ready means the draft build is ready for review, not published. Return editorUrl or build errors; get_world_draft returns the playable preview and current version.", z.object({ gameId: z.string().min(1).max(128) }).strict(), "games:read",
+  register("get_publish_status", "Upload and build status", "Poll while uploading or processing. Ready means the draft build is ready for review, not published. On ready, returns previewUrl and previewExpiresAt so the game can be opened immediately, plus editorUrl. progress contains build phases and timings; get_world_draft is for author review and the current version.", z.object({ gameId: z.string().min(1).max(128) }).strict(), "games:read",
     async (args, principal) => {
       const status = await service.getPublishStatus(db, principal.device.userId, String(args.gameId));
       if (!status) throw new Error("game_not_found");
       const { requestKey: _key, ...visible } = status;
       return visible;
     });
+  register("get_build_plan", "Inspect a source project without uploading", "Inspect root filenames and package.json metadata. Returns static/source and the same package-manager/build plan used by the worker. Send metadata only, not file contents or an entire project tree. For flumen.json send its client settings and the client's package.json. Does not create a game.",
+    z.object({ rootFiles: z.array(z.string().max(256)).max(200), packageJson: z.string().max(65536).optional(), settings: z.object({ rootDirectory: z.string().max(512).optional(), installCommand: z.string().max(2048).optional(), buildCommand: z.string().max(2048).optional(), outputDirectory: z.string().max(512).optional() }).strict().optional() }).strict(), "games:read",
+    async args => {
+      let pkg: { scripts?: { build?: string } } | undefined;
+      try { if (args.packageJson) pkg = JSON.parse(String(args.packageJson)); } catch { throw new Error("invalid_package_json"); }
+      const files = args.rootFiles as string[];
+      const kind = files.includes("flumen.json") || pkg?.scripts?.build || !files.includes("index.html") ? "source" : "static";
+      return { kind, buildPlan: kind === "source" ? createBuildPlan(files, pkg, args.settings ?? {}) : null };
+    });
+  register("get_game_logs", "Read game build or server logs", "Read the retained, redacted tail of your game's build or active-server log. This does not operate the server. Build logs include progress and timings; empty logs are not proof of a successful browser launch.",
+    z.object({ gameId: z.string().min(1).max(128), type: z.enum(["build", "runtime"]).default("build"), lines: z.number().int().min(1).max(1000).default(200) }).strict(), "games:read",
+    async (args, principal) => readGameLogs(db, principal.device.userId, String(args.gameId), args.type as "build" | "runtime", Number(args.lines)));
   const upload = async (args: Record<string, unknown>, principal: Principal) => {
       const input = PublishInput.parse(args);
       if (Boolean(input.archive) === Boolean(input.files)) throw new Error("provide_archive_or_files");
@@ -123,7 +137,7 @@ export function createFlumenMcpServer(db: PlatformDb, authenticate: () => Promis
   register("upload_world", "Upload a world draft", uploadDescription, PublishInput, "games:publish", upload, { "openai/fileParams": ["archive", "thumbnail"] });
   register("publish_game", "Upload a draft (compatibility alias)", "Compatibility alias for upload_world. Despite its legacy name, it only uploads a private draft. " + uploadDescription, PublishInput, "games:publish", upload, { "openai/fileParams": ["archive", "thumbnail"] });
   register("prepare_world_upload", "Upload a local ZIP directly to storage",
-    `Preferred for projects on local disk, binary assets and large games. Create a ZIP locally, compute its SHA-256 and byte size, then call this tool with metadata only. Maximum ZIP ${env.archiveLimit} bytes and ${env.maxFiles} files. It reserves a private draft and returns a short-lived PUT URL. With a local file/network tool, stream the ZIP bytes to that URL with the returned headers; never add a Flumen Authorization header, print the signed URL or include file/base64 contents in model context. Use an uploader with a working system TLS trust store (for example curl or Node HTTPS); never disable TLS verification. Call complete_world_upload only after PUT succeeds. Then call complete_world_upload with gameId and generation, and poll get_publish_status. Repeating the same request reuses its generation and refreshes its upload URL. Never publishes; author review and video are separate. Supply an author-confirmed title; Description is optional; omit it when the author did not provide one.`,
+    `Preferred for projects on local disk, binary assets and large games. For supported source projects use kind source: Flumen detects the package manager and reports its build plan; local compilation is not necessary. Create a ZIP locally, compute its SHA-256 and byte size, then call this tool with metadata only. Maximum ZIP ${env.archiveLimit} bytes and ${env.maxFiles} files. It reserves a private draft and returns a short-lived PUT URL. With a local file/network tool, stream the ZIP bytes to that URL with the returned headers; never add a Flumen Authorization header, print the signed URL or include file/base64 contents in model context. Use an uploader with a working system TLS trust store (for example curl or Node HTTPS); never disable TLS verification. Call complete_world_upload only after PUT succeeds. Then call complete_world_upload with gameId and generation, and poll get_publish_status. Repeating the same request reuses its generation and refreshes its upload URL. Never publishes; author review and video are separate. Supply an author-confirmed title; Description is optional; omit it when the author did not provide one.`,
     DirectUploadInput, "games:publish", async (args, principal) => {
       const input = DirectUploadInput.parse(args);
       if (env.releaseStorage !== "r2") throw new Error("direct_upload_unavailable");

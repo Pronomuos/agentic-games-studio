@@ -1,12 +1,15 @@
 import { createHash } from "node:crypto";
 import { execSync } from "node:child_process";
-import { createReadStream, createWriteStream, existsSync, mkdirSync, statSync } from "node:fs";
+import { createReadStream, createWriteStream, existsSync, mkdirSync, openAsBlob, statSync } from "node:fs";
 import { readFile, readdir } from "node:fs/promises";
-import { join, relative, resolve, sep } from "node:path";
+import { join, relative, sep } from "node:path";
+import type { Sandbox as BuildSandbox } from "@e2b/code-interpreter";
+import { BuildReporter, type BuildObserver } from "./build-events.js";
+import { UNPACK_SOURCE, PACK_RESULT } from "./build-archives.js";
 import { pipeline } from "node:stream/promises";
 import yazl from "yazl";
 import type { GamesUploadProjectSettings } from "@flumen/platform-db";
-import { parseGameManifest, projectPath, type GameProjectManifest } from "@flumen/shared";
+import { parseGameManifest, projectPath, createBuildPlan, type GameProjectManifest } from "@flumen/shared";
 import type { ServerBundle } from "./runtime.js";
 import { extractZipArchive } from "./deploy.js";
 import { env } from "./env.js";
@@ -32,17 +35,9 @@ async function sha256File(path: string) {
   return hash.digest("hex");
 }
 
-function defaultInstallCommand(root: string) {
-  if (existsSync(join(root, "pnpm-lock.yaml"))) return "pnpm install --frozen-lockfile";
-  if (existsSync(join(root, "package-lock.json"))) return "npm ci";
-  return "npm install";
-}
-
-async function defaultBuildCommand(root: string) {
-  const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8")) as { scripts?: { build?: string } };
-  // Vite defaults to /assets, while games are hosted below immutable version paths.
-  return typeof pkg.scripts?.build === "string" && /(?:^|[;&|]\s*)(?:npx\s+)?vite\s+build\b/.test(pkg.scripts.build)
-    ? "npm run build -- --base=./" : "npm run build";
+async function buildPlan(root: string, settings: GamesUploadProjectSettings | null) {
+  if (!existsSync(join(root, "package.json"))) throw new Error("package_json_missing");
+  return createBuildPlan(await readdir(root), JSON.parse(await readFile(join(root, "package.json"), "utf8")), settings ?? {});
 }
 
 function runCommand(cwd: string, command: string, log: string[]) {
@@ -58,7 +53,7 @@ function runCommand(cwd: string, command: string, log: string[]) {
   }
 }
 
-async function zipDirectory(root: string, destination: string) {
+async function zipDirectory(root: string, destination: string, requireIndex = true) {
   const files: { source: string; name: string }[] = [];
   async function visit(dir: string) {
     for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -68,100 +63,112 @@ async function zipDirectory(root: string, destination: string) {
     }
   }
   await visit(root);
-  if (!files.some((file) => file.name === "index.html")) throw new Error("build_output_missing_index");
+  if (requireIndex && !files.some((file) => file.name === "index.html")) throw new Error("build_output_missing_index");
   const zip = new yazl.ZipFile();
   for (const file of files) zip.addFile(file.source, file.name, { mtime: new Date("1980-01-01T00:00:00Z"), mode: 0o644 });
   zip.end();
   await pipeline(zip.outputStream, createWriteStream(destination));
+  return { files: files.length, bytes: files.reduce((sum, file) => sum + statSync(file.source).size, 0) };
 }
 
-async function runLocalBuild(workspace: string, settings: GamesUploadProjectSettings | null, log: string[]) {
+async function runLocalBuild(workspace: string, settings: GamesUploadProjectSettings | null, log: string[], reporter: BuildReporter) {
   const root = settings?.rootDirectory ? join(workspace, settings.rootDirectory) : workspace;
   if (!existsSync(join(root, "package.json"))) throw new Error("package_json_missing");
-  const install = settings?.installCommand ?? defaultInstallCommand(root);
-  const build = settings?.buildCommand ?? await defaultBuildCommand(root);
-  const installCode = runCommand(root, install, log);
+  const plan = await buildPlan(root, settings); reporter.progress.buildPlan = plan;
+  const install = plan.installCommand, build = plan.buildCommand;
+  const installCode = await reporter.measure("install", async () => runCommand(root, install, log));
   if (installCode !== 0) throw new Error("install_failed");
-  const buildCode = runCommand(root, build, log);
+  const buildCode = await reporter.measure("compile", async () => runCommand(root, build, log));
   if (buildCode !== 0) throw new Error("build_failed");
-  const outputDir = settings?.outputDirectory ?? "dist";
+  const outputDir = plan.outputDirectory;
   const outputRoot = join(root, outputDir);
   if (!existsSync(outputRoot) || !statSync(outputRoot).isDirectory()) throw new Error("build_output_missing");
   return outputRoot;
 }
 
-async function runE2bBuild(workspace: string, settings: GamesUploadProjectSettings | null, log: string[], manifest?: GameProjectManifest) {
-  if (!env.e2bApiKey || !env.e2bCreatorBuildTemplateId) throw new Error("e2b_not_configured");
-  const { Sandbox } = await import("@e2b/code-interpreter");
-  const sandbox = await Sandbox.create(env.e2bCreatorBuildTemplateId, {
-    apiKey: env.e2bApiKey,
-    timeoutMs: env.e2bSandboxTimeoutMs,
+export async function runE2bBuild(workspace: string, settings: GamesUploadProjectSettings | null, log: string[], manifest?: GameProjectManifest,
+  options: { source?: { archive: string; files: number; bytes: number; normalizedPrefix: string }; onProgress?: BuildObserver; reporter?: BuildReporter; sandboxFactory?: () => Promise<BuildSandbox>; fetcher?: typeof fetch } = {}) {
+  if (!options.sandboxFactory && (!env.e2bApiKey || !env.e2bCreatorBuildTemplateId)) throw new Error("e2b_not_configured");
+  const reporter = options.reporter ?? new BuildReporter(log, options.onProgress);
+  const localRoot = settings?.rootDirectory ? join(workspace, settings.rootDirectory) : workspace;
+  const plan = await buildPlan(localRoot, settings); reporter.progress.buildPlan = plan;
+  const sandbox = await reporter.measure("sandbox_create", async () => {
+    if (options.sandboxFactory) return options.sandboxFactory();
+    const { Sandbox } = await import("@e2b/code-interpreter");
+    return Sandbox.create(env.e2bCreatorBuildTemplateId, { apiKey: env.e2bApiKey, timeoutMs: env.e2bSandboxTimeoutMs });
   });
   try {
     const remoteRoot = "/home/user/project";
-    const root = settings?.rootDirectory ? `${remoteRoot}/${settings.rootDirectory.replace(/^\/+/, "")}` : remoteRoot;
-    async function uploadDir(local: string, remote: string) {
-      for (const entry of await readdir(local, { withFileTypes: true })) {
-        const localPath = join(local, entry.name);
-        const remotePath = `${remote}/${entry.name}`;
-        if (entry.isDirectory()) {
-          await sandbox.commands.run(`mkdir -p ${JSON.stringify(remotePath)}`);
-          await uploadDir(localPath, remotePath);
-        } else {
-          const body = await readFile(localPath);
-          const arrayBuffer = body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength);
-          await sandbox.files.write(remotePath, arrayBuffer as ArrayBuffer);
-        }
-      }
-    }
-    await sandbox.commands.run(`mkdir -p ${JSON.stringify(remoteRoot)}`);
-    await uploadDir(workspace, remoteRoot);
-    const install = settings?.installCommand ?? defaultInstallCommand(workspace);
-    const build = settings?.buildCommand ?? await defaultBuildCommand(settings?.rootDirectory ? join(workspace, settings.rootDirectory) : workspace);
-    const run = async (command: string, failureCode: string, cwd = root) => {
+    const root = settings?.rootDirectory ? `${remoteRoot}/${settings.rootDirectory}` : remoteRoot;
+    const sourceArchive = options.source?.archive ?? join(workspace, "..", "sandbox-input.zip");
+    const sourceMetrics = await reporter.measure("input_archive", async () => options.source ?? zipDirectory(workspace, sourceArchive, false));
+    Object.assign(reporter.progress, { sourceFiles: sourceMetrics.files, sourceBytes: sourceMetrics.bytes });
+    const checksum = await sha256File(sourceArchive);
+    const remoteArchive = "/tmp/flumen-source.zip";
+    await sandbox.commands.run(`mkdir -p ${shellQuote(remoteRoot)}`);
+    await reporter.measure("source_transfer", async () => {
+      // SDK files.write converts every stream into an in-memory Blob. Use its
+      // supported multipart endpoint with a disk-backed Blob to bound worker memory.
+      const form = new FormData();
+      form.append("file", await openAsBlob(sourceArchive, { type: "application/zip" }), remoteArchive);
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), env.archiveDownloadTimeoutMs);
       try {
-        const result = await sandbox.commands.run(command, { cwd, timeoutMs: env.e2bSandboxTimeoutMs });
-        log.push(result.stdout, result.stderr);
-        if (result.exitCode !== 0) throw new Error(failureCode);
-      } catch (error) {
-        const result = error as { stdout?: unknown; stderr?: unknown };
-        if (result.stdout) log.push(String(result.stdout));
-        if (result.stderr) log.push(String(result.stderr));
-        throw new Error(failureCode);
-      }
+        const response = await (options.fetcher ?? fetch)(await sandbox.uploadUrl(remoteArchive), {
+          method: "POST", body: form, signal: controller.signal, redirect: "error",
+        });
+        await response.body?.cancel();
+        if (!response.ok) throw new Error("source_transfer_failed");
+      } catch { throw new Error(controller.signal.aborted ? "source_transfer_timeout" : "source_transfer_failed"); }
+      finally { clearTimeout(timer); }
+    });
+    const run = async (command: string, failureCode: string, cwd = root, stream = true) => {
+      try {
+        const result = await sandbox.commands.run(command, { cwd, timeoutMs: env.e2bSandboxTimeoutMs,
+          ...(stream ? { onStdout: (text: string) => reporter.output(text), onStderr: (text: string) => reporter.output(text) } : {}) });
+        if (result.exitCode !== 0) { if (!stream) reporter.append(result.stderr); throw new Error(failureCode); }
+        return result;
+      } catch (error) { if (!stream && typeof (error as { stderr?: unknown }).stderr === "string") reporter.append((error as { stderr: string }).stderr); throw new Error(failureCode); }
     };
+    const python = (script: string, args: string[]) => `python3 -c ${shellQuote(script)} ${args.map(shellQuote).join(" ")}`;
+    await reporter.measure("unpack_source", () => run(python(UNPACK_SOURCE, [remoteArchive, remoteRoot, checksum, String(env.maxFiles), String(env.maxExtractedBytes), options.source?.normalizedPrefix ?? ""]), "source_unpack_failed", remoteRoot, false));
+    const install = plan.installCommand, build = plan.buildCommand;
     if (manifest) await run("node -e \"if(process.versions.node.split('.')[0]!=='24'||process.platform!=='linux'||process.arch!=='x64')process.exit(1)\"", "server_build_environment_must_be_node24_linux_amd64");
-    await run(install, "install_failed");
-    await run(build, "build_failed");
-    const outputDir = settings?.outputDirectory ?? "dist";
-    const remoteOutput = `${root}/${outputDir.replace(/^\/+/, "")}`;
-    const localOutput = join(workspace, "build-output");
-    mkdirSync(localOutput, { recursive: true });
-    const listResult = await sandbox.commands.run(`find ${JSON.stringify(remoteOutput)} -type f`, { cwd: root });
-    let outputBytes = 0, outputFiles = 0;
-    for (const line of listResult.stdout.split("\n").filter(Boolean)) {
-      if (++outputFiles > env.maxFiles) throw new Error("build_output_too_many_files");
-      const remoteFile = line.trim();
-      const rel = relative(remoteOutput, remoteFile).split(sep).join("/");
-      const localFile = join(localOutput, rel);
-      if (!remoteFile.startsWith(`${remoteOutput}/`) || rel.startsWith("..") || rel.includes("\\")) throw new Error("invalid_build_output_path");
-      mkdirSync(resolve(localFile, ".."), { recursive: true });
-      const content = await sandbox.files.read(remoteFile, { format: "stream" });
-      outputBytes += await writeBoundedBuildFile(content, localFile, env.maxExtractedBytes - outputBytes);
-    }
+    await reporter.measure("install", () => run(install, "install_failed"));
+    await reporter.measure("compile", () => run(build, "build_failed"));
+    const outputDir = plan.outputDirectory;
+    const remoteOutput = `${root}/${outputDir}`;
+    const remoteResult = "/tmp/flumen-client.zip";
+    const result = await reporter.measure("package_result", () => run(python(PACK_RESULT, [remoteOutput, remoteResult, String(env.maxFiles), String(env.maxExtractedBytes)]), "build_output_package_failed", root, false));
+    const resultMetrics = JSON.parse(result.stdout.trim()) as { files: number; bytes: number; sha256: string };
+    if (!Number.isSafeInteger(resultMetrics.files) || !Number.isSafeInteger(resultMetrics.bytes) || resultMetrics.files < 0 || resultMetrics.bytes < 0 || resultMetrics.files > env.maxFiles || resultMetrics.bytes > env.maxExtractedBytes || !/^[a-f0-9]{64}$/.test(resultMetrics.sha256)) throw new Error("invalid_build_output_metrics");
+    Object.assign(reporter.progress, { resultFiles: resultMetrics.files, resultBytes: resultMetrics.bytes });
+    const resultArchive = join(workspace, "..", "sandbox-output.zip");
+    await reporter.measure("result_transfer", async () => {
+      const body = await sandbox.files.read(remoteResult, { format: "stream", requestTimeoutMs: env.archiveDownloadTimeoutMs });
+      await writeBoundedBuildFile(body, resultArchive, env.maxArchiveBytes);
+      if (await sha256File(resultArchive) !== resultMetrics.sha256) throw new Error("build_output_checksum_mismatch");
+    });
+    const localOutput = join(workspace, "..", "build-output");
+    mkdirSync(localOutput);
+    const observed = await reporter.measure("extract_result", () => extractZipArchive(resultArchive, localOutput));
+    if (observed.files !== resultMetrics.files || observed.bytes !== resultMetrics.bytes) throw new Error("build_output_metrics_mismatch");
     let serverBundle: ServerBundle | undefined;
     if (manifest) {
       const serverRoot = `${remoteRoot}/${manifest.server.rootDirectory}`;
       const serverLocal = join(workspace, manifest.server.rootDirectory);
       if (!existsSync(join(serverLocal, "package.json"))) throw new Error("server_package_json_missing");
-      await run(manifest.server.installCommand ?? defaultInstallCommand(serverLocal), "server_install_failed", serverRoot);
-      if (manifest.server.buildCommand) await run(manifest.server.buildCommand, "server_build_failed", serverRoot);
-      await run(existsSync(join(serverLocal, "pnpm-lock.yaml")) ? "pnpm prune --prod" : "npm prune --omit=dev --ignore-scripts", "server_prune_failed", serverRoot);
+      const serverPlan = await buildPlan(serverLocal, { ...manifest.server, buildCommand: manifest.server.buildCommand ?? "true" });
+      await reporter.measure("server_install", () => run(serverPlan.installCommand, "server_install_failed", serverRoot));
+      if (manifest.server.buildCommand) await reporter.measure("server_compile", () => run(manifest.server.buildCommand!, "server_build_failed", serverRoot));
+      await reporter.measure("server_prune", () => run(serverPlan.packageManager === "pnpm" ? "pnpm prune --prod" : serverPlan.packageManager === "bun" ? serverPlan.installCommand + " --production" : "npm prune --omit=dev --ignore-scripts", "server_prune_failed", serverRoot));
       const remoteBundle = "/tmp/flumen-server.tar.gz";
-      await run(`tar --hard-dereference --exclude=.git --exclude=.env --exclude=.env.* -czf ${remoteBundle} -C ${shellQuote(serverRoot)} .`, "server_package_failed", serverRoot);
+      await reporter.measure("server_package", () => run(`tar --hard-dereference --exclude=.git --exclude=.env --exclude=.env.* -czf ${remoteBundle} -C ${shellQuote(serverRoot)} .`, "server_package_failed", serverRoot));
       const path = join(workspace, "server.tar.gz");
-      const body = await sandbox.files.read(remoteBundle, { format: "stream" });
-      await writeBoundedBuildFile(body, path, Math.min(env.maxArchiveBytes, 512 * 1024 * 1024), "server_bundle_too_large");
+      await reporter.measure("server_transfer", async () => {
+        const body = await sandbox.files.read(remoteBundle, { format: "stream", requestTimeoutMs: env.archiveDownloadTimeoutMs });
+        await writeBoundedBuildFile(body, path, Math.min(env.maxArchiveBytes, 512 * 1024 * 1024), "server_bundle_too_large");
+      });
       serverBundle = { path, sha256: await sha256File(path), settings: manifest.server };
     }
     return { outputRoot: localOutput, serverBundle };
@@ -176,11 +183,13 @@ export async function buildSourceArchive(
   sourceZip: string,
   temp: string,
   settings: GamesUploadProjectSettings | null,
+  onProgress?: BuildObserver,
 ) {
   const log: string[] = [];
+  const reporter = new BuildReporter(log, onProgress);
   const workspace = join(temp, "workspace");
   mkdirSync(workspace);
-  await extractZipArchive(sourceZip, workspace, { requireIndex: false });
+  const sourceMetadata = await reporter.measure("inspect_source", () => extractZipArchive(sourceZip, workspace, { requireIndex: false }));
   let outputRoot: string;
   let serverBundle: ServerBundle | undefined;
   try {
@@ -194,17 +203,17 @@ export async function buildSourceArchive(
       projectPath(settings.rootDirectory, "."); projectPath(settings.outputDirectory, "dist");
     }
     if (env.e2bApiKey && env.e2bCreatorBuildTemplateId) {
-      ({ outputRoot, serverBundle } = await runE2bBuild(workspace, settings, log, manifest));
+      ({ outputRoot, serverBundle } = await runE2bBuild(workspace, settings, log, manifest, { onProgress, reporter, source: { archive: sourceZip, ...sourceMetadata } }));
     } else {
       if (env.nodeEnv === "production" || manifest) throw new Error("e2b_required_for_source_build");
-      outputRoot = await runLocalBuild(workspace, settings, log);
+      outputRoot = await runLocalBuild(workspace, settings, log, reporter);
     }
   } catch (error) {
     const code = error instanceof Error ? error.message : "build_failed";
     throw new SourceBuildError(code, truncateBuildLog(log.join("\n")));
   }
   const artifactPath = join(temp, "artifact.zip");
-  await zipDirectory(outputRoot, artifactPath);
+  await reporter.measure("package_artifact", () => zipDirectory(outputRoot, artifactPath));
   return {
     artifactPath,
     serverBundle,

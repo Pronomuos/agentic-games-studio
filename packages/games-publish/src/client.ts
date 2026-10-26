@@ -158,3 +158,8 @@ export async function publishWorldDraft(gameId: string, version: number): Promis
     method: "POST", body: JSON.stringify({ version }),
   }, await creatorAccessToken());
 }
+
+export async function gameLogs(gameId: string, type: "build" | "runtime" = "build", lines = 200) {
+  if (!["build", "runtime"].includes(type) || !Number.isSafeInteger(lines) || lines < 1 || lines > 1000) throw new Error("Log type must be build or runtime, lines must be 1–1000.");
+  return requestJson<{ gameId: string; type: string; text: string; truncated: boolean }>(`/api/games-upload/games/${encodeURIComponent(gameId)}/logs?type=${type}&lines=${lines}`, {}, await creatorAccessToken());
+}

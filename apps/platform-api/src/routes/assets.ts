@@ -1,3 +1,4 @@
+import { isolatedPrefix } from "../isolated-preview.js";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { resolve, sep } from "node:path";
 import { Readable } from "node:stream";
@@ -25,6 +26,32 @@ function storage() {
 }
 
 export function registerAssetRoutes(app: FastifyInstance) {
+  app.get<{ Params: { "*": string }; Querystring: { token?: string } }>("/isolated-assets/*", { config: assetConfig }, async (request, reply) => {
+    const prefix = isolatedPrefix(request.headers.host ?? "", env.gamePreviewDomain);
+    if (!prefix) return reply.code(404).send({ error: "not_found" });
+    const suffix = safeDraftPath(request.params["*"] || "index.html");
+    if (!suffix) return reply.code(404).send({ error: "not_found" });
+    reply.header("Referrer-Policy", "no-referrer").header("X-Content-Type-Options", "nosniff");
+    const cookies = Object.fromEntries((request.headers.cookie ?? "").split(";").map(v => v.trim().split("=")).filter(parts => parts.length === 2));
+    const grant = request.query.token ?? cookies.flumen_preview;
+    if (!grant || readPreviewToken(grant) !== prefix) return reply.code(404).send({ error: "not_found" });
+    if (request.query.token) {
+      const payload = JSON.parse(Buffer.from(grant.split(".")[0]!, "base64url").toString()) as { expires: number };
+      reply.header("Set-Cookie", `flumen_preview=${grant}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${Math.max(0, Math.floor((payload.expires - Date.now()) / 1000))}`);
+      const target = new URL(request.url, "https://preview.invalid"); target.searchParams.delete("token");
+      return reply.header("Cache-Control", "private, no-store").redirect(target.pathname.replace(/^\/isolated-assets/, "") + target.search);
+    }
+    try {
+      const asset = await readPrivateAsset(prefix + suffix, request.headers.range);
+      const headers = releaseContentHeaders(suffix);
+      reply.type(asset.contentType ?? headers.contentType).header("Cache-Control", "private, no-store").header("Referrer-Policy", "no-referrer").header("Cross-Origin-Resource-Policy", "same-origin").header("Accept-Ranges", "bytes");
+      if (asset.encoding ?? headers.contentEncoding) reply.header("Content-Encoding", asset.encoding ?? headers.contentEncoding!);
+      if (asset.length !== undefined) reply.header("Content-Length", asset.length);
+      if (asset.contentRange) reply.code(206).header("Content-Range", asset.contentRange);
+      return reply.send(asset.body as Readable);
+    } catch { return reply.code(404).send({ error: "not_found" }); }
+  });
+
   app.get<{ Params: { token: string; "*": string } }>("/platform-assets/draft-preview/:token/*", { config: assetConfig }, async (request, reply) => {
     const prefix = readPreviewToken(request.params.token);
     const suffix = safeDraftPath(request.params["*"]);

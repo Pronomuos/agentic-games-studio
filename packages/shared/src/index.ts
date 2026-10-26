@@ -17,3 +17,5 @@ export * from "./game-runtime.js";
 
 export * from "./deploy-kind.js";
 export * from "./publish-limits.js";
+
+export * from "./build-plan.js";

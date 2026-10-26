@@ -14,3 +14,7 @@ export { publishGame, uploadWorld, publishStatus } from "./publishing.js";
 export type { ProjectSettings, PublishGameInput, PublishStatus } from "./publishing.js";
 
 export { getWorldDraft } from "./client.js";
+
+export { inspectProject } from "./inspect.js";
+
+export { gameLogs } from "./client.js";

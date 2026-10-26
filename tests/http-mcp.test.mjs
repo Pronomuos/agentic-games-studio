@@ -39,7 +39,7 @@ test("anonymous discovery advertises draft workflow tools, OAuth policies and co
   const handler = createMcpHandler(() => createFlumenMcpServer({}, async () => null));
   try {
     const { result } = await rpc(handler, "tools/list");
-    assert.deepEqual(result.tools.map(t => t.name), ["get_account", "list_games", "get_publish_status", "upload_world", "publish_game", "prepare_world_upload", "complete_world_upload", "get_world_draft", "update_world_draft", "publish_world_draft"]);
+    assert.deepEqual(result.tools.map(t => t.name), ["get_account", "list_games", "get_publish_status", "get_build_plan", "get_game_logs", "upload_world", "publish_game", "prepare_world_upload", "complete_world_upload", "get_world_draft", "update_world_draft", "publish_world_draft"]);
     for (const tool of result.tools) assert.equal(tool.securitySchemes[0].type, "oauth2");
     const publish = result.tools.find(t => t.name === "publish_game");
     assert.deepEqual(publish._meta["openai/fileParams"], ["archive", "thumbnail"]);
@@ -55,6 +55,20 @@ test("anonymous discovery advertises draft workflow tools, OAuth policies and co
     const call = await rpc(handler, "tools/call", { name: "get_account", arguments: {} });
     assert.equal(call.result.isError, true);
     assert.match(call.result._meta["mcp/www_authenticate"][0], /resource_metadata=.*oauth-protected-resource\/mcp/);
+  } finally { await handler.close(); }
+});
+
+test("read-only build inspection shares static/source and package-manager decisions", async () => {
+  const handler = createMcpHandler(() => createFlumenMcpServer({}, async () => ({ device: { userId: "u" }, scopes: ["games:read"] })));
+  try {
+    const inspect = async args => (await rpc(handler, "tools/call", { name: "get_build_plan", arguments: args })).result;
+    const source = await inspect({ rootFiles: ["package.json", "bun.lock"], packageJson: JSON.stringify({scripts:{build:"vite build"}}) });
+    assert.equal(source.structuredContent.buildPlan.packageManager, "bun");
+    assert.equal(source.structuredContent.kind, "source");
+    const built = await inspect({ rootFiles: ["package.json", "index.html"], packageJson: "{}" });
+    assert.equal(built.structuredContent.kind, "static");
+    const invalid = await inspect({ rootFiles: ["package.json"], packageJson: "{" });
+    assert.equal(invalid.isError, true);
   } finally { await handler.close(); }
 });
 
@@ -246,6 +260,15 @@ test("OAuth, MCP publishing, recovery, ownership, revocation and CLI compatibili
       await processPublish(db, gameId, 1);
       const status = await mcpCall("get_publish_status", { gameId }); assert.equal(status.structuredContent.status, "ready", JSON.stringify(status));
       assert.equal(status.structuredContent.publicUrl, null); assert.equal(status.structuredContent.draft, true);
+      assert.match(status.structuredContent.previewUrl, /draft-preview/);
+      assert.ok(Date.parse(status.structuredContent.previewExpiresAt) > Date.now());
+      assert.equal(status.structuredContent.progress.phase, "ready");
+      assert.equal(status.structuredContent.readiness.automatedLaunchCheck, "not_run");
+      const preview = new URL(status.structuredContent.previewUrl);
+      assert.equal((await request(preview.pathname)).status, 200);
+      const logs = await mcpCall("get_game_logs", { gameId, type: "build", lines: 10 });
+      assert.equal(logs.isError, undefined); assert.match(logs.structuredContent.text, /validate:|activate:/);
+      assert.equal((await mcpCall("get_game_logs", { gameId: "game_not_owned" })).isError, true);
       const review = await mcpCall("get_world_draft", { gameId });
       assert.match(review.structuredContent.previewUrl, /draft-preview/); assert.equal(review.structuredContent.visibility, "unlisted");
       game = await db.query.games.findFirst({ where: eq(games.id, gameId) }); assert.equal(game.visibility, "private"); assert.equal(game.publishedAt, null);
@@ -456,6 +479,7 @@ test("OAuth, MCP publishing, recovery, ownership, revocation and CLI compatibili
       const clientRow = await db.query.gamesUploadClients.findFirst({ where: eq(gamesUploadClients.oauthClientId, client.client_id) });
       await db.update(gamesUploadClients).set({ revokedAt: new Date() }).where(eq(gamesUploadClients.id, clientRow.id));
       assert.equal((await mcpCall("get_account", {})).isError, true);
+      assert.equal((await mcpCall("get_game_logs", { gameId })).isError, true);
       assert.ok((await db.query.gamesUploadClients.findFirst({ where: eq(gamesUploadClients.id, clientRow.id) })).revokedAt);
     });
   }

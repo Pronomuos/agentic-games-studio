@@ -1,3 +1,4 @@
+import { redactRequestUrl } from "./isolated-preview.js";
 import { registerMcpRoutes } from "./routes/mcp.js";
 import { registerRuntimeRoutes } from "./routes/runtime.js";
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
@@ -42,7 +43,7 @@ function registerAuthProxy(
 
 export async function createPlatformApp() {
   assertPlatformConfigured();
-  const app = Fastify({ logger: true, trustProxy: trustedProxy(env.trustedProxyCidrs), bodyLimit: env.archiveLimit, routerOptions: { maxParamLength: 512 } });
+  const app = Fastify({ logger: { redact: { paths: ["req.url", "req.headers.authorization", "req.headers.cookie"], censor: (value, path) => path.at(-1) === "url" && typeof value === "string" ? redactRequestUrl(value) : "[REDACTED]" } }, trustProxy: trustedProxy(env.trustedProxyCidrs), bodyLimit: env.archiveLimit, routerOptions: { maxParamLength: 512 } });
   const corsOrigins = [env.webPublicUrl, new URL(env.gamesUploadResourceUrl).origin].filter(Boolean);
   await app.register(cors, { origin: corsOrigins.length ? corsOrigins : true, credentials: true });
   await app.register(formbody);

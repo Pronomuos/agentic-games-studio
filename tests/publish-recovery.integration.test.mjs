@@ -29,7 +29,7 @@ test('source publication resumes after a restart in validating and a ready job i
  await copyFile(archive.archive,join(process.env.PLATFORM_LOCAL_UPLOADS_ROOT,`${id}.1.source.zip`));
  await db.insert(games).values({id,ownerId:uid,title:'Recovery',slug:id,publishGeneration:1,publishStatus:'validating',publishKind:'source',publishEngine:'html5',publishVisibility:'unlisted',publishSha256:archive.sha256,publishSettings:{installCommand:'true',buildCommand:'node build.cjs',outputDirectory:'dist'}});
  await processPublish(db,id,1);
- const ready=await db.query.games.findFirst({where:eq(games.id,id)});assert.equal(ready.publishStatus,'ready',ready.publishErrorMessage);assert.match(ready.publishBuildLog,/download:.*checksum:.*build:.*validate:.*activate:/s);
+ const ready=await db.query.games.findFirst({where:eq(games.id,id)});assert.equal(ready.publishStatus,'ready',ready.publishErrorMessage);assert.equal(ready.publishProgress.phase,'ready');assert.ok(ready.publishProgress.timingsMs.compile>=0);assert.match(ready.publishBuildLog,/download:.*checksum:.*build:.*validate:.*activate:/s);
  assert.equal(await readFile(join(process.env.PLATFORM_LOCAL_RELEASES_ROOT,ready.artifactPrefix,'index.html'),'utf8'),html);
  await processPublish(db,id,1);const repeated=await db.query.games.findFirst({where:eq(games.id,id)});assert.equal(repeated.updatedAt.getTime(),ready.updatedAt.getTime());
 });

@@ -9,6 +9,7 @@ export function publishFields(game: typeof games.$inferSelect) {
     errorCode: game.publishErrorCode,
     errorMessage: game.publishErrorMessage,
     buildLog: game.publishBuildLog,
+    progress: game.publishProgress ?? null,
     startedAt: game.publishStartedAt,
     updatedAt: game.publishUpdatedAt,
   };

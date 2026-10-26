@@ -28,6 +28,7 @@ export const env = {
     "FLUMEN_GAMES_UPLOAD_RESOURCE_URL",
     `${optional("PLATFORM_API_PUBLIC_URL", "http://localhost:3200").replace(/\/$/, "")}/api/games-upload`,
   ),
+  gamePreviewDomain: optional("PLATFORM_GAME_PREVIEW_DOMAIN", "").toLowerCase(),
   playBaseUrl: optional("PLATFORM_PLAY_BASE_URL", "http://localhost:3200/platform-assets"),
   authSecret: optional("PLATFORM_AUTH_SECRET", "development-only-platform-secret-change-me"),
   visitorSecret: optional("PLATFORM_VISITOR_SECRET", "development-only-visitor-secret-change-me"),

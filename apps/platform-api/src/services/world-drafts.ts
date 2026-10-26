@@ -1,4 +1,4 @@
-import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { cp, mkdir, stat } from "node:fs/promises";
 import { join } from "node:path";
@@ -7,6 +7,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { and, eq, sql } from "drizzle-orm";
 import { activateRuntimeVersion, creatorFollows, games, notifications, runtimeLock, runtimeVersions, type PlatformDb, type WorldDraft } from "@flumen/platform-db";
+import { signPreviewToken, verifyPreviewToken, previewExpiry, previewLink } from "@flumen/platform-publish";
 import { byteRange } from "../byte-range.js";
 import { env } from "../env.js";
 import { id, slugify } from "../ids.js";
@@ -30,31 +31,21 @@ export async function changeDraft(db: PlatformDb, ownerId: string, id: string, v
   });
 }
 
-export function previewToken(prefix: string) {
-  const value = Buffer.from(JSON.stringify({ prefix, expires: (Math.floor(Date.now() / (30 * 60_000)) + 2) * 30 * 60_000 })).toString("base64url");
-  return `${value}.${createHmac("sha256", env.authSecret).update(value).digest("base64url")}`;
-}
-export function readPreviewToken(token: string) {
-  try {
-    const [value, signature] = token.split(".");
-    const expected = createHmac("sha256", env.authSecret).update(value!).digest();
-    const actual = Buffer.from(signature!, "base64url");
-    if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return null;
-    const data = JSON.parse(Buffer.from(value!, "base64url").toString()) as { prefix: string; expires: number };
-    if (data.expires < Date.now() || !/^drafts\/game_[a-f0-9]+\//.test(data.prefix)) return null;
-    return data.prefix;
-  } catch { return null; }
-}
-export function privateAssetUrl(key: string) {
+export function previewToken(prefix: string, now = Date.now()) { return signPreviewToken(prefix, env.authSecret, now); }
+export function readPreviewToken(token: string) { return verifyPreviewToken(token, env.authSecret); }
+export function privateAssetUrl(key: string, now = Date.now()) {
   const slash = key.lastIndexOf("/");
-  return `${env.playBaseUrl.replace(/\/$/, "")}/draft-preview/${previewToken(key.slice(0, slash + 1))}/${key.slice(slash + 1)}`;
+  if (key.endsWith("/index.html") && env.gamePreviewDomain) return previewLink(key.slice(0, slash + 1), env.playBaseUrl, env.authSecret, now, env.gamePreviewDomain).previewUrl;
+  return `${env.playBaseUrl.replace(/\/$/, "")}/draft-preview/${previewToken(key.slice(0, slash + 1), now)}/${key.slice(slash + 1)}`;
 }
 export function draftDto(game: typeof games.$inferSelect) {
   const d = game.draftRevision!;
-  return { gameId: game.id, ...d, video: d.video ? { ...d.video, url: privateAssetUrl(d.video.key) } : null,
-    coverUrl: d.coverKey ? privateAssetUrl(d.coverKey) : game.thumbnailUrl,
+  const now = Date.now();
+  return { gameId: game.id, ...d, video: d.video ? { ...d.video, url: privateAssetUrl(d.video.key, now) } : null,
+    coverUrl: d.coverKey ? privateAssetUrl(d.coverKey, now) : game.thumbnailUrl,
     previewIsolated: ![new URL(env.webPublicUrl).origin, new URL(env.apiPublicUrl).origin].includes(new URL(env.playBaseUrl).origin),
-    previewUrl: d.artifactPrefix ? privateAssetUrl(`${d.artifactPrefix}/index.html`) : null,
+    previewUrl: d.artifactPrefix ? privateAssetUrl(`${d.artifactPrefix}/index.html`, now) : null,
+    previewExpiresAt: d.artifactPrefix ? new Date(previewExpiry(now)).toISOString() : null,
     buildStatus: game.publishStatus, buildError: game.publishErrorMessage,
     editorUrl: editorUrl(game.id), updatedAt: game.updatedAt, isUpdate: Boolean(game.publishedAt) };
 }

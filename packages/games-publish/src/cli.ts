@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { gameLogs } from "./client.js";
+import { inspectProject } from "./inspect.js";
 import open from "open";
 import { listGames, uploadWorld, updateGame, getWorldDraft, publishWorldDraft, publishStatus } from "./index.js";
 import { loginWithDeviceGrant, logout } from "./login.js";
@@ -13,17 +15,22 @@ const GENERAL_HELP = `Flumen Publish — npm package @flumen-publish/games; comm
 Commands:
   ${CLI} login                         Sign in through the browser
   ${CLI} whoami                        Show the current account
+  ${CLI} games inspect [folder]        Show detected project and build plan
   ${CLI} games list                    List your worlds
-  ${CLI} games upload [options]        Upload a private draft and open its editor
+  ${CLI} games upload [options]        Upload a private draft and open the playable preview
   ${CLI} games draft <id>              Read a draft and its current version
   ${CLI} games update <id> [options]   Update draft text or upload --video <path>
   ${CLI} games publish <id> --version <n>  Publish an approved draft revision
+  ${CLI} games logs <id> [--type build|runtime]  Read your game logs
   ${CLI} games status <game-id>        Show the latest publish status
   ${CLI} logout                        Remove the saved login
 
 Run \`${CLI} games upload --help\` for upload options.`;
 
 const PUBLISH_HELP = `Upload a world as a private draft
+
+Automatic project detection:
+  ${CLI} games upload [folder] --title "My world"
 
 Static world (index.html is already present):
   ${CLI} games upload --dir <folder> --title "My world"
@@ -34,7 +41,7 @@ Source project (Flumen installs dependencies and runs the build):
 Options:
   --game <id>           Update an existing world; omit to create or reuse by title
   --archive <zip>       Upload an existing ZIP instead of a directory
-  --kind <value>        For ZIPs: static or source; omit for automatic detection
+  --kind <value>        static or source; overrides ZIP/folder detection
   --title <text>        Required title, 1–100 characters; confirm it with the author
   --description <text>  Optional description, up to 5,000 characters
   --category <text>     World category
@@ -43,7 +50,8 @@ Options:
   --thumbnail <path>    PNG, JPEG, or WebP cover for the draft
   --visibility <value>  unlisted (new worlds) or public after manual publishing
 
-  --no-open             Print the editor URL without opening the browser
+  --no-open             Print URLs without opening the browser
+  --open-editor         Open the editor instead of the playable preview
 
 Pass title, description and other metadata directly with upload.
 Omit --visibility on updates to preserve the current audience.
@@ -91,7 +99,15 @@ async function main() {
       console.log(GENERAL_HELP);
       return;
     }
-    if (subcommand === "list") {
+    if (subcommand === "logs") {
+      if (gameArgs.includes("--help") || gameArgs.includes("-h")) { console.log("flumen-publish games logs <id> [--type build|runtime] [--lines 200]"); return; }
+      if (!gameArgs[0] || gameArgs[0].startsWith("--")) throw new Error("Usage: flumen-publish games logs <id> [--type build|runtime] [--lines 200]");
+      const logs = await gameLogs(gameArgs[0], (option(gameArgs, "--type") ?? "build") as "build" | "runtime", Number(option(gameArgs, "--lines") ?? 200));
+      console.log(json ? JSON.stringify(logs, null, 2) : logs.text);
+    } else if (subcommand === "inspect") {
+      if (gameArgs.includes("--help") || gameArgs.includes("-h")) { console.log("flumen-publish games inspect [folder] — detect the project and show its build plan without uploading"); return; }
+      console.log(JSON.stringify(await inspectProject(gameArgs[0] ?? "."), null, 2));
+    } else if (subcommand === "list") {
       console.log(JSON.stringify(await listGames(option(gameArgs, "--query")), null, 2));
     } else if (subcommand === "publish") {
       if (gameArgs.includes("--help") || gameArgs.includes("-h")) {
@@ -115,13 +131,15 @@ async function main() {
       const title = option(gameArgs, "--title");
       const visibility = option(gameArgs, "--visibility");
       if (visibility !== undefined && visibility !== "public" && visibility !== "unlisted") throw new Error("Visibility must be public or unlisted.");
-      if (!buildDir && !sourceDir && !archivePath) {
-        throw new Error(
-          `Usage: ${CLI} games upload (--dir <build-dir> | --source <dir> | --archive <zip>) --title <title> [--game <id>]`,
-        );
-      }
+      const projectDir = !buildDir && !sourceDir && !archivePath ? (gameArgs[0] && !gameArgs[0].startsWith("--") ? gameArgs[0] : ".") : undefined;
       if (!title?.trim() || title.trim().length > 100) throw new Error("Provide --title with 1–100 characters. Ask the author to confirm the title before uploading.");
+      let lastPhase = "";
       const result = await uploadWorld({
+        projectDir,
+        onProgress: json ? undefined : status => {
+          const phase = status.progress?.phase ?? status.status;
+          if (phase !== lastPhase) { console.error(`Flumen: ${phase}`); lastPhase = phase; }
+        },
         gameId: option(gameArgs, "--game"),
         buildDir,
         sourceDir,
@@ -136,7 +154,7 @@ async function main() {
         engine: option(gameArgs, "--engine"),
       });
       console.log(JSON.stringify(result, null, 2));
-      if (!json && !gameArgs.includes("--no-open")) await open(result.editorUrl).catch(() => console.error(`Open your draft: ${result.editorUrl}`));
+      if (!json && !gameArgs.includes("--no-open")) await open(gameArgs.includes("--open-editor") ? result.editorUrl : result.previewUrl ?? result.editorUrl).catch(() => console.error(`Open your draft: ${result.editorUrl}`));
     } else if (subcommand === "draft" || subcommand === "update") {
       if (gameArgs.includes("--help") || gameArgs.includes("-h")) {
         console.log(subcommand === "draft"

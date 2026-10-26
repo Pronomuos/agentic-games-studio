@@ -7,12 +7,13 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { advancePublishAfterUpload, authUsers, games, profiles, users, mcpIngestJobs, type McpPublishInput, type GamesUploadProjectSettings, type PlatformDb } from "@flumen/platform-db";
 import { digest, id, normalizeTags, slugify } from "./ids.js";
 import { gameArtifactPrefix, shouldReuseActivePublish } from "./publish-state.js";
+import { previewLink } from "./preview.js";
 import { gameDto, publishFields } from "./games.js";
 
 export type PublishConfig = {
   releaseStorage: string; r2AccountId: string; r2AccessKeyId: string; r2SecretAccessKey: string;
   uploadBucket: string; releaseBucket: string; localUploadsRoot: string; localReleasesRoot: string;
-  playBaseUrl: string; webPublicUrl: string;
+  playBaseUrl: string; webPublicUrl: string; authSecret?: string; gamePreviewDomain?: string;
 };
 export type PublishStartBody = {
   ingestInput?: McpPublishInput;
@@ -73,6 +74,11 @@ export function createPublishService(env: PublishConfig, enqueuePublish: (gameId
       editorUrl: `${env.webPublicUrl.replace(/\/$/, "")}/workspace/worlds/${encodeURIComponent(game.id)}/draft`,
       draft,
       ...publish,
+      readiness: { artifact: publish.status === "ready" ? "ready" : publish.status === "failed" ? "failed" : "pending", automatedLaunchCheck: "not_run" },
+      previewUrl: null as string | null,
+      previewExpiresAt: null as string | null,
+      ...(draft && publish.status === "ready" && game.draftRevision?.artifactPrefix && env.authSecret
+        ? previewLink(`${game.draftRevision.artifactPrefix}/`, env.playBaseUrl, env.authSecret, undefined, env.gamePreviewDomain) : {}),
     };
   }
 
@@ -225,6 +231,7 @@ export function createPublishService(env: PublishConfig, enqueuePublish: (gameId
         publishErrorCode: null,
         publishErrorMessage: null,
         publishBuildLog: null,
+        publishProgress: null,
         publishStartedAt: new Date(),
         publishUpdatedAt: new Date(),
         updatedAt: new Date(),
@@ -293,3 +300,5 @@ export * from "./games.js";
 export * from "./publish-state.js";
 export * from "./archive.js";
 export * from "./download.js";
+
+export * from "./preview.js";

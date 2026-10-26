@@ -56,6 +56,8 @@ function safeTarget(name: string, root: string) {
 
 export async function extractArchive(archive: string, root: string, options?: { requireIndex?: boolean }) {
   const files: string[] = [];
+  let totalExtractedBytes = 0;
+  let normalizedPrefix = "";
   await new Promise<void>((resolveDone, rejectDone) => {
     yauzl.open(archive, { lazyEntries: true, validateEntrySizes: true }, (openError, zip) => {
       if (openError || !zip) return rejectDone(new InvalidArtifact("invalid_zip", openError?.message ?? "ZIP could not be opened"));
@@ -65,7 +67,7 @@ export async function extractArchive(archive: string, root: string, options?: { 
       zip.on("error", (error) => fail(new InvalidArtifact("invalid_zip", error.message)));
       zip.on("end", () => { if (!finished) { finished = true; resolveDone(); } });
       zip.on("entry", (entry) => { void (async () => {
-        fileCount += 1; extractedBytes += entry.uncompressedSize;
+        fileCount += 1; extractedBytes += entry.uncompressedSize; totalExtractedBytes = extractedBytes;
         if (fileCount > env.maxFiles || extractedBytes > env.maxExtractedBytes) throw new InvalidArtifact("artifact_too_large", "Archive exceeds expanded limits");
         const target = safeTarget(entry.fileName, root);
         if (names.has(target)) throw new InvalidArtifact("duplicate_path", `Duplicate path: ${entry.fileName}`);
@@ -91,6 +93,7 @@ export async function extractArchive(archive: string, root: string, options?: { 
     const wrappedRoot = join(root, prefix);
     const entries = await readdir(root);
     if (entries.length === 1 && entries[0] === prefix.slice(0, -1)) {
+      normalizedPrefix = prefix;
       for (const name of await readdir(wrappedRoot)) await rename(join(wrappedRoot, name), join(root, name));
       await rm(wrappedRoot, { recursive: true });
     }
@@ -100,6 +103,7 @@ export async function extractArchive(archive: string, root: string, options?: { 
     if (!existsSync(index) || !statSync(index).isFile()) throw new InvalidArtifact("index_not_found", "index.html must be at the build root");
     if (statSync(index).size > 2 * 1024 * 1024) throw new InvalidArtifact("index_too_large", "index.html exceeds 2 MiB");
   }
+  return { files: files.length, bytes: totalExtractedBytes, normalizedPrefix };
 }
 
 export async function extractZipArchive(archive: string, root: string, options?: { requireIndex?: boolean }) {
@@ -111,10 +115,22 @@ export async function validateWebBuild(root: string, engine: string) {
   try { index = new TextDecoder("utf-8", { fatal: true }).decode(await readFile(join(root, "index.html"))); }
   catch { throw new InvalidArtifact("invalid_index", "index.html must be valid UTF-8"); }
   // Read actual HTML attributes, never strings inside scripts or comments.
+  const warnings: string[] = [];
+  function external(value: string, kind: string) {
+    try { const url = new URL(value, "https://preview.invalid"); if (/^https?:$/.test(url.protocol) && url.origin !== "https://preview.invalid") warnings.push(`external_${kind}: ${url.origin}; bundle this dependency for the current preview policy`); } catch { /* Invalid URL remains a browser diagnostic. */ }
+  }
   function* references(document: DefaultTreeAdapterMap["node"]): Generator<string> {
     const stack = [document];
     while (stack.length) {
       const node = stack.pop()!;
+      if ("tagName" in node && "attrs" in node) {
+        const attrs = Object.fromEntries(node.attrs.map(a => [a.name, a.value]));
+        if (node.tagName === "script" && attrs.src) external(attrs.src, "script");
+        if (node.tagName === "link" && attrs.rel === "stylesheet" && attrs.href) external(attrs.href, "stylesheet");
+        if (node.tagName === "script" && attrs.type === "importmap") {
+          try { const data = JSON.parse(node.childNodes.filter(n => "value" in n).map(n => "value" in n ? n.value : "").join("")); for (const value of Object.values(data.imports ?? {})) if (typeof value === "string") external(value, "module"); } catch { warnings.push("invalid_importmap: browser verification required"); }
+        }
+      }
       if ("attrs" in node) for (const attribute of node.attrs) {
         if (attribute.name === "src" || attribute.name === "href") yield attribute.value.trim();
       }
@@ -130,6 +146,7 @@ export async function validateWebBuild(root: string, engine: string) {
   }
   if (engine === "unity_web" && !existsSync(join(root, "Build"))) throw new InvalidArtifact("invalid_unity_export", "Unity WebGL export must include Build/");
   if (engine === "godot_web" && !(await readdir(root)).some((name) => name.endsWith(".pck"))) throw new InvalidArtifact("invalid_godot_export", "Godot Web export must include a .pck file");
+  return [...new Set(warnings)];
 }
 
 async function sha256(path: string) { const hash = createHash("sha256"); for await (const chunk of createReadStream(path)) hash.update(chunk); return hash.digest("hex"); }
@@ -157,9 +174,19 @@ export async function processPublish(db: PlatformDb, gameId: string, generation:
   let committed = false;
   let server: ServerBundle | undefined;
   let stagedVersion: string | undefined;
+  const progress: NonNullable<typeof active.publishProgress> = { phase: "queued", phaseStartedAt: new Date().toISOString(), updatedAt: new Date().toISOString(), timingsMs: {} };
+  function phase(name: string) {
+    const now = Date.now();
+    if (progress.phase !== name) {
+      progress.timingsMs[progress.phase] = Math.max(progress.timingsMs[progress.phase] ?? 0, now - Date.parse(progress.phaseStartedAt));
+      progress.phase = name; progress.phaseStartedAt = new Date(now).toISOString();
+    }
+    progress.updatedAt = new Date(now).toISOString();
+  }
   async function stage(message: string) {
+    phase(message.split(":", 1)[0]!);
     buildLog = truncateBuildLog(`${buildLog}\n[${new Date().toISOString()}] ${message}`);
-    await db.update(games).set({ publishBuildLog: buildLog, publishUpdatedAt: new Date() })
+    await db.update(games).set({ publishBuildLog: buildLog, publishProgress: progress, publishUpdatedAt: new Date() })
       .where(and(eq(games.id, gameId), eq(games.publishGeneration, generation)));
   }
   try {
@@ -173,11 +200,18 @@ export async function processPublish(db: PlatformDb, gameId: string, generation:
     if (!expectedHash || await sha256(uploadedArchive) !== expectedHash) throw new InvalidArtifact("checksum_mismatch", "ZIP checksum mismatch");
     if (kind === "source") {
       await stage("build: compiling source project");
-      const built = await buildSourceArchive(uploadedArchive, temp, active.publishSettings ?? null);
+      const beforeBuild = buildLog;
+      const transferTimings = { ...progress.timingsMs };
+      const built = await buildSourceArchive(uploadedArchive, temp, active.publishSettings ?? null, async event => {
+        Object.assign(progress, event.progress, { timingsMs: { ...transferTimings, ...event.progress.timingsMs } });
+        buildLog = truncateBuildLog(`${beforeBuild}\n${event.buildLog}`);
+        await db.update(games).set({ publishBuildLog: buildLog, publishProgress: progress, publishUpdatedAt: new Date() })
+          .where(and(eq(games.id, gameId), eq(games.publishGeneration, generation)));
+      });
       server = built.serverBundle;
       archive = built.artifactPath;
       expectedHash = built.sha256;
-      buildLog = truncateBuildLog(`${buildLog}\n${built.buildLog}`);
+      buildLog = truncateBuildLog(`${beforeBuild}\n${built.buildLog}`);
       const [stillCurrent] = await db.update(games).set({
         publishStatus: "validating",
         publishBuildLog: buildLog,
@@ -196,7 +230,8 @@ export async function processPublish(db: PlatformDb, gameId: string, generation:
     await stage("extract: checking archive paths and limits");
     await extractArchive(archive, root);
     await stage("validate: checking HTML resources");
-    await validateWebBuild(root, engine);
+    progress.warnings = await validateWebBuild(root, engine);
+    for (const warning of progress.warnings) buildLog = truncateBuildLog(`${buildLog}\n[warning] ${warning}`);
     if (!await currentPublish(db, gameId, generation)) {
       await removeUpload(uploadKey, localUpload).catch(() => undefined);
       return;
@@ -233,6 +268,7 @@ export async function processPublish(db: PlatformDb, gameId: string, generation:
         publishedAt: previousPublishedAt ?? new Date(),
         }),
         publishStatus: "ready",
+        publishProgress: (() => { phase("ready"); return progress; })(),
         publishErrorCode: null,
         publishErrorMessage: null,
         publishBuildLog: buildLog,
@@ -277,8 +313,10 @@ export async function processPublish(db: PlatformDb, gameId: string, generation:
       if (error instanceof SourceBuildError) buildLog = truncateBuildLog(`${buildLog}\n${error.buildLog}`);
       const code = error instanceof InvalidArtifact || error instanceof SourceBuildError || error instanceof ArchiveDownloadError ? error.code : kind === "source" ? "build_failed" : "publish_failed";
       const message = error instanceof Error ? error.message : String(error);
+      progress.errorPhase ??= progress.phase; phase("failed");
       await db.update(games).set({
         publishStatus: "failed",
+        publishProgress: progress,
         publishErrorCode: code,
         publishErrorMessage: message,
         publishBuildLog: truncateBuildLog(buildLog),

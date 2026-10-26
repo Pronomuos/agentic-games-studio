@@ -144,6 +144,12 @@ export const games = pgTable("platform_games", {
   publishErrorCode: text("publish_error_code"),
   publishErrorMessage: text("publish_error_message"),
   publishBuildLog: text("publish_build_log"),
+  publishProgress: jsonb("publish_progress").$type<{
+    phase: string; phaseStartedAt: string; updatedAt: string; timingsMs: Record<string, number>;
+    warnings?: string[];
+    buildPlan?: import("@flumen/shared").BuildPlan;
+    sourceFiles?: number; sourceBytes?: number; resultFiles?: number; resultBytes?: number; errorPhase?: string;
+  }>(),
   publishStartedAt: timestamp("publish_started_at", { withTimezone: true }),
   publishUpdatedAt: timestamp("publish_updated_at", { withTimezone: true }),
   playCount: integer("play_count").notNull().default(0),

@@ -1,3 +1,4 @@
+import { readGameLogs } from "../services/game-logs.js";
 import { createWriteStream, mkdirSync } from "node:fs";
 import { rename, unlink } from "node:fs/promises";
 import { Transform, type Readable } from "node:stream";
@@ -17,6 +18,14 @@ import { linkedWorldUrl, validBrowserPublication, validLinkedPublication } from 
 const { resolvePublishGame, startPublishForGame, startPublishAfterUpload, completeUpload, storeGameThumbnail, parsePublishThumbnail, publishDto, localUploadPath } = createPublishService(env, enqueuePublish, enqueueArtifactCleanup);
 
 export function registerGamesUploadRoutes(app: FastifyInstance, db: PlatformDb, auth: PlatformAuth) {
+  app.get<{ Params: { gameId: string }; Querystring: { type?: string; lines?: string } }>("/api/games-upload/games/:gameId/logs", async (request, reply) => {
+    const actor = await gamesUploadClient(request, db, "games:read");
+    if (!actor) return reply.code(401).send({ error: "unauthorized" });
+    const type = request.query.type ?? "build", lines = Number(request.query.lines ?? 200);
+    if (!["build", "runtime"].includes(type) || !Number.isSafeInteger(lines) || lines < 1 || lines > 1000) return reply.code(400).send({ error: "invalid_log_options" });
+    try { return await readGameLogs(db, actor.userId, request.params.gameId, type as "build" | "runtime", lines); }
+    catch (error) { return reply.code(error instanceof Error && error.message === "game_not_found" ? 404 : 503).send({ error: error instanceof Error && error.message === "game_not_found" ? "game_not_found" : "logs_unavailable" }); }
+  });
   app.get("/api/games-upload/me", async (request, reply) => {
     const device = await gamesUploadClient(request, db, "games:read");
     if (!device) return reply.code(401).send({ error: "unauthorized" });
@@ -102,7 +111,7 @@ export function registerGamesUploadRoutes(app: FastifyInstance, db: PlatformDb, 
         engine: "html5", visibility: body.visibility as "public" | "unlisted",
         publishGeneration: current.publishGeneration + 1, publishStatus: "ready", publishKind: null, publishEngine: null,
         publishVisibility: body.visibility as "public" | "unlisted", publishRequestKey: body.requestKey,
-        publishSha256: null, publishSettings: null, publishErrorCode: null, publishErrorMessage: null, publishBuildLog: null,
+        publishSha256: null, publishSettings: null, publishErrorCode: null, publishErrorMessage: null, publishBuildLog: null, publishProgress: null,
         publishStartedAt: now, publishUpdatedAt: now, publishedAt: current.publishedAt ?? now, updatedAt: now,
       }).where(eq(games.id, current.id)).returning();
       return row;
