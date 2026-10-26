@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { CLI_USER_AGENT } from "./constants.js";
 import { gameLogs } from "./client.js";
 import { inspectProject } from "./inspect.js";
 import open from "open";
@@ -69,6 +70,7 @@ function option(args: string[], flag: string) {
 
 async function main() {
   const { token, json, command, args } = parseCliArgv(process.argv.slice(2));
+  if (command === "--version" || command === "-v") { console.log(CLI_USER_AGENT.split("/").at(-1)); return; }
   setSessionTokenOverride(token);
 
   if (command === "login") {

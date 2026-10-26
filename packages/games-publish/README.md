@@ -1,9 +1,12 @@
 # @flumen-publish/games
 
-CLI and SDK for uploading interactive worlds to Flumen. Version 3 uploads a **private draft**, builds and validates it, then opens its editor. Agents can pass title, description, category, tags, engine, cover and intended visibility directly with the upload. The author reviews these fields and the video preview, tests the world, then either clicks **Publish world** or explicitly asks the agent to publish that reviewed revision. Updating an existing world also creates a draft: its live build, text and public link remain available until publication.
+CLI and SDK for uploading interactive worlds to Flumen. Version 3 uploads a **private draft**, builds and validates it, then opens its playable preview. Use `--open-editor` to open the editor instead. Agents can pass title, description, category, tags, engine, cover and intended visibility directly with the upload. The author reviews these fields and the video preview, tests the world, then either clicks **Publish world** or explicitly asks the agent to publish that reviewed revision. Updating an existing world also creates a draft: its live build, text and public link remain available until publication.
 
 ```bash
+npx @flumen-publish/games@3 --version
 npx @flumen-publish/games@3 login
+npx @flumen-publish/games@3 games inspect .
+npx @flumen-publish/games@3 games upload . --title "My source project"
 npx @flumen-publish/games@3 games upload --dir ./dist --title "My little world"
 npx @flumen-publish/games@3 games upload --source . --title "A garden" --description "Walk through my garden." --category nature --tags "garden,relaxing" --thumbnail ./cover.png --visibility unlisted
 npx @flumen-publish/games@3 games upload --game WORLD_ID --dir ./dist --title "My world" --no-open
@@ -19,15 +22,19 @@ A non-empty `--title` (up to 100 characters) is required for every upload, inclu
 
 ZIP uploads include an explicit `Content-Length` for object-storage compatibility. A single outer project folder, as found in GitHub ZIP downloads, is detected automatically; ambiguous multi-project roots are rejected. Draft/update help works without signing in. Account checks preserve the actual error, including network and keyring access problems.
 
-For a prebuilt ZIP that also contains `package.json`, use `games upload --archive game.zip --kind static --title "My world"` to skip source compilation. Use `--kind source` to request a source build explicitly. Without this flag, ZIPs keep their existing automatic detection. Directory uploads keep `--dir` for ready files and `--source` for compilation.
+For a prebuilt ZIP that also contains `package.json`, use `games upload --archive game.zip --kind static --title "My world"` to skip source compilation. Use `--kind source` to request a source build explicitly. Without this flag, ZIPs keep their existing automatic detection. Directory uploads keep `--dir` for ready files and `--source` for compilation. With `games upload [folder]`, the CLI detects a finished export or source project; omitted folder means the current directory. `games inspect [folder]` shows the same decision and package-manager/build plan without login or upload. Source builds support npm, pnpm, Bun and Yarn; explicit flumen.json settings override inference.
 
 When the API advertises a direct-upload completion path, the CLI confirms the exact upload generation immediately after the object-storage PUT. Builds start without waiting for the background upload scan. Older APIs continue to work through polling. Default Vite source builds use a relative asset base so their output works under a versioned preview URL; an explicit project build command is preserved.
 
-The upload result is `{ gameId, editorUrl, status: "draft" }`. `--no-open` and global `--json` suppress browser opening. If opening fails, the editor URL is still printed. A draft's default audience after publication is **Anyone with the link**: visible on the author's profile and accessible by link, excluded from Feed, Explore and search. Omitting `--visibility` on an update preserves its intended audience; an explicit value sets the draft audience. Metadata passed with upload appears in Details without a separate `games update` command. It reaches the live world only after a separate publication command or editor action. `games publish WORLD_ID --version REVIEWED_VERSION` publishes a prepared draft. Agents must show the final fields and audience, ask for explicit publication approval, and wait for the answer. Approval to upload or edit metadata is not publication approval. The version is required: a changed revision returns a conflict and requires renewed review and approval. `games update` accepts `--visibility public|unlisted` to set the agreed audience before review.
+The upload result includes `{ gameId, editorUrl, previewUrl, previewExpiresAt, progress, readiness, status: "draft" }`. The signed preview expires after approximately 30–60 minutes; `games status WORLD_ID` returns a fresh link. `ready` means files are built and validated. `readiness.automatedLaunchCheck` is `not_run`; verify actual gameplay in a browser. `--no-open` and global `--json` suppress browser opening. If opening fails, the URLs are still printed. A draft's default audience after publication is **Anyone with the link**: visible on the author's profile and accessible by link, excluded from Feed, Explore and search. Omitting `--visibility` on an update preserves its intended audience; an explicit value sets the draft audience. Metadata passed with upload appears in Details without a separate `games update` command. It reaches the live world only after a separate publication command or editor action. `games publish WORLD_ID --version REVIEWED_VERSION` publishes a prepared draft. Agents must show the final fields and audience, ask for explicit publication approval, and wait for the answer. Approval to upload or edit metadata is not publication approval. The version is required: a changed revision returns a conflict and requires renewed review and approval. `games update` accepts `--visibility public|unlisted` to set the agreed audience before review.
 
 Video: MP4 with H.264 or WebM (VP8/VP9/AV1), up to 60 seconds and 100 MB; the server checks the actual file. A failed video replacement keeps the previous video. PNG/JPEG/WebP covers are optional; the editor can use a video frame as the cover. `games draft` returns the current version; updates use that version to reject conflicts instead of overwriting newer work.
 
 SDK exports `uploadWorld`, `getWorldDraft`, `updateGame` and `publishWorldDraft(gameId, reviewedVersion)`. The SDK compatibility name `publishGame` uploads a draft. In CLI 3, `games publish` publishes an existing reviewed draft; use `games upload` for files. Publication returns `{ gameId, publicUrl }`. This is a breaking change from version 2. Old uploads cannot bypass the draft workflow on the updated server; upgrade to version 3 for editor URLs, versioned edits and separate publication. Keep `gameId` for subsequent uploads so the world link, reactions and comments remain together.
+
+## Diagnostics
+
+`games status WORLD_ID` returns current phase, phase timings, build plan and warnings. `games logs WORLD_ID --type build --lines 200` reads the retained build log; `--type runtime` reads the active game server log. Both require ownership. Empty runtime logs do not prove successful gameplay. Global `--json` keeps machine-readable output; progress messages use stderr.
 
 ## Environment
 
@@ -44,7 +51,7 @@ Credentials live in `~/.config/flumen/auth.json` or the OS keyring (`com.flumen.
 
 ## Release
 
-Deploy API, worker and web with migration `0012_world_drafts.sql` before distributing version 3. The platform API image now includes ffprobe (ffmpeg package). Publishing the npm package is a separate release step:
+Deploy API, worker and web with migration `0012_world_drafts.sql` before distributing version 3. Version 3.1 also requires API/worker migration `0013_publish_progress.sql` for phase metrics. The platform API image now includes ffprobe (ffmpeg package). Publishing the npm package is a separate release step:
 
 ```bash
 pnpm --filter @flumen-publish/games publish --access public
