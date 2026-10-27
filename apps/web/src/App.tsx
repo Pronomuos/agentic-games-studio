@@ -14,6 +14,8 @@ import { SignInPage } from "./pages/SignInPage";
 import { WorldDraftPage } from "./pages/studio/WorldDraftPage";
 import { ConnectPage, StudioGamePage, StudioPage } from "./pages/studio";
 import { useAuth } from "./state/auth";
+import { InformationPage } from "./pages/InformationPage";
+import { PrivacySettingsPage } from "./pages/PrivacySettingsPage";
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { session, loading, showAuth } = useAuth();
@@ -61,6 +63,8 @@ export default function App() {
       <Layout>
         <Routes>
           <Route path="/" element={<HomeRoute />} />
+          {(["about", "support", "privacy", "terms"] as const).map(kind => <Route key={kind} path={`/${kind}`} element={<InformationPage kind={kind} />} />)}
+          <Route path="/settings/privacy" element={<PrivacySettingsPage />} />
           <Route path="/play" element={<LegacyWorldRedirect />} />
           <Route path="/friends" element={<Navigate to="/subscriptions" replace />} />
           <Route path="/subscriptions" element={<RequireAuth><HomePage subscriptions /></RequireAuth>} />

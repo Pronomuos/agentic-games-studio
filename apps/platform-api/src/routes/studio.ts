@@ -12,6 +12,7 @@ import { productUser } from "../auth.js";
 import { normalizeTags, slugify } from "../ids.js";
 import { deleteGameForOwner } from "../services/delete-game.js";
 import { gameDto } from "../services/games.js";
+import { env } from "../env.js";
 
 async function requireUser(request: FastifyRequest, reply: FastifyReply, db: PlatformDb, auth: PlatformAuth) {
   const user = await productUser(request, db, auth);
@@ -105,13 +106,22 @@ export function registerStudioRoutes(app: FastifyInstance, db: PlatformDb, auth:
   app.get("/api/studio/devices", async (request, reply) => {
     const user = await requireUser(request, reply, db, auth);
     if (!user) return;
-    return db.query.gamesUploadClients.findMany({ where: eq(gamesUploadClients.userId, user.id), orderBy: [desc(gamesUploadClients.createdAt)] });
+    return db.query.gamesUploadClients.findMany({ columns: { id: true, name: true, scopes: true, lastUsedAt: true, revokedAt: true, createdAt: true }, where: eq(gamesUploadClients.userId, user.id), orderBy: [desc(gamesUploadClients.createdAt)] });
   });
 
   app.delete<{ Params: { deviceId: string } }>("/api/studio/devices/:deviceId", async (request, reply) => {
     const user = await requireUser(request, reply, db, auth);
     if (!user) return;
-    const [revoked] = await db.update(gamesUploadClients).set({ revokedAt: new Date() }).where(and(eq(gamesUploadClients.id, request.params.deviceId), eq(gamesUploadClients.userId, user.id))).returning();
+    if (request.headers.origin !== new URL(env.webPublicUrl).origin) return reply.code(403).send({ error: "origin_not_allowed" });
+    const revoked = await db.transaction(async tx => {
+      const [device] = await tx.update(gamesUploadClients).set({ revokedAt: new Date() }).where(and(eq(gamesUploadClients.id, request.params.deviceId), eq(gamesUploadClients.userId, user.id))).returning();
+      if (device?.oauthClientId) {
+        await tx.execute(sql`delete from platform_oauth_access_tokens where user_id = ${user.authUserId} and client_id in (select id from platform_oauth_clients where client_id = ${device.oauthClientId})`);
+        await tx.execute(sql`delete from platform_oauth_refresh_tokens where user_id = ${user.authUserId} and client_id in (select id from platform_oauth_clients where client_id = ${device.oauthClientId})`);
+        await tx.execute(sql`delete from platform_oauth_consents where user_id = ${user.authUserId} and client_id in (select id from platform_oauth_clients where client_id = ${device.oauthClientId})`);
+      }
+      return device;
+    });
     return revoked ? { revoked: true } : reply.code(404).send({ error: "not_found" });
   });
 

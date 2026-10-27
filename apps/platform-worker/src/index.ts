@@ -9,6 +9,8 @@ import { runtimeServices } from "@flumen/platform-db";
 import { processPublish } from "./deploy.js";
 import { assertPlatformWorkerConfigured, env } from "./env.js";
 import { reconcileWaitingUploads } from "./publish-reconcile.js";
+import { maintainPrivacy } from "./privacy.js";
+import { deliverPrivateEmail, sweepPrivateEmails, type PrivateEmail } from "./email-privacy.js";
 
 assertPlatformWorkerConfigured();
 const db = createPlatformDb(env.databaseUrl);
@@ -17,7 +19,7 @@ const prefix = "flumen-platform";
 
 const publishQueue = new Queue<{ gameId: string; generation: number }>("game-publish", { connection, prefix });
 const publishWorker = new Worker<{ gameId: string; generation: number }>("game-publish", (job) => processPublish(db, job.data.gameId, job.data.generation), { connection, prefix, concurrency: 2 });
-publishWorker.on("failed", (job, error) => console.error("[game-publish]", job?.id, error));
+publishWorker.on("failed", job => console.error("[game-publish] job_failed", job?.id));
 const ingestQueue = new Queue<{ ingestId: string }>("mcp-ingest", { connection, prefix });
 const ingestWorker = new Worker<{ ingestId: string }>("mcp-ingest", job => processMcpIngest(db, job.data.ingestId, enqueuePublishJob), { connection, prefix, concurrency: 2 });
 ingestWorker.on("failed", job => console.error("[mcp-ingest] failed", job?.id));
@@ -31,14 +33,17 @@ async function enqueueIngestJob(ingestId: string) {
   await ingestQueue.add("ingest", { ingestId }, { jobId: ingestId, attempts: 5, backoff: { type: "exponential", delay: 2_000 }, removeOnComplete: 200, removeOnFail: 200 });
 }
 const cleanupWorker = new Worker<{ prefix: string }>("game-publish-cleanup", (job) => runArtifactCleanup(job.data.prefix, db), { connection, prefix, concurrency: 1 });
-cleanupWorker.on("failed", (job, error) => console.error("[game-publish-cleanup]", job?.id, error));
+cleanupWorker.on("failed", job => console.error("[game-publish-cleanup] cleanup_failed", job?.id));
 
 const transporter = env.smtpHost ? nodemailer.createTransport({ host: env.smtpHost, port: env.smtpPort, secure: env.smtpPort === 465, auth: env.smtpUser ? { user: env.smtpUser, pass: env.smtpPassword } : undefined }) : null;
-const emailWorker = new Worker<{ to: string; subject: string; text: string }>("email", async (job) => {
-  if (!transporter) { console.warn("[platform-email] SMTP is not configured", job.data.to); return; }
-  await transporter.sendMail({ from: env.smtpFrom, ...job.data });
+const privateEmailQueue = new Queue<PrivateEmail>("email", { connection, prefix });
+const emailWorker = new Worker<PrivateEmail>("email", async (job) => {
+  await deliverPrivateEmail(job, db, async ({ to, subject, text }) => {
+    if (!transporter) throw new Error("smtp_not_configured");
+    await transporter.sendMail({ from: env.smtpFrom, to, subject, text });
+  });
 }, { connection, prefix, concurrency: 2 });
-emailWorker.on("failed", (job, error) => console.error("[platform-email]", job?.id, error));
+emailWorker.on("failed", job => console.error("[platform-email] delivery_failed", job?.id));
 
 async function enqueuePublishJob(gameId: string, generation: number) {
   const jobId = `publish_${gameId}_${generation}`;
@@ -78,7 +83,20 @@ async function updateTrending() {
   }
 }
 
+// Privacy cleanup is independent of Redis availability and publish queue reconciliation.
+void maintainPrivacy(db).catch(() => console.error("[platform-privacy] maintenance_failed"));
+setInterval(() => void maintainPrivacy(db).catch(() => console.error("[platform-privacy] maintenance_failed")), 60_000).unref();
+let sweepingEmails = false;
+async function sweepEmails() {
+  if (sweepingEmails) return;
+  sweepingEmails = true;
+  try { await sweepPrivateEmails(privateEmailQueue, db); }
+  catch { console.error("[platform-email] cleanup_failed"); }
+  finally { sweepingEmails = false; }
+}
+void sweepEmails();
+setInterval(() => void sweepEmails(), 60_000).unref();
 await reconcile(); await updateTrending();
-setInterval(() => void reconcile().catch((error) => console.error("[platform-reconcile]", error)), 60_000).unref();
-setInterval(() => void updateTrending().catch((error) => console.error("[platform-trending]", error)), 60 * 60_000).unref();
+setInterval(() => void reconcile().catch(() => console.error("[platform-reconcile] reconcile_failed")), 60_000).unref();
+setInterval(() => void updateTrending().catch(() => console.error("[platform-trending] update_failed")), 60 * 60_000).unref();
 console.log("Flumen platform worker running");

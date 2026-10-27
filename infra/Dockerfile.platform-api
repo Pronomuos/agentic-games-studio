@@ -7,6 +7,7 @@ COPY packages/shared ./packages/shared
 COPY packages/platform-db ./packages/platform-db
 COPY packages/platform-publish ./packages/platform-publish
 COPY apps/platform-api ./apps/platform-api
+COPY scripts/privacy-account.mjs scripts/reapply-privacy-deletions.mjs ./scripts/
 RUN pnpm install --frozen-lockfile
 RUN pnpm --filter @flumen/shared build && pnpm --filter @flumen/platform-db build && pnpm --filter @flumen/platform-publish build && pnpm --filter @flumen/platform-api build
 WORKDIR /app/apps/platform-api

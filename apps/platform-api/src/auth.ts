@@ -111,6 +111,7 @@ export function createAuth(db: PlatformDb) {
             to: email,
             subject: "Код Flumen",
             text: `Ваш код для ${purpose}: ${otp}. Он действует 10 минут.`,
+            expiresAt: Date.now() + 600_000,
           });
         },
       }),

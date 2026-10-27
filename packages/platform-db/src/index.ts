@@ -7,3 +7,5 @@ export * from "./runtime-schema.js";
 export * from "./runtime-lifecycle.js";
 
 export * from "./mcp-schema.js";
+export * from "./privacy-schema.js";
+export * from "./privacy-lifecycle.js";

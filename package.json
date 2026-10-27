@@ -60,7 +60,8 @@
     "test:publish-resilience": "pnpm --filter @flumen/shared build && pnpm --filter @flumen-publish/games build && node --import tsx --test tests/publish-resilience.test.mjs tests/artifact-upload.test.mjs tests/preview-build-plan.test.mjs tests/build-transfer.test.mjs tests/isolated-preview.test.mjs",
     "test:http-mcp": "pnpm --filter @flumen/shared build && pnpm --filter @flumen/platform-db build && pnpm --filter @flumen/platform-publish build && node --import tsx --test tests/http-mcp.test.mjs tests/publish-recovery.integration.test.mjs",
     "test:game-origins": "pnpm --filter @flumen/shared build && pnpm --filter @flumen/platform-db build && pnpm --filter @flumen/platform-publish build && node --import tsx --test tests/isolated-preview.test.mjs tests/asset-cache.test.mjs && python3 tests/preview_tls_test.py",
-    "test:game-origins:https": "node --import tsx tests/isolated-preview-https.mjs"
+    "test:game-origins:https": "node --import tsx tests/isolated-preview-https.mjs",
+    "test:privacy": "pnpm --filter @flumen/platform-db build && node --import tsx --test --test-force-exit tests/privacy-retention.test.mjs && node --test tests/privacy-recovery.test.mjs"
   },
   "devDependencies": {
     "e2b": "^2.20.0",

@@ -9,6 +9,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { activateRuntimeVersion, creatorFollows, games, notifications, runtimeLock, runtimeVersions, type PlatformDb, type WorldDraft } from "@flumen/platform-db";
 import { signPreviewToken, verifyPreviewToken, previewExpiry, previewLink } from "@flumen/platform-publish";
 import { byteRange } from "../byte-range.js";
+import { releaseContentHeaders } from "@flumen/shared";
 import { env } from "../env.js";
 import { readStoredAsset } from "./asset-storage.js";
 import { id, slugify } from "../ids.js";
@@ -73,7 +74,10 @@ export async function promoteDraft(id: string, d: WorldDraft) {
   if (!d.artifactPrefix || !d.video) throw new DraftError("draft_incomplete");
   const targetPrefix = `games/${id}/${d.generation}`;
   const copy = async (source: string, target: string) => {
-    if (env.releaseStorage === "r2") await storage().send(new CopyObjectCommand({ Bucket: env.releaseBucket, CopySource: `${env.uploadBucket}/${source.split("/").map(encodeURIComponent).join("/")}`, Key: target, CacheControl: "public, max-age=31536000, immutable", MetadataDirective: "COPY" }));
+    if (env.releaseStorage === "r2") {
+      const headers = releaseContentHeaders(target);
+      await storage().send(new CopyObjectCommand({ Bucket: env.releaseBucket, CopySource: `${env.uploadBucket}/${source.split("/").map(encodeURIComponent).join("/")}`, Key: target, CacheControl: "private, no-store", MetadataDirective: "REPLACE", ContentType: headers.contentType, ...(headers.contentEncoding ? { ContentEncoding: headers.contentEncoding } : {}) }));
+    }
     else { await mkdir(join(env.localReleasesRoot, target, ".."), { recursive: true }); await cp(join(env.localUploadsRoot, source), join(env.localReleasesRoot, target)); }
   };
   if (env.releaseStorage === "r2") {
