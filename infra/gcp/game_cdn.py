@@ -6,6 +6,7 @@ No existing VM, R2 object or DNS record is removed. `edge` starts billable forwa
 import argparse
 import base64
 import json
+import http.client
 import os
 from pathlib import Path
 import re
@@ -16,6 +17,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
 PRIVATE = ROOT / 'data/gcp-cdn'
@@ -48,6 +50,19 @@ class Google:
         self.cm = f'https://certificatemanager.googleapis.com/v1/projects/{project}/locations/global'
 
     def call(self, method, url, body=None, missing=False):
+        retry_safe = method == 'GET' or url.endswith(('/validate', '/listNetworkEndpoints'))
+        if method == 'POST' and url.startswith(self.compute) and not retry_safe:
+            url += ('&' if '?' in url else '?') + 'requestId=' + str(uuid.uuid4())
+            retry_safe = True
+        for attempt in range(3):
+            try:
+                return self._call(method, url, body, missing)
+            except (urllib.error.URLError, http.client.RemoteDisconnected, TimeoutError):
+                if not retry_safe or attempt == 2:
+                    raise
+                time.sleep(attempt + 1)
+
+    def _call(self, method, url, body=None, missing=False):
         data = None if body is None else json.dumps(body).encode()
         req = urllib.request.Request(url, data=data, method=method, headers={
             'Authorization': 'Bearer ' + self.token, 'Content-Type': 'application/json'})
@@ -162,16 +177,14 @@ class Google:
         sink = self.call('GET', url)
         exclusions = sink.get('exclusions', [])
         if not any(x['name'] == 'flumen-game-capabilities' for x in exclusions):
-            exclusions.append({'name': 'flumen-game-capabilities', 'description': 'Do not retain game access grants or short-lived CDN signatures',
-                'filter': 'resource.type="http_load_balancer" AND httpRequest.requestUrl=~"(?i)[?&](token|signature)="'})
+            exclusions.append({'name': 'flumen-game-capabilities', 'description': 'Application logs and metrics only; no raw client IPs, grants or CDN signatures',
+                'filter': 'resource.type="http_load_balancer" AND resource.labels.url_map_name="flumen-game-cdn"'})
             self.call('PATCH', url + '?updateMask=exclusions', {'exclusions': exclusions})
 
-    def edge(self):
+    def edge(self, activate=True):
         if not private_json('gcs.json'):
             raise RuntimeError('run_storage_first')
         cert = self.call('GET', self.cm + '/certificates/' + NAME)
-        if cert.get('managed', {}).get('state') != 'ACTIVE':
-            raise RuntimeError('wildcard_certificate_not_active_add_the_DNS_record_first')
         global_base = self.compute + '/global'
         bucket = self.ensure(global_base + '/backendBuckets', {
             'name': NAME, 'bucketName': self.bucket(), 'enableCdn': True,
@@ -194,7 +207,7 @@ class Google:
         origin = self.ensure(global_base + '/backendServices', {
             'name': NAME + '-origin', 'protocol': 'HTTPS', 'loadBalancingScheme': 'EXTERNAL_MANAGED',
             'timeoutSec': 60, 'enableCDN': False, 'backends': [{'group': neg['selfLink']}],
-            'logConfig': {'enable': True, 'sampleRate': 1.0}})
+            'logConfig': {'enable': False}})
         config = self.url_map(origin['selfLink'], bucket['selfLink'])
         validation = self.call('POST', global_base + '/urlMaps/validate', {'resource': config, 'loadBalancingScheme': 'EXTERNAL_MANAGED'})
         if not validation.get('result', {}).get('loadSucceeded') or validation.get('result', {}).get('testFailures'):
@@ -206,6 +219,11 @@ class Google:
         if not self.call('GET', cmap + '/certificateMapEntries/' + NAME, missing=True):
             self.wait(self.call('POST', cmap + '/certificateMapEntries?certificate_map_entry_id=' + NAME, {'hostname': '*.' + DOMAIN, 'certificates': [cert['name']]}))
         self.logging()
+        if not activate:
+            print(json.dumps({'prepared': True, 'urlMapValidated': True, 'forwardingBillable': False, 'certificateState': cert.get('managed', {}).get('state')}))
+            return
+        if cert.get('managed', {}).get('state') != 'ACTIVE':
+            raise RuntimeError('wildcard_certificate_not_active_add_the_DNS_record_first')
         address = self.ensure(global_base + '/addresses', {'name': NAME, 'ipVersion': 'IPV4', 'addressType': 'EXTERNAL', 'networkTier': 'PREMIUM'})
         proxy = self.ensure(global_base + '/targetHttpsProxies', {'name': NAME, 'urlMap': global_base + '/urlMaps/' + NAME,
             'certificateMap': '//certificatemanager.googleapis.com/' + cmap.split('/v1/')[1]})
@@ -225,8 +243,8 @@ class Google:
 
     def status(self):
         status = {'project': self.project, 'bucket': bool(self.call('GET', 'https://storage.googleapis.com/storage/v1/b/' + self.bucket(), missing=True))}
-        if self.call('GET', self.cm + '/certificates/' + NAME, missing=True):
-            cert = self.call('GET', self.cm + '/certificates/' + NAME)
+        cert = self.call('GET', self.cm + '/certificates/' + NAME, missing=True)
+        if cert:
             status['certificate'] = cert.get('managed', {})
         status['forwarding'] = bool(self.call('GET', self.compute + '/global/forwardingRules/' + NAME, missing=True))
         print(json.dumps(status))
@@ -234,13 +252,16 @@ class Google:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['storage', 'certificate', 'edge', 'status'])
+    parser.add_argument('action', choices=['storage', 'certificate', 'prepare', 'edge', 'status'])
     parser.add_argument('--project', default='flumen-506007')
     args = parser.parse_args()
     if not re.fullmatch(r'[a-z][a-z0-9-]{4,61}[a-z0-9]', args.project):
         parser.error('invalid project')
     google = Google(args.project)
-    getattr(google, args.action)()
+    if args.action == 'prepare':
+        google.edge(activate=False)
+    else:
+        getattr(google, args.action)()
 
 
 if __name__ == '__main__':

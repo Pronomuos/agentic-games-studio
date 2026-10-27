@@ -1,3 +1,4 @@
+import { readUploadArchiveHead } from "@flumen/platform-publish";
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync, mkdirSync, statSync } from "node:fs";
 import { mkdtemp, readFile, readdir, rename, rm, unlink } from "node:fs/promises";
@@ -36,7 +37,8 @@ async function archiveToFile(key: string, localPath: string, destination: string
     await pipeline(createReadStream(localPath), createWriteStream(destination));
     return;
   }
-  await downloadArchive(client, env.uploadBucket, key, destination, { maxBytes: env.maxArchiveBytes, idleTimeoutMs: env.archiveDownloadIdleMs, timeoutMs: env.archiveDownloadTimeoutMs, onEvent });
+  const source = await readUploadArchiveHead(env, client, key);
+  await downloadArchive(source.client, source.bucket, key, destination, { maxBytes: env.maxArchiveBytes, idleTimeoutMs: env.archiveDownloadIdleMs, timeoutMs: env.archiveDownloadTimeoutMs, onEvent });
 }
 
 async function removeUpload(key: string, localPath: string) {

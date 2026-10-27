@@ -1,9 +1,9 @@
-import { createObjectStorageClient, usesObjectStorage } from "./object-storage.js";
-export { createObjectStorageClient, objectStorageOptions, usesObjectStorage, assertObjectStorageConfigured } from "./object-storage.js";
+import { createObjectStorageClient, usesObjectStorage, readUploadArchiveHead } from "./object-storage.js";
+export { createObjectStorageClient, objectStorageOptions, usesObjectStorage, assertObjectStorageConfigured, readUploadArchiveHead } from "./object-storage.js";
 import { mkdirSync } from "node:fs";
 import { stat, unlink } from "node:fs/promises";
 import { join } from "node:path";
-import { DeleteObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { advancePublishAfterUpload, authUsers, games, profiles, users, mcpIngestJobs, type McpPublishInput, type GamesUploadProjectSettings, type PlatformDb } from "@flumen/platform-db";
@@ -14,6 +14,7 @@ import { gameDto, publishFields } from "./games.js";
 
 export type PublishConfig = {
   releaseStorage: string; r2AccountId: string; r2AccessKeyId: string; r2SecretAccessKey: string;
+  legacyR2UploadBucket?: string;
   gcsAccessKeyId?: string; gcsSecretAccessKey?: string;
   uploadBucket: string; releaseBucket: string; localUploadsRoot: string; localReleasesRoot: string;
   playBaseUrl: string; webPublicUrl: string; authSecret?: string; gamePreviewDomain?: string;
@@ -167,7 +168,7 @@ export function createPublishService(env: PublishConfig, enqueuePublish: (gameId
     let size: number | undefined;
     try {
       size = usesObjectStorage(env.releaseStorage)
-        ? (await storage().send(new HeadObjectCommand({ Bucket: env.uploadBucket, Key: uploadKey(gameId, generation, current.publishKind) }))).ContentLength
+        ? (await readUploadArchiveHead(env, storage(), uploadKey(gameId, generation, current.publishKind))).head.ContentLength
         : (await stat(localUploadPath(gameId, generation, current.publishKind))).size;
     } catch { return { error: "upload_not_ready" as const }; }
     if (!size || size > maxBytes) return { error: "upload_not_ready" as const };

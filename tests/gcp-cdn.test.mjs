@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHmac } from 'node:crypto';
 import { gameAssetSuffix, gcpCdnRedirect, validateGcpCdnConfig } from '../apps/platform-api/src/gcp-cdn.ts';
-import { objectStorageOptions, assertObjectStorageConfigured } from '../packages/platform-publish/src/object-storage.ts';
+import { objectStorageOptions, assertObjectStorageConfigured, readUploadArchiveHead } from '../packages/platform-publish/src/object-storage.ts';
 process.env.PLATFORM_DATABASE_URL ??= 'postgresql://flumen:flumen@127.0.0.1:1/unused';
 const {default:Fastify}=await import('../apps/platform-api/node_modules/fastify/fastify.js');
 const {registerAssetRoutes}=await import('../apps/platform-api/src/routes/assets.ts');
@@ -42,4 +42,20 @@ test('real asset route authorizes before issuing CDN links, cleans grants, suppo
  assert.equal((await get('/__flumen_cdn/drafts/game_abcdef/4/build/a.js',{cookie})).statusCode,404);
  const released=await get('/a.js',{host:pub});assert.equal(released.statusCode,307);assert.equal(new URL(released.headers.location).pathname,'/__flumen_cdn/games/game_abcdef/3/a.js');visible=false;assert.equal((await get('/a.js',{host:pub})).statusCode,404);
  const expired=signPreviewToken(prefix,env.authSecret,Date.now()-7200000);assert.equal((await get('/a.js',{cookie:'__Host-flumen_preview='+expired})).statusCode,404);
+});
+
+test('migration fallback accepts only an existing archive after GCS 404; authorization failures and game files never fall back',async()=>{
+ const {S3Client}=await import('../packages/platform-publish/node_modules/@aws-sdk/client-s3/dist-cjs/index.js');
+ const original=S3Client.prototype.send;let calls=0;
+ S3Client.prototype.send=async function(command){calls++;assert.equal(command.input.Bucket,'legacy-upload');return {ContentLength:123}};
+ const env={releaseStorage:'gcs',uploadBucket:'new',legacyR2UploadBucket:'legacy-upload',r2AccountId:'legacy',r2AccessKeyId:'test',r2SecretAccessKey:'test'};
+ const missing={$metadata:{httpStatusCode:404}},key='uploads/game_abcdef/3/artifact.zip';
+ try{
+  const primary={send:async()=>{throw missing}};
+  const old=await readUploadArchiveHead(env,primary,key);assert.equal(old.bucket,'legacy-upload');assert.equal(old.head.ContentLength,123);assert.equal(calls,1);
+  await assert.rejects(readUploadArchiveHead(env,primary,'drafts/game_abcdef/3/build/a.js'),e=>e===missing);assert.equal(calls,1);
+  const denied={$metadata:{httpStatusCode:403}};await assert.rejects(readUploadArchiveHead(env,{send:async()=>{throw denied}},key),e=>e===denied);assert.equal(calls,1);
+  await assert.rejects(readUploadArchiveHead({...env,legacyR2UploadBucket:''},primary,key),e=>e===missing);
+  const present=await readUploadArchiveHead(env,{send:async()=>({ContentLength:456})},key);assert.equal(present.bucket,'new');assert.equal(present.head.ContentLength,456);assert.equal(calls,1);
+ }finally{S3Client.prototype.send=original}
 });

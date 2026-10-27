@@ -50,7 +50,7 @@ export async function uploadArtifactDirectory(root: string, prefix: string, buck
           ContentLength: size,
           ContentType: headers.contentType,
           ...(headers.contentEncoding ? { ContentEncoding: headers.contentEncoding } : {}),
-          CacheControl: "private, no-store",
+          CacheControl: env.releaseStorage === "gcs" ? "private, no-store, no-transform" : "private, no-store",
         }));
         bytes += size;
       } catch (error) {

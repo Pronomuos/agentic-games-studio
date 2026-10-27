@@ -46,6 +46,7 @@ export const env = {
   localUploadsRoot: optional("PLATFORM_LOCAL_UPLOADS_ROOT", new URL("../../../data/platform-uploads", import.meta.url).pathname),
   localReleasesRoot: optional("PLATFORM_LOCAL_RELEASES_ROOT", new URL("../../../data/platform-releases", import.meta.url).pathname),
   assetCacheBytes: Number(optional("PLATFORM_ASSET_CACHE_BYTES", "134217728")),
+  legacyR2UploadBucket: optional("PLATFORM_LEGACY_R2_UPLOAD_BUCKET", ""),
   gcsAccessKeyId: process.env.GCS_ACCESS_KEY_ID ?? "",
   gcsSecretAccessKey: process.env.GCS_SECRET_ACCESS_KEY ?? "",
   r2AccountId: process.env.R2_ACCOUNT_ID ?? "",
