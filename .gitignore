@@ -27,3 +27,6 @@ __pycache__/
 **/.dev.vars.*
 
 /data/game-edge/
+
+# Private Google Cloud CDN signing and interoperability credentials
+/data/gcp-cdn/

@@ -1,3 +1,4 @@
+import { usesObjectStorage } from "@flumen/platform-publish";
 import { readdir, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { and, eq } from "drizzle-orm";
@@ -9,7 +10,7 @@ import { enqueueArtifactCleanup } from "../queue.js";
 export { collectGameStorageCleanupPrefixes };
 
 async function removeLocalUploadArtifacts(gameId: string) {
-  if (env.releaseStorage === "r2") return;
+  if (usesObjectStorage(env.releaseStorage)) return;
   let names: string[];
   try {
     names = await readdir(env.localUploadsRoot);

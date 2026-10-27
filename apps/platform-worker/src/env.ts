@@ -1,3 +1,4 @@
+import { assertObjectStorageConfigured } from "@flumen/platform-publish";
 import { DEFAULT_GAME_ARCHIVE_BYTES, DEFAULT_GAME_EXTRACTED_BYTES, DEFAULT_GAME_FILE_COUNT } from "@flumen/shared";
 
 function optional(name: string, fallback: string) { return process.env[name] ?? fallback; }
@@ -15,6 +16,8 @@ export const env = {
   localUploadsRoot: optional("PLATFORM_LOCAL_UPLOADS_ROOT", new URL("../../../data/platform-uploads", import.meta.url).pathname),
   localReleasesRoot: optional("PLATFORM_LOCAL_RELEASES_ROOT", new URL("../../../data/platform-releases", import.meta.url).pathname),
   playBaseUrl: optional("PLATFORM_PLAY_BASE_URL", "http://localhost:3200/platform-assets"),
+  gcsAccessKeyId: process.env.GCS_ACCESS_KEY_ID ?? "",
+  gcsSecretAccessKey: process.env.GCS_SECRET_ACCESS_KEY ?? "",
   r2AccountId: process.env.R2_ACCOUNT_ID ?? "",
   r2AccessKeyId: process.env.R2_ACCESS_KEY_ID ?? "",
   r2SecretAccessKey: process.env.R2_SECRET_ACCESS_KEY ?? "",
@@ -47,12 +50,7 @@ export function assertPlatformWorkerConfigured() {
   }
   if (env.nodeEnv !== "production") return;
   if (!env.e2bApiKey || !env.e2bCreatorBuildTemplateId) throw new Error("Production source builds require E2B; local builds are forbidden");
-  if (env.releaseStorage !== "r2") {
-    throw new Error("Production requires PLATFORM_RELEASE_STORAGE=r2 (game artifacts are not stored on Docker volumes)");
-  }
-  if (!env.r2AccountId || !env.r2AccessKeyId || !env.r2SecretAccessKey) {
-    throw new Error("R2 credentials (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY) are required in production");
-  }
+  assertObjectStorageConfigured(env);
   if (!env.uploadBucket || !env.releaseBucket) {
     throw new Error("PLATFORM_UPLOAD_BUCKET and PLATFORM_RELEASE_BUCKET are required in production");
   }

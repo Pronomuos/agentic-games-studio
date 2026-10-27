@@ -1,3 +1,4 @@
+import { usesObjectStorage } from "@flumen/platform-publish";
 import { createBuildPlan } from "@flumen/shared";
 import { readGameLogs } from "../services/game-logs.js";
 import { createHash } from "node:crypto";
@@ -140,7 +141,7 @@ export function createFlumenMcpServer(db: PlatformDb, authenticate: () => Promis
     `Preferred for projects on local disk, binary assets and large games. For supported source projects use kind source: Flumen detects the package manager and reports its build plan; local compilation is not necessary. Create a ZIP locally, compute its SHA-256 and byte size, then call this tool with metadata only. Maximum ZIP ${env.archiveLimit} bytes and ${env.maxFiles} files. It reserves a private draft and returns a short-lived PUT URL. With a local file/network tool, stream the ZIP bytes to that URL with the returned headers; never add a Flumen Authorization header, print the signed URL or include file/base64 contents in model context. Use an uploader with a working system TLS trust store (for example curl or Node HTTPS); never disable TLS verification. Call complete_world_upload only after PUT succeeds. Then call complete_world_upload with gameId and generation, and poll get_publish_status. Repeating the same request reuses its generation and refreshes its upload URL. Never publishes; author review and video are separate. Supply an author-confirmed title; Description is optional; omit it when the author did not provide one.`,
     DirectUploadInput, "games:publish", async (args, principal) => {
       const input = DirectUploadInput.parse(args);
-      if (env.releaseStorage !== "r2") throw new Error("direct_upload_unavailable");
+      if (!usesObjectStorage(env.releaseStorage)) throw new Error("direct_upload_unavailable");
       const game = await service.resolvePublishGame(db, principal.device.userId, principal.device.id, input);
       if (!game) throw new Error("game_not_found");
       const started = await service.startPublishForGame(db, game.id, principal.device.userId, {

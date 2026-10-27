@@ -1,3 +1,4 @@
+import { createObjectStorageClient, usesObjectStorage } from "@flumen/platform-publish";
 import { cpSync, createReadStream, mkdirSync, readdirSync, statSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -8,12 +9,7 @@ import { env } from "./env.js";
 let client: S3Client | null | undefined;
 export function storageClient() {
   if (client !== undefined) return client;
-  client = env.releaseStorage === "r2" ? new S3Client({
-    region: "auto",
-    requestHandler: { connectionTimeout: 10_000, socketTimeout: 30_000 },
-    endpoint: `https://${env.r2AccountId}.r2.cloudflarestorage.com`,
-    credentials: { accessKeyId: env.r2AccessKeyId, secretAccessKey: env.r2SecretAccessKey },
-  }) : null;
+  client = usesObjectStorage(env.releaseStorage) ? createObjectStorageClient(env) : null;
   return client;
 }
 

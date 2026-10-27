@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createHmac } from 'node:crypto';
+import { gameAssetSuffix, gcpCdnRedirect, validateGcpCdnConfig } from '../apps/platform-api/src/gcp-cdn.ts';
+import { objectStorageOptions, assertObjectStorageConfigured } from '../packages/platform-publish/src/object-storage.ts';
+process.env.PLATFORM_DATABASE_URL ??= 'postgresql://flumen:flumen@127.0.0.1:1/unused';
+const {default:Fastify}=await import('../apps/platform-api/node_modules/fastify/fastify.js');
+const {registerAssetRoutes}=await import('../apps/platform-api/src/routes/assets.ts');
+const {env}=await import('../apps/platform-api/src/env.ts');
+const {signPreviewToken}=await import('../packages/platform-publish/src/preview.ts');
+const domain='preview.example',host='g-abcdef-3.'+domain,pub='p-abcdef-3.'+domain,prefix='drafts/game_abcdef/3/build/';
+const config={releaseStorage:'gcs',gcpCdnHosts:[host,pub],gcpCdnKeyName:'v1',gcpCdnKey:Buffer.alloc(16,7).toString('base64url')};
+test('GCS uses its private XML endpoint and dedicated HMAC credentials; R2 remains compatible',()=>{
+ const c={releaseStorage:'gcs',r2AccountId:'legacy',r2AccessKeyId:'old',r2SecretAccessKey:'old-secret',gcsAccessKeyId:'new',gcsSecretAccessKey:'new-secret'};
+ const g=objectStorageOptions(c);assert.equal(g.endpoint,'https://storage.googleapis.com');assert.equal(g.forcePathStyle,true);assert.deepEqual(g.credentials,{accessKeyId:'new',secretAccessKey:'new-secret'});assert.equal(g.requestChecksumCalculation,'WHEN_REQUIRED');assert.doesNotThrow(()=>assertObjectStorageConfigured(c));assert.throws(()=>assertObjectStorageConfigured({...c,gcsSecretAccessKey:''}),/GCS HMAC/);
+ const r=objectStorageOptions({...c,releaseStorage:'r2'});assert.equal(r.endpoint,'https://legacy.r2.cloudflarestorage.com');assert.deepEqual(r.credentials,{accessKeyId:'old',secretAccessKey:'old-secret'});assert.throws(()=>assertObjectStorageConfigured({...c,releaseStorage:'local'}),/requires/);
+});
+test('Google CDN signature matches the documented padded HMAC-SHA1 format and caps grant lifetime',()=>{
+ validateGcpCdnConfig(config,domain);const now=1700000000000;
+ const location=gcpCdnRedirect(config,host,prefix+'assets/file name.js',now+23000,now),u=new URL(location);
+ assert.equal(u.origin,'https://'+host);assert.equal(u.pathname,'/__flumen_cdn/'+prefix+'assets/file%20name.js');assert.equal(u.searchParams.get('Expires'),'1700000023');
+ const signed=location.slice(0,location.indexOf('&Signature='));const expected=createHmac('sha1',Buffer.alloc(16,7)).update(signed).digest('base64').replaceAll('+','-').replaceAll('/','_');assert.equal(u.searchParams.get('Signature'),expected);assert.ok(expected.endsWith('='));
+ assert.equal(new URL(gcpCdnRedirect(config,host,prefix+'a.js',undefined,now)).searchParams.get('Expires'),'1700000060');assert.equal(gcpCdnRedirect(config,host,prefix+'a.js',now-1,now),null);
+});
+test('disabled delivery and HTML never redirect; aliases cannot cross game, generation or storage class',()=>{
+ assert.equal(gcpCdnRedirect({...config,gcpCdnHosts:[]},host,prefix+'a.js'),null);assert.equal(gcpCdnRedirect(config,'g-abcdef-4.'+domain,prefix+'a.js'),null);assert.equal(gcpCdnRedirect(config,host,prefix+'index.html'),null);assert.equal(gcpCdnRedirect(config,host,prefix+'page.html.gz'),null);
+ assert.equal(gameAssetSuffix('/__flumen_cdn/'+prefix+'css/theme.css',prefix),'css/theme.css');assert.equal(gameAssetSuffix('/assets/file%20name.js',prefix),'assets/file name.js');
+ for(const path of ['/__flumen_cdn/games/game_abcdef/3/a.js','/__flumen_cdn/drafts/game_abcdef/4/build/a.js','/__flumen_cdn/'+prefix+'../secret','/__flumen_cdn/'+prefix+'a%252fsecret','/__flumen_cdn/'+prefix+'a%00.js'])assert.equal(gameAssetSuffix(path,prefix),null);
+ for(const change of [{releaseStorage:'r2'},{gcpCdnKey:'bad'},{gcpCdnKeyName:'bad?name'},{gcpCdnHosts:['evil.example']}])assert.throws(()=>validateGcpCdnConfig({...config,...change},domain),/Invalid/);
+});
+test('real asset route authorizes before issuing CDN links, cleans grants, supports HEAD/Range and denies withdrawal',async t=>{
+ const saved={...env};Object.assign(env,config,{gamePreviewDomain:domain,authSecret:'s'.repeat(32)});const app=Fastify();let visible=true;
+ registerAssetRoutes(app,async(id,key)=>visible&&id==='game_abcdef'&&key==='games/game_abcdef/3');t.after(async()=>{await app.close();Object.assign(env,saved)});
+ const grant=signPreviewToken(prefix,env.authSecret),cookie='__Host-flumen_preview='+grant;
+ const get=(path,headers={},method='GET')=>app.inject({method,url:'/isolated-assets'+path,headers:{host,...headers}});
+ const first=await get('/?token='+grant);assert.equal(first.statusCode,302);assert.equal(first.headers.location,'/');assert.match(first.headers['set-cookie'],/__Host-flumen_preview=/);assert.equal(first.headers['cache-control'],'private, no-store');
+ assert.equal((await get('/a.js')).statusCode,404);
+ for(const path of ['/a.js','/__flumen_cdn/'+prefix+'a.js']){
+  const response=await get(path,{cookie,range:'bytes=0-9'});assert.equal(response.statusCode,307);assert.equal(new URL(response.headers.location).pathname,'/__flumen_cdn/'+prefix+'a.js');assert.equal(response.headers['cache-control'],'private, no-store');assert.ok(!response.headers.location.includes(grant));
+ }
+ assert.equal((await get('/a.js',{cookie},'HEAD')).statusCode,307);
+ assert.equal((await get('/__flumen_cdn/drafts/game_abcdef/4/build/a.js',{cookie})).statusCode,404);
+ const released=await get('/a.js',{host:pub});assert.equal(released.statusCode,307);assert.equal(new URL(released.headers.location).pathname,'/__flumen_cdn/games/game_abcdef/3/a.js');visible=false;assert.equal((await get('/a.js',{host:pub})).statusCode,404);
+ const expired=signPreviewToken(prefix,env.authSecret,Date.now()-7200000);assert.equal((await get('/a.js',{cookie:'__Host-flumen_preview='+expired})).statusCode,404);
+});

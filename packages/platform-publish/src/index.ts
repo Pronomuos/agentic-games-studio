@@ -1,3 +1,5 @@
+import { createObjectStorageClient, usesObjectStorage } from "./object-storage.js";
+export { createObjectStorageClient, objectStorageOptions, usesObjectStorage, assertObjectStorageConfigured } from "./object-storage.js";
 import { mkdirSync } from "node:fs";
 import { stat, unlink } from "node:fs/promises";
 import { join } from "node:path";
@@ -12,6 +14,7 @@ import { gameDto, publishFields } from "./games.js";
 
 export type PublishConfig = {
   releaseStorage: string; r2AccountId: string; r2AccessKeyId: string; r2SecretAccessKey: string;
+  gcsAccessKeyId?: string; gcsSecretAccessKey?: string;
   uploadBucket: string; releaseBucket: string; localUploadsRoot: string; localReleasesRoot: string;
   playBaseUrl: string; webPublicUrl: string; authSecret?: string; gamePreviewDomain?: string;
 };
@@ -41,7 +44,7 @@ export function createPublishService(env: PublishConfig, enqueuePublish: (gameId
 
   let objectStorage: S3Client | undefined;
   function storage() {
-    objectStorage ??= new S3Client({ region: "auto", endpoint: `https://${env.r2AccountId}.r2.cloudflarestorage.com`, credentials: { accessKeyId: env.r2AccessKeyId, secretAccessKey: env.r2SecretAccessKey } });
+    objectStorage ??= createObjectStorageClient(env);
     return objectStorage;
   }
 
@@ -54,7 +57,7 @@ export function createPublishService(env: PublishConfig, enqueuePublish: (gameId
   }
 
   async function removeSupersededUpload(gameId: string, generation: number, kind: "source" | "static") {
-    if (env.releaseStorage === "r2") {
+    if (usesObjectStorage(env.releaseStorage)) {
       await storage().send(new DeleteObjectCommand({ Bucket: env.uploadBucket, Key: uploadKey(gameId, generation, kind) }));
     } else {
       await unlink(localUploadPath(gameId, generation, kind)).catch(() => undefined);
@@ -103,7 +106,7 @@ export function createPublishService(env: PublishConfig, enqueuePublish: (gameId
     const extension = contentType === "image/jpeg" ? "jpg" : contentType.split("/")[1];
     const key = `thumbnails/${gameId}/${digest(bytes.toString("base64"))}.${extension}`;
     let url: string;
-    if (env.releaseStorage === "r2") {
+    if (usesObjectStorage(env.releaseStorage)) {
       await storage().send(new PutObjectCommand({ Bucket: env.releaseBucket, Key: key, Body: bytes, ContentType: contentType }));
       url = `${env.playBaseUrl.replace(/\/$/, "")}/${key}`;
     } else {
@@ -163,7 +166,7 @@ export function createPublishService(env: PublishConfig, enqueuePublish: (gameId
     if (!current.publishKind || !current.publishSha256) return { error: "upload_not_ready" as const };
     let size: number | undefined;
     try {
-      size = env.releaseStorage === "r2"
+      size = usesObjectStorage(env.releaseStorage)
         ? (await storage().send(new HeadObjectCommand({ Bucket: env.uploadBucket, Key: uploadKey(gameId, generation, current.publishKind) }))).ContentLength
         : (await stat(localUploadPath(gameId, generation, current.publishKind))).size;
     } catch { return { error: "upload_not_ready" as const }; }
@@ -257,7 +260,7 @@ export function createPublishService(env: PublishConfig, enqueuePublish: (gameId
         void enqueueArtifactCleanup(supersededPrefix).catch(() => undefined);
       }
     }
-    const uploadUrl = !body.ingestInput && env.releaseStorage === "r2" && selected.publishStatus === "uploading"
+    const uploadUrl = !body.ingestInput && usesObjectStorage(env.releaseStorage) && selected.publishStatus === "uploading"
       ? await getSignedUrl(
         storage() as unknown as Parameters<typeof getSignedUrl>[0],
         new PutObjectCommand({ Bucket: env.uploadBucket, Key: uploadKey(selected.id, selected.publishGeneration, selected.publishKind!), ContentType: "application/zip",
@@ -269,7 +272,7 @@ export function createPublishService(env: PublishConfig, enqueuePublish: (gameId
     return {
       game: selected,
       upload: !body.ingestInput && selected.publishStatus === "uploading"
-        ? env.releaseStorage === "r2"
+        ? usesObjectStorage(env.releaseStorage)
           ? { method: "PUT" as const, url: uploadUrl, contentType: "application/zip", direct: true, completePath: `/api/games-upload/games/${selected.id}/publish/complete` }
           : { method: "PUT" as const, url: `/api/games-upload/games/${selected.id}/publish/archive`, contentType: "application/zip", direct: false }
         : undefined,

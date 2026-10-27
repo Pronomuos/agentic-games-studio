@@ -13,3 +13,6 @@
 
 /data/preview-tls/
 /data/game-edge/
+
+# Private Google Cloud CDN signing and interoperability credentials
+/data/gcp-cdn/

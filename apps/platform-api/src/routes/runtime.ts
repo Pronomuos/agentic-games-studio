@@ -1,4 +1,5 @@
-import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { createObjectStorageClient } from "@flumen/platform-publish";
+import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -140,7 +141,7 @@ export function registerRuntimeRoutes(app: FastifyInstance, db: PlatformDb, auth
       });
     }
     const versions = await db.query.runtimeVersions.findMany({ where: and(eq(runtimeVersions.nodeId, nodeId), inArray(runtimeVersions.desired, ["running", "stopped", "deleted"])) });
-    const objectStorage = new S3Client({ region: "auto", endpoint: `https://${env.r2AccountId}.r2.cloudflarestorage.com`, credentials: { accessKeyId: env.r2AccessKeyId, secretAccessKey: env.r2SecretAccessKey } });
+    const objectStorage = createObjectStorageClient(env);
     const desired = [];
     for (const version of versions) {
       if (version.desired !== "running" || !version.bundleKey) continue;
