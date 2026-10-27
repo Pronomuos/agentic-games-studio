@@ -34,7 +34,7 @@ python3 infra/caddy/preview_tls.py issue
 python3 infra/caddy/preview_tls.py enable
 ```
 
-Issuance uses Let's Encrypt and accepts its ACME terms; run only when authorized for this domain. It does not activate links. The helper verifies the exact wildcard SAN, lifetime, trusted chain, and matching private key, then stores the pair in an immutable fingerprint directory.
+Issuance discovers DNS authorities through public resolvers and checks authoritative TXT propagation. It skips the optional recursive TXT propagation gate because cloud resolvers can retain a negative response after REG.RU creates the record; authoritative checks and the CA's DNS-01 validation stay enabled. Issuance uses Let's Encrypt and accepts its ACME terms; run only when authorized for this domain. It does not activate links. The helper verifies the exact wildcard SAN, lifetime, trusted chain, and matching private key, then stores the pair in an immutable fingerprint directory.
 
 Activation validates DNS, writes the generated Caddy import, validates the full configuration, ensures certificate mounts exist in the Caddy container, reloads it, and checks trusted HTTPS on a random unknown game (404 expected). Only then does it set the single PLATFORM_GAME_PREVIEW_DOMAIN field and recreate the API, waiting for health. Other .env settings are preserved. Failures restore the prior field and generated import. Initial Caddy recreation causes a brief ingress restart; subsequent renewals reload without recreation.
 

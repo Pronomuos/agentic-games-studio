@@ -119,7 +119,9 @@ def issue(state, domain, email):
             raise RuntimeError('configure_private_registrar_credentials_first')
     acme = state / 'acme'
     acme.mkdir(exist_ok=True, mode=0o700)
-    args = ['docker', 'run', '--rm', '--user', f'{os.getuid()}:{os.getgid()}', '--env', 'REGRU_USERNAME_FILE=/credentials/username', '--env', 'REGRU_PASSWORD_FILE=/credentials/password', '--env', 'REGRU_PROPAGATION_TIMEOUT=300', '--mount', f'type=bind,src={credentials},dst=/credentials,readonly', '--mount', f'type=bind,src={acme},dst=/acme', IMAGE, '--log.format', 'json', 'run', '--path', '/acme', '--cert.name', 'flumen-games-wildcard', '--no-random-sleep', '--accept-tos', '--dns', 'regru', '--domains', '*.' + domain, '--email', email]
+    # GCP's recursive resolver can cache NXDOMAIN after TXT creation. Require
+    # authoritative propagation; the CA still performs the real DNS-01 validation.
+    args = ['docker', 'run', '--rm', '--user', f'{os.getuid()}:{os.getgid()}', '--env', 'REGRU_USERNAME_FILE=/credentials/username', '--env', 'REGRU_PASSWORD_FILE=/credentials/password', '--env', 'REGRU_PROPAGATION_TIMEOUT=600', '--mount', f'type=bind,src={credentials},dst=/credentials,readonly', '--mount', f'type=bind,src={acme},dst=/acme', IMAGE, '--log.format', 'json', 'run', '--path', '/acme', '--cert.name', 'flumen-games-wildcard', '--no-random-sleep', '--accept-tos', '--dns', 'regru', '--dns.resolvers', '1.1.1.1:53', '--dns.resolvers', '8.8.8.8:53', '--dns.propagation.disable-rns', '--domains', '*.' + domain, '--email', email]
     result = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=ROOT, timeout=1100)
     # Provider diagnostics can contain account identifiers. Keep them private.
     atomic_write(state / 'last-run.log', result.stdout)
