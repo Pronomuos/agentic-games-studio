@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { cp, mkdir, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { CopyObjectCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { CopyObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { and, eq, sql } from "drizzle-orm";
@@ -10,6 +10,7 @@ import { activateRuntimeVersion, creatorFollows, games, notifications, runtimeLo
 import { signPreviewToken, verifyPreviewToken, previewExpiry, previewLink } from "@flumen/platform-publish";
 import { byteRange } from "../byte-range.js";
 import { env } from "../env.js";
+import { readStoredAsset } from "./asset-storage.js";
 import { id, slugify } from "../ids.js";
 
 export class DraftError extends Error { constructor(public code: string, public status = 409) { super(code); } }
@@ -58,14 +59,13 @@ export async function storeDraftMedia(id: string, path: string, extension: strin
 }
 export async function readPrivateAsset(key: string, range?: string) {
   if (env.releaseStorage === "r2") {
-    const object = await storage().send(new GetObjectCommand({ Bucket: env.uploadBucket, Key: key, ...(range ? { Range: range } : {}) }));
-    return { body: object.Body, length: object.ContentLength, contentType: object.ContentType, contentRange: object.ContentRange, encoding: object.ContentEncoding };
+    return readStoredAsset(env.uploadBucket, key, range);
   }
   const file = join(env.localUploadsRoot, key); const info = await stat(file);
   let requested: ReturnType<typeof byteRange>;
   try { requested = byteRange(range, info.size); } catch { throw new DraftError("invalid_range", 416); }
   const start = requested?.start ?? 0, end = requested?.end ?? info.size - 1;
-  return { body: createReadStream(file, { start, end }), length: end - start + 1, contentType: undefined, contentRange: range ? `bytes ${start}-${end}/${info.size}` : undefined, encoding: undefined };
+  return { cache: "bypass", body: createReadStream(file, { start, end }), length: end - start + 1, contentType: undefined, contentRange: range ? `bytes ${start}-${end}/${info.size}` : undefined, encoding: undefined };
 }
 
 /** Copy only immutable private revision files. Public pointers change later in a DB transaction. */

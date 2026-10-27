@@ -63,6 +63,8 @@ def verify_certificate(cert, key, domain, ca_file=None):
 def config(domain, fingerprint):
     return f'''*.{domain} {{
     tls /etc/caddy/preview-tls/{fingerprint}/fullchain.pem /etc/caddy/preview-tls/{fingerprint}/privkey.pem
+    @compressible_game not header Range *
+    encode @compressible_game zstd gzip
     header {{
         Strict-Transport-Security "max-age=31536000; includeSubDomains"
         >X-Content-Type-Options nosniff

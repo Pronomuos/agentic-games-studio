@@ -38,6 +38,7 @@ export const env = {
   releaseStorage: optional("PLATFORM_RELEASE_STORAGE", "local"),
   localUploadsRoot: optional("PLATFORM_LOCAL_UPLOADS_ROOT", new URL("../../../data/platform-uploads", import.meta.url).pathname),
   localReleasesRoot: optional("PLATFORM_LOCAL_RELEASES_ROOT", new URL("../../../data/platform-releases", import.meta.url).pathname),
+  assetCacheBytes: Number(optional("PLATFORM_ASSET_CACHE_BYTES", "134217728")),
   r2AccountId: process.env.R2_ACCOUNT_ID ?? "",
   r2AccessKeyId: process.env.R2_ACCESS_KEY_ID ?? "",
   r2SecretAccessKey: process.env.R2_SECRET_ACCESS_KEY ?? "",
@@ -55,6 +56,7 @@ export const env = {
 };
 
 export function assertPlatformConfigured() {
+  if (!Number.isSafeInteger(env.assetCacheBytes) || env.assetCacheBytes < 0 || env.assetCacheBytes > 1073741824) throw new Error("Invalid PLATFORM_ASSET_CACHE_BYTES");
   if (env.gamePreviewDomain && !isValidPreviewDomain(env.gamePreviewDomain)) throw new Error("Invalid PLATFORM_GAME_PREVIEW_DOMAIN");
   for (const limit of [env.archiveLimit, env.maxExtractedBytes, env.maxFiles]) {
     if (!Number.isSafeInteger(limit) || limit <= 0) throw new Error("Invalid platform upload limits");
