@@ -1,6 +1,6 @@
 # Cloudflare delivery for existing R2 games
 
-Status: implemented and tested locally; not enabled in production. The production route remains VM → R2 until Cloudflare access, DNS migration and the certificate option are approved and configured.
+Status: superseded by the selected [Google Cloud delivery](gcp-game-cdn.md). The Cloudflare implementation was tested locally but never enabled in production. Production now uses private GCS and Google Cloud CDN; this document preserves the earlier alternative and is not the current activation procedure.
 
 ## Request flow
 
