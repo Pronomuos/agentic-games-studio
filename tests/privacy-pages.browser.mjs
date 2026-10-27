@@ -15,7 +15,7 @@ try {
     let body = null;
     if(path === '/api/auth/get-session') body = { user:{ id:'test-auth',name:'Test User',email:'test@example.invalid',image:null } };
     else if(path === '/api/studio/profile') body = { userId:'test-user',handle:'testuser',displayName:'Test User' };
-    else if(path === '/api/service-information') body = { publisherName:'',publisherAddress:'',hostingLocations:'',emailProvider:'',published:false,effectiveDate:null };
+    else if(path === '/api/service-information') body = { publisherName:'',hostingLocations:'',emailProvider:'',published:false,effectiveDate:null };
     else if(path === '/api/privacy/measurement') { if(route.request().method()==='POST') enabled=route.request().postDataJSON().enabled; body={enabled}; }
     else if(path === '/api/studio/devices') body = [{id:'test-device',name:'Test publishing tool',scopes:['games:read','games:publish'],lastUsedAt:null,revokedAt:revoked?'2026-10-25':null}];
     else if(path === '/api/studio/devices/test-device') { revoked=true;body={revoked:true}; }

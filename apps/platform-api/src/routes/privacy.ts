@@ -4,13 +4,12 @@ import { env } from "../env.js";
 export function registerPrivacyRoutes(app: FastifyInstance) {
   app.get("/api/service-information", async (_request, reply) => {
     const publisherName = process.env.PLATFORM_PUBLISHER_NAME?.trim() || "ROMAN RESHETNIKOV";
-    const publisherAddress = process.env.PLATFORM_PUBLISHER_ADDRESS?.trim() ?? "";
     const hostingLocations = process.env.PLATFORM_HOSTING_LOCATIONS?.trim() ?? "";
     const emailProvider = process.env.PLATFORM_EMAIL_PROVIDER?.trim() ?? "";
     const published = process.env.PLATFORM_LEGAL_PUBLISHED === "true";
-    return reply.header("Cache-Control", "no-store").send({ publisherName, publisherAddress, hostingLocations, emailProvider,
+    return reply.header("Cache-Control", "no-store").send({ publisherName, hostingLocations, emailProvider,
       supportEmail: "support@flumen.tech", effectiveDate: published ? process.env.PLATFORM_LEGAL_EFFECTIVE_DATE ?? null : null,
-      published: published && Boolean(publisherName && publisherAddress && hostingLocations && emailProvider),
+      published: published && Boolean(publisherName && hostingLocations && emailProvider),
     });
   });
   app.get("/api/privacy/measurement", async request => ({ enabled: request.cookies.flumen_measurement_optout !== "1" }));

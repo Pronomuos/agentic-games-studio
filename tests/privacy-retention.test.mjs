@@ -10,7 +10,7 @@ import { installPrivacyErrorHandler, privacyLogger } from '../apps/platform-api/
 test('legal publication requires real public facts and operations attestation', () => {
   assert.doesNotThrow(() => assertLegalConfiguration({}));
   assert.throws(() => assertLegalConfiguration({ PLATFORM_LEGAL_PUBLISHED: 'true' }), /PUBLISHER_NAME/);
-  const config = { PLATFORM_LEGAL_PUBLISHED: 'true', PLATFORM_PUBLISHER_NAME: 'Test Publisher', PLATFORM_PUBLISHER_ADDRESS: 'Correspondence address', PLATFORM_HOSTING_LOCATIONS: 'Confirmed regions', PLATFORM_EMAIL_PROVIDER: 'Mail provider', PLATFORM_LEGAL_EFFECTIVE_DATE: '2026-10-25' };
+  const config = { PLATFORM_LEGAL_PUBLISHED: 'true', PLATFORM_PUBLISHER_NAME: 'Test Publisher', PLATFORM_HOSTING_LOCATIONS: 'Confirmed regions', PLATFORM_EMAIL_PROVIDER: 'Mail provider', PLATFORM_LEGAL_EFFECTIVE_DATE: '2026-10-25' };
   assert.throws(() => assertLegalConfiguration(config), /Verify backup/);
   assert.doesNotThrow(() => assertLegalConfiguration({ ...config, PLATFORM_PRIVACY_OPERATIONS_VERIFIED: 'true' }));
 });

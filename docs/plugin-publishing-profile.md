@@ -14,7 +14,7 @@ Use Personal and its project when creating the submission. Do not use the previo
 
 Use `ROMAN RESHETNIKOV` for `developerName` in the plugin package. The public directory name is determined by the verified identity selected in the upload form. Keep Flumen as the product brand. The public service-information endpoint and information pages use the confirmed individual name; deployment configuration may explicitly override it for a future verified publisher.
 
-The working upload dialog establishes access to the next submission step; it does not establish review approval, regional eligibility, or completed production/privacy operations. No country or address is inferred from this identity. Keep legal documents in draft until remaining facts and operations in `privacy-operations.md` are confirmed.
+The working upload dialog establishes access to the next submission step; it does not establish review approval, regional eligibility, or completed production/privacy operations. No country is inferred from this identity. A postal address is not required by the application configuration; any applicable disclosure requirement must be assessed separately. Keep legal documents in draft until remaining facts and operations in `privacy-operations.md` are confirmed.
 
 No upload, submission, or publication has been performed by this local change. The prior support draft about an empty identities response describes the Flumen organization, not Personal. Do not send it as an unresolved blocker to submission through Personal.
 
