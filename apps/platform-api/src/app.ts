@@ -12,6 +12,7 @@ import { createAuth } from "./auth.js";
 import { authIssuer, forwardAuthHandler } from "./auth-forward.js";
 import { assertPlatformConfigured, env } from "./env.js";
 import { registerWorldDraftRoutes } from "./routes/world-drafts.js";
+import { registerGameEdgeRoutes } from "./routes/game-edge.js";
 import { registerAssetRoutes } from "./routes/assets.js";
 import { registerGamesUploadRoutes } from "./routes/games-upload.js";
 import { registerPublicRoutes } from "./routes/public.js";
@@ -68,10 +69,12 @@ export async function createPlatformApp() {
   registerAuthProxy(app, auth);
   // await registerLegacyAuthRoutes(app, db);
 
-  registerAssetRoutes(app, async (gameId, prefix) => {
+  const canReadPublicVersion = async (gameId: string, prefix: string) => {
     const [game] = await db.select({ id: games.id }).from(games).where(and(eq(games.id, gameId), eq(games.artifactPrefix, prefix), inArray(games.visibility, ["public", "unlisted"]), isNotNull(games.publishedAt))).limit(1);
     return Boolean(game);
-  });
+  };
+  registerAssetRoutes(app, canReadPublicVersion);
+  registerGameEdgeRoutes(app, canReadPublicVersion);
   registerPublicRoutes(app, db, auth);
   registerSocialRoutes(app, db, auth);
   registerGamesUploadRoutes(app, db, auth);

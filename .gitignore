@@ -20,3 +20,10 @@ infra/bin/
 /data/preview-tls/
 
 __pycache__/
+
+# Local Cloudflare runtime state and Worker secrets
+**/.wrangler/
+**/.dev.vars
+**/.dev.vars.*
+
+/data/game-edge/

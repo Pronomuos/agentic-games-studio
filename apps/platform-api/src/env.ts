@@ -29,6 +29,7 @@ export const env = {
     "FLUMEN_GAMES_UPLOAD_RESOURCE_URL",
     `${optional("PLATFORM_API_PUBLIC_URL", "http://localhost:3200").replace(/\/$/, "")}/api/games-upload`,
   ),
+  gameEdgeToken: process.env.PLATFORM_GAME_EDGE_TOKEN ?? "",
   gamePreviewDomain: optional("PLATFORM_GAME_PREVIEW_DOMAIN", "").toLowerCase(),
   playBaseUrl: optional("PLATFORM_PLAY_BASE_URL", "http://localhost:3200/platform-assets"),
   authSecret: optional("PLATFORM_AUTH_SECRET", "development-only-platform-secret-change-me"),
@@ -56,6 +57,7 @@ export const env = {
 };
 
 export function assertPlatformConfigured() {
+  if (env.gameEdgeToken && env.gameEdgeToken.length < 32) throw new Error("Invalid PLATFORM_GAME_EDGE_TOKEN");
   if (!Number.isSafeInteger(env.assetCacheBytes) || env.assetCacheBytes < 0 || env.assetCacheBytes > 1073741824) throw new Error("Invalid PLATFORM_ASSET_CACHE_BYTES");
   if (env.gamePreviewDomain && !isValidPreviewDomain(env.gamePreviewDomain)) throw new Error("Invalid PLATFORM_GAME_PREVIEW_DOMAIN");
   for (const limit of [env.archiveLimit, env.maxExtractedBytes, env.maxFiles]) {
