@@ -221,7 +221,9 @@ class Google:
             key = private_json('cdn-key.json', {'keyName': 'flumen-v1', 'keyValue': base64.urlsafe_b64encode(secrets.token_bytes(16)).decode()})
         if key['keyName'] not in bucket.get('cdnPolicy', {}).get('signedUrlKeyNames', []):
             self.wait(self.call('POST', bucket['selfLink'] + '/addSignedUrlKey', key))
-        number = self.call('GET', f'https://cloudresourcemanager.googleapis.com/v1/projects/{self.project}')['projectNumber']
+        number = cert['name'].split('/')[1]
+        if not number.isdigit():
+            number = subprocess.check_output(['gcloud', 'projects', 'describe', self.project, '--format=value(projectNumber)'], text=True).strip()
         self.member('roles/storage.objectViewer', f'serviceAccount:service-{number}@cloud-cdn-fill.iam.gserviceaccount.com')
         neg = self.ensure(global_base + '/networkEndpointGroups', {'name': NAME + '-origin', 'networkEndpointType': 'INTERNET_FQDN_PORT', 'defaultPort': 443})
         endpoints = self.call('POST', neg['selfLink'] + '/listNetworkEndpoints', {})

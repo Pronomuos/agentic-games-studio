@@ -2,6 +2,12 @@ import { createHmac } from "node:crypto";
 import { safeDraftPath } from "@flumen/shared";
 
 export const CDN_PATH = "/__flumen_cdn/";
+/** A stale DNS answer can still route a signed alias to the VM. Existing game
+ * authorization remains mandatory; the signature itself never grants origin access. */
+export function isGcpCdnFallback(path: string) {
+  const url = new URL(path, "https://origin.invalid");
+  return url.pathname.startsWith(CDN_PATH) && url.searchParams.has("Signature");
+}
 export type GcpCdnConfig = { releaseStorage: string; gcpCdnHosts: string[]; gcpCdnKeyName: string; gcpCdnKey: string };
 export function validateGcpCdnConfig(config: GcpCdnConfig, domain: string) {
   if (!config.gcpCdnHosts.length) return;

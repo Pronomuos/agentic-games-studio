@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHmac } from 'node:crypto';
-import { gameAssetSuffix, gcpCdnRedirect, validateGcpCdnConfig } from '../apps/platform-api/src/gcp-cdn.ts';
+import { gameAssetSuffix, gcpCdnRedirect, validateGcpCdnConfig, isGcpCdnFallback } from '../apps/platform-api/src/gcp-cdn.ts';
 import { objectStorageOptions, assertObjectStorageConfigured, readUploadArchiveHead } from '../packages/platform-publish/src/object-storage.ts';
 process.env.PLATFORM_DATABASE_URL ??= 'postgresql://flumen:flumen@127.0.0.1:1/unused';
 const {default:Fastify}=await import('../apps/platform-api/node_modules/fastify/fastify.js');
@@ -73,4 +73,10 @@ test('owner-requested artifact cleanup covers GCS and retained R2 copies and val
   calls.length=0;await removeArtifactPrefix('games/game_abcdef/3');assert.deepEqual(calls.filter(c=>c.name==='DeleteObjectsCommand').map(c=>c.Bucket),['new','old-release']);
   calls.length=0;await assert.rejects(removeArtifactPrefix('games/../private'),/invalid_cleanup_prefix/);assert.equal(calls.length,0);
  }finally{Object.assign(worker,saved);S3Client.prototype.send=original}
+});
+
+test('old DNS answers fall back to authorized VM delivery without a redirect loop',()=>{
+ assert.equal(isGcpCdnFallback('/__flumen_cdn/drafts/game_abcdef/3/build/a.js?Expires=1&Signature=test'),true);
+ assert.equal(isGcpCdnFallback('/__flumen_cdn/drafts/game_abcdef/3/build/a.js'),false);
+ assert.equal(isGcpCdnFallback('/assets/a.js?Signature=test'),false);
 });
