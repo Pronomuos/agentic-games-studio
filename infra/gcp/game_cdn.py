@@ -81,7 +81,7 @@ class Google:
                 detail = json.loads(error.read() or '{}').get('error', {})
             except ValueError:
                 detail = {'message': 'non_json_response'}
-            raise RuntimeError(f'Google API {error.code}: {detail.get("message", "request_failed")}') from None
+            raise RuntimeError(f'Google API {error.code}: {("request_failed" if body and any(k.lower() in ("keyvalue", "password", "secret") for k in body) else detail.get("message", "request_failed"))}') from None
 
     def wait(self, operation):
         if not operation:
