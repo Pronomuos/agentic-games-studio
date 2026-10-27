@@ -49,6 +49,7 @@ export function assertPlatformWorkerConfigured() {
     if (env.nodeEnv === "production" && !env.runtimePublicUrl.startsWith("https://")) throw new Error("Runtime origin must use HTTPS");
   }
   if (env.nodeEnv !== "production") return;
+  if ((process.env.PLATFORM_AUTH_SECRET ?? "").length < 32) throw new Error("Production privacy cleanup requires PLATFORM_AUTH_SECRET for email deletion matching");
   if (!env.e2bApiKey || !env.e2bCreatorBuildTemplateId) throw new Error("Production source builds require E2B; local builds are forbidden");
   assertObjectStorageConfigured(env);
   if (!env.uploadBucket || !env.releaseBucket) {

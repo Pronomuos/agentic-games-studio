@@ -2,6 +2,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Icon } from "./Icon";
 import { useAuth } from "../state/auth";
 import { useNotifications } from "../state/notifications";
+import { LegalLinks } from "./LegalLinks";
 
 export function AppSidebar() {
   const { pathname } = useLocation();
@@ -22,6 +23,6 @@ export function AppSidebar() {
       {item.icon === "profile" ? <span className="world-nav-avatar">{session?.user.image ? <img src={session.user.image} alt="" /> : session?.user.name.slice(0, 1) ?? <Icon name="users" />}</span> : <Icon name={item.icon} />}<span>{item.label}</span>
     </Link>)}</nav>
     <div className="world-sidebar-secondary"><button type="button" className={pathname.startsWith("/workspace") ? "is-active" : ""} aria-current={pathname.startsWith("/workspace") ? "page" : undefined} onClick={() => guarded("/workspace")}><Icon name="studio" />Workspace</button><button type="button" className={pathname === "/notifications" ? "is-active" : ""} aria-current={pathname === "/notifications" ? "page" : undefined} onClick={() => guarded("/notifications")}><Icon name="bell" /><span>Notifications</span>{session && unread > 0 && <span className="notification-nav-count" aria-label={`${unread} unread`}>{unread > 99 ? "99+" : unread}</span>}</button></div>
-    <div className="world-sidebar-bottom"><p>Explore. Publish. Share.</p><small>© 2026 Flumen</small></div>
+    <div className="world-sidebar-bottom"><p>Explore. Publish. Share.</p><small>© 2026 Flumen</small><LegalLinks /><Link to="/settings/privacy">Privacy & connections</Link></div>
   </aside>;
 }

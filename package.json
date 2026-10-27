@@ -61,7 +61,9 @@
     "test:http-mcp": "pnpm --filter @flumen/shared build && pnpm --filter @flumen/platform-db build && pnpm --filter @flumen/platform-publish build && node --import tsx --test tests/http-mcp.test.mjs tests/publish-recovery.integration.test.mjs",
     "test:game-origins": "pnpm --filter @flumen/shared build && pnpm --filter @flumen/platform-db build && pnpm --filter @flumen/platform-publish build && node --import tsx --test tests/isolated-preview.test.mjs tests/asset-cache.test.mjs && python3 tests/preview_tls_test.py",
     "test:game-origins:https": "node --import tsx tests/isolated-preview-https.mjs",
-    "test:game-edge": "pnpm --filter @flumen/shared build && pnpm --filter @flumen/game-edge typecheck && pnpm --filter @flumen/game-edge build && node --import tsx --test tests/game-edge.test.mjs && node --import tsx tests/game-edge.integration.mjs"
+    "test:game-edge": "pnpm --filter @flumen/shared build && pnpm --filter @flumen/game-edge typecheck && pnpm --filter @flumen/game-edge build && node --import tsx --test tests/game-edge.test.mjs && node --import tsx tests/game-edge.integration.mjs",
+    "test:privacy": "pnpm --filter @flumen/platform-db build && node --import tsx --test --test-force-exit tests/privacy-retention.test.mjs && node --test tests/privacy-recovery.test.mjs",
+    "test:gcp-cdn": "pnpm --filter @flumen/shared build && pnpm --filter @flumen/platform-db build && pnpm --filter @flumen/platform-publish build && node --import tsx --test tests/gcp-cdn.test.mjs && python3 tests/gcp_cdn_test.py"
   },
   "devDependencies": {
     "e2b": "^2.20.0",

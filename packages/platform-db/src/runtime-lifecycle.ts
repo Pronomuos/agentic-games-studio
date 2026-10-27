@@ -27,7 +27,7 @@ export async function reserveRuntime(tx: RuntimeTransaction, versionId: string, 
 export async function tombstoneRuntime(tx: RuntimeTransaction, gameId: string) {
   await runtimeLock(tx);
   await tx.update(runtimeServices).set({ mode: "deleted", encryptedSecrets: null, updatedAt: new Date() }).where(eq(runtimeServices.gameId, gameId));
-  await tx.update(runtimeVersions).set({ desired: "deleted", serving: false }).where(eq(runtimeVersions.gameId, gameId));
+  await tx.update(runtimeVersions).set({ desired: "deleted", serving: false, logs: "", error: null, metrics: null }).where(eq(runtimeVersions.gameId, gameId));
 }
 
 export async function activateRuntimeVersion(tx: RuntimeTransaction, gameId: string, id: string) {

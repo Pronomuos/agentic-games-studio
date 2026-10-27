@@ -1,5 +1,4 @@
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
-import { redactRequestUrl } from "./isolated-preview.js";
 import { registerMcpRoutes } from "./routes/mcp.js";
 import { registerRuntimeRoutes } from "./routes/runtime.js";
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
@@ -20,6 +19,8 @@ import { registerSocialRoutes } from "./routes/social.js";
 import { registerStudioRoutes } from "./routes/studio.js";
 import { ensureFlumenCliOAuthClient } from "./ensure-flumen-cli-client.js";
 import { trustedProxy } from "./proxy-trust.js";
+import { installPrivacyErrorHandler, privacyLogger } from "./privacy-logger.js";
+import { registerPrivacyRoutes } from "./routes/privacy.js";
 // Legacy email+code auth (flumen_backend-style) — disabled until SMTP flow is ready.
 // import { registerLegacyAuthRoutes } from "./routes/auth-legacy.js";
 
@@ -45,7 +46,8 @@ function registerAuthProxy(
 
 export async function createPlatformApp() {
   assertPlatformConfigured();
-  const app = Fastify({ logger: { redact: { paths: ["req.url", "req.headers.authorization", "req.headers.cookie"], censor: (value, path) => path.at(-1) === "url" && typeof value === "string" ? redactRequestUrl(value) : "[REDACTED]" } }, trustProxy: trustedProxy(env.trustedProxyCidrs), bodyLimit: env.archiveLimit, routerOptions: { maxParamLength: 512 } });
+  const app = Fastify({ logger: privacyLogger, trustProxy: trustedProxy(env.trustedProxyCidrs), bodyLimit: env.archiveLimit, routerOptions: { maxParamLength: 512 } });
+  installPrivacyErrorHandler(app);
   const corsOrigins = [env.webPublicUrl, new URL(env.gamesUploadResourceUrl).origin].filter(Boolean);
   await app.register(cors, { origin: corsOrigins.length ? corsOrigins : true, credentials: true });
   await app.register(formbody);
@@ -73,7 +75,7 @@ export async function createPlatformApp() {
     const [game] = await db.select({ id: games.id }).from(games).where(and(eq(games.id, gameId), eq(games.artifactPrefix, prefix), inArray(games.visibility, ["public", "unlisted"]), isNotNull(games.publishedAt))).limit(1);
     return Boolean(game);
   };
-  registerAssetRoutes(app, canReadPublicVersion);
+  registerAssetRoutes(app, canReadPublicVersion, db);
   registerGameEdgeRoutes(app, canReadPublicVersion);
   registerPublicRoutes(app, db, auth);
   registerSocialRoutes(app, db, auth);
@@ -82,5 +84,6 @@ export async function createPlatformApp() {
   registerWorldDraftRoutes(app, db, auth);
   registerRuntimeRoutes(app, db, auth);
   registerMcpRoutes(app, db);
+  registerPrivacyRoutes(app);
   return app;
 }

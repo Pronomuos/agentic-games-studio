@@ -82,7 +82,7 @@ export async function launchServer(desired: DesiredServer, dataRoot: string): Pr
     }
     throw new Error("server_health_timeout");
   } catch (error) {
-    target.logs = await docker(["logs", "--tail", "100", name]).catch(() => "");
+    target.logs = await docker(["logs", "--since", "720h", "--tail", "100", name]).catch(() => "");
     await stopServer(target);
     // execFile messages/stderr may contain secret-bearing argv or signed URLs.
     const message = error instanceof Error ? error.message : "server_start_failed";

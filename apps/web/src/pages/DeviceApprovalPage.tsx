@@ -5,6 +5,7 @@ import { DeviceLookupError, loadDeviceStatus, type DeviceStatus } from "../lib/d
 import { useAuth } from "../state/auth";
 import { AccessCard, AccessPermissions } from "../components/AccessCard";
 import { Icon } from "../components/Icon";
+import { TermsNotice } from "../components/TermsNotice";
 
 function deviceError(cause: unknown) {
   if (cause instanceof DeviceLookupError) return cause.message;
@@ -49,6 +50,7 @@ export function DeviceApprovalPage() {
       <div className="access-account"><span className="world-comment-avatar">{avatar ? <img src={avatar} alt="" /> : session.user.name.slice(0, 1)}</span><span>Signed in as {profile?.handle ? `@${profile.handle}` : session.user.email}</span></div>
       {error && <p className="access-error" role="alert">{error}</p>}
       <div className="access-actions"><button type="button" className="world-button primary-world" disabled={busy} onClick={() => void respond(true)}>{busy ? "Saving…" : "Allow access"}</button><button type="button" className="world-button" disabled={busy} onClick={() => void respond(false)}>Cancel</button></div>
+      <TermsNotice connection />
     </> : <><h1>{error ? "Couldn't connect" : "This request is no longer pending."}</h1><p className={error ? "access-error" : ""} role={error ? "alert" : undefined}>{error || "Start a new connection in your AI assistant or terminal."}</p><button type="button" className="world-button" onClick={() => setRetry(retry + 1)}>Try again</button></>}
   </AccessCard>;
 }

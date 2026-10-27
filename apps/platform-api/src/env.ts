@@ -2,6 +2,7 @@ import { validateGcpCdnConfig } from "./gcp-cdn.js";
 import { assertObjectStorageConfigured } from "@flumen/platform-publish";
 import { isValidPreviewDomain } from "@flumen/platform-publish";
 import { DEFAULT_GAME_ARCHIVE_BYTES, DEFAULT_GAME_EXTRACTED_BYTES, DEFAULT_GAME_FILE_COUNT } from "@flumen/shared";
+import { assertLegalConfiguration } from "./legal-configuration.js";
 
 function required(name: string) {
   const value = process.env[name];
@@ -68,6 +69,7 @@ export function assertPlatformConfigured() {
   if (env.gameEdgeToken && env.gameEdgeToken.length < 32) throw new Error("Invalid PLATFORM_GAME_EDGE_TOKEN");
   if (!Number.isSafeInteger(env.assetCacheBytes) || env.assetCacheBytes < 0 || env.assetCacheBytes > 1073741824) throw new Error("Invalid PLATFORM_ASSET_CACHE_BYTES");
   if (env.gamePreviewDomain && !isValidPreviewDomain(env.gamePreviewDomain)) throw new Error("Invalid PLATFORM_GAME_PREVIEW_DOMAIN");
+  assertLegalConfiguration(process.env);
   for (const limit of [env.archiveLimit, env.maxExtractedBytes, env.maxFiles]) {
     if (!Number.isSafeInteger(limit) || limit <= 0) throw new Error("Invalid platform upload limits");
   }

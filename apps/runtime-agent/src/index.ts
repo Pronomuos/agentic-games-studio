@@ -27,7 +27,7 @@ while (!stopping) {
     const reports: Record<string, unknown>[] = [];
     for (const target of servers.values()) {
       const running = await docker(["inspect", "--format", "{{.State.Running}}", target.name]).catch(() => "false");
-      target.logs = await docker(["logs", "--tail", "100", target.name]).catch(() => "");
+      target.logs = await docker(["logs", "--since", "720h", "--tail", "100", target.name]).catch(() => "");
       const stats = await docker(["stats", "--no-stream", "--format", "{{json .}}", target.name]).then(value => JSON.parse(value)).catch(() => null);
       target.metrics = { connections: target.sockets.size + (target.activeRequests ?? 0), cpuPercent: stats ? parseFloat(stats.CPUPerc) || 0 : 0, memoryMiB: stats ? (() => { const match = /^([\d.]+)([A-Za-z]+)/.exec(stats.MemUsage); return match ? Number(match[1]) * (match[2] === "GiB" ? 1024 : match[2] === "KiB" ? 1 / 1024 : 1) : 0; })() : 0 };
       if (running === "true") {

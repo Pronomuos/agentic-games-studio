@@ -130,10 +130,13 @@ export function registerRuntimeRoutes(app: FastifyInstance, db: PlatformDb, auth
       if (!report || typeof report.id !== "string" || !states.has(report.state)) continue;
       const version = await db.query.runtimeVersions.findFirst({ where: and(eq(runtimeVersions.id, report.id), eq(runtimeVersions.nodeId, nodeId)) });
       if (!version) continue;
-      const service = await db.query.runtimeServices.findFirst({ where: eq(runtimeServices.gameId, version.gameId) });
-      const secrets = service?.encryptedSecrets ? decryptRuntimeSecrets(version.gameId, service.encryptedSecrets) : {};
       await db.transaction(async tx => {
         await runtimeLock(tx);
+        const service = await tx.query.runtimeServices.findFirst({ where: eq(runtimeServices.gameId, version.gameId) });
+        // Deleted servers can still report until their five-minute control lease expires.
+        // Ignore their payload; secrets were erased and can no longer be used for redaction.
+        if (!service || service.mode === "deleted") return;
+        const secrets = service.encryptedSecrets ? decryptRuntimeSecrets(version.gameId, service.encryptedSecrets) : {};
         await tx.update(runtimeVersions).set({ state: report.state, serving: Boolean(report.serving) && service?.activeVersionId === version.id && version.desired === "running", error: typeof report.error === "string" ? redactRuntimeLog(report.error.slice(0, 1000), secrets) : null, logs: redactRuntimeLog(typeof report.logs === "string" ? report.logs : "", secrets), metrics: report.metrics ?? {}, reportedAt: new Date() }).where(eq(runtimeVersions.id, version.id));
         if (report.idle && service?.activeVersionId === version.id && service.mode === "auto" && Number.isFinite(report.lastActivity)) {
           await tx.update(runtimeVersions).set({ desired: "stopped", serving: false }).where(and(eq(runtimeVersions.id, version.id), sql`${runtimeVersions.wakeRequestedAt} <= ${new Date(report.lastActivity!)}`));

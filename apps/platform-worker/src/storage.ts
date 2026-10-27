@@ -50,7 +50,7 @@ export async function uploadArtifactDirectory(root: string, prefix: string, buck
           ContentLength: size,
           ContentType: headers.contentType,
           ...(headers.contentEncoding ? { ContentEncoding: headers.contentEncoding } : {}),
-          CacheControl: prefix.startsWith("drafts/") ? "private, no-store" : "public, max-age=31536000, immutable",
+          CacheControl: "private, no-store",
         }));
         bytes += size;
       } catch (error) {
@@ -82,8 +82,8 @@ export async function uploadGameArtifact(root: string, gameId: string, generatio
 }
 
 export function validArtifactPrefix(prefix: string) {
-  return /^runtime\/game_[a-f0-9]+\/srv_game_[a-f0-9]+_\d+$/.test(prefix)
-    || /^games\/game_[a-f0-9]+\/\d+$/.test(prefix)
+  return /^runtime\/game_[a-f0-9]+(?:\/srv_game_[a-f0-9]+_\d+)?$/.test(prefix)
+    || /^games\/game_[a-f0-9]+(?:\/\d+)?$/.test(prefix)
     || /^drafts\/game_[a-f0-9]+(?:\/\d+\/build)?$/.test(prefix)
     || /^previews\/game_[a-f0-9]+$/.test(prefix)
     || /^thumbnails\/game_[a-f0-9]+$/.test(prefix)
@@ -96,11 +96,12 @@ function cleanupBucket(prefix: string) {
 }
 
 function localCleanupRoot(prefix: string) {
-  return (prefix.startsWith("uploads/") || prefix.startsWith("drafts/")) ? env.localUploadsRoot : env.localReleasesRoot;
+  return (prefix.startsWith("uploads/") || prefix.startsWith("drafts/") || prefix.startsWith("runtime/")) ? env.localUploadsRoot : env.localReleasesRoot;
 }
 
 export async function removeArtifactPrefix(prefix: string | null | undefined) {
-  if (!prefix || !validArtifactPrefix(prefix)) return;
+  if (!prefix) return;
+  if (!validArtifactPrefix(prefix)) throw new Error("invalid_cleanup_prefix");
   const objectStorage = storageClient();
   if (!objectStorage) {
     if (prefix.startsWith("uploads/")) {
@@ -108,8 +109,9 @@ export async function removeArtifactPrefix(prefix: string | null | undefined) {
       let names: string[];
       try {
         names = readdirSync(env.localUploadsRoot);
-      } catch {
-        return;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+        throw error;
       }
       await Promise.all(names.filter((name) => name.startsWith(`${gameId}.`)).map((name) => rm(join(env.localUploadsRoot, name), { force: true })));
       return;
@@ -126,7 +128,10 @@ export async function removeArtifactPrefix(prefix: string | null | undefined) {
       ContinuationToken: continuationToken,
     }));
     const objects = (listed.Contents ?? []).flatMap((item) => item.Key ? [{ Key: item.Key }] : []);
-    if (objects.length) await objectStorage.send(new DeleteObjectsCommand({ Bucket: bucket, Delete: { Objects: objects } }));
+    if (objects.length) {
+      const deleted = await objectStorage.send(new DeleteObjectsCommand({ Bucket: bucket, Delete: { Objects: objects } }));
+      if (deleted.Errors?.length) throw new Error("storage_delete_incomplete");
+    }
     continuationToken = listed.IsTruncated ? listed.NextContinuationToken : undefined;
   } while (continuationToken);
 }
