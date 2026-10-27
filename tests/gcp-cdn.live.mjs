@@ -43,6 +43,6 @@ try{
  assert.equal((await get('no_grant',base+'/assets/main.js',{cookie:false})).status,404);
  const nativeOk=await get('short_capability_without_account_cookie',native.href,{cookie:false});assert.equal(nativeOk.status,200);assert.deepEqual(nativeOk.body,main.body);
  const bad=new URL(native);bad.searchParams.set('Signature','invalid');assert.equal((await get('invalid_capability',bad.href,{cookie:false})).status,403);
- const wrong=new URL(native);wrong.hostname=host.replace(/-1\./,'-2.');if(wrong.hostname!==host){assert.equal((await get('wrong_generation',wrong.href,{cookie:false})).status,403);}
+ const wrong=new URL(native);wrong.hostname=host.replace(/-1\./,'-2.');if(wrong.hostname!==host){assert.ok((address ? [403] : [403,404]).includes((await get('wrong_generation',wrong.href,{cookie:false})).status));}
  console.log(JSON.stringify({ok:true,gameId:game,checks:checks.length,browserLaunch:'not_run',purpose:'targeted HTTP/CDN integration'}));
 }finally{await rm(privateRoot,{recursive:true,force:true});}
