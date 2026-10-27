@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
+import { CookieChoices } from "./components/CookieChoices";
 import { AuthModal } from "./components/AuthModal";
 import { Layout } from "./components/Layout";
 import { NotificationsPage } from "./pages/NotificationsPage";
@@ -63,7 +64,7 @@ export default function App() {
       <Layout>
         <Routes>
           <Route path="/" element={<HomeRoute />} />
-          {(["about", "support", "privacy", "terms"] as const).map(kind => <Route key={kind} path={`/${kind}`} element={<InformationPage kind={kind} />} />)}
+          {(["about", "support", "privacy", "terms", "cookies", "acceptable-use", "security", "legal"] as const).map(kind => <Route key={kind} path={`/${kind}`} element={<InformationPage kind={kind} />} />)}
           <Route path="/settings/privacy" element={<PrivacySettingsPage />} />
           <Route path="/play" element={<LegacyWorldRedirect />} />
           <Route path="/friends" element={<Navigate to="/subscriptions" replace />} />
@@ -90,6 +91,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Layout>
+      <CookieChoices />
       <AuthModal />
     </>
   );

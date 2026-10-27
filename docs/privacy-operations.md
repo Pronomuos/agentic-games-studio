@@ -1,6 +1,6 @@
 # Privacy operations and release checks
 
-This change prepares public information pages, durable game deletion, verified support-driven account deletion and age-based maintenance. Do not set `PLATFORM_LEGAL_PUBLISHED=true` until the factual and operational checks below pass. Default pages remain marked as drafts while outstanding factual and operational details are confirmed. The publisher name is ROMAN RESHETNIKOV; hosting locations are not inferred from the publishing identity.
+This change prepares public information pages, durable game deletion, self-service and verified support-driven account deletion and age-based maintenance. Do not set `PLATFORM_LEGAL_PUBLISHED=true` until the factual and operational checks below pass. Default pages remain marked as drafts while outstanding factual and operational details are confirmed. The publisher name is ROMAN RESHETNIKOV; hosting locations are not inferred from the publishing identity.
 
 ## Rollout
 
@@ -16,9 +16,15 @@ This change prepares public information pages, durable game deletion, verified s
 
 ## Age and sign-in model
 
-Flumen uses a 16+ eligibility model with acceptance through continued use, following the publicly documented Vercel pattern. Terms require any higher local minimum age and parental/guardian permission for users under 18. Privacy explains how underage-account reports are handled. Sign-in and connection approval show direct Terms/Privacy links and a short eligibility notice; Google OAuth, OAuth consent and device approval retain their existing flows.
+Flumen uses a 16+ eligibility model with acceptance through continued use, following the publicly documented Vercel pattern. Terms require any higher local minimum age and parental/guardian permission where required by applicable law. Privacy explains how underage-account reports are handled. Sign-in and connection approval show direct Terms/Privacy links and a short eligibility notice; Google OAuth, OAuth consent and device approval retain their existing flows.
 
 There is no date-of-birth field, identity-document collection, independent age verification or parental-consent dashboard in this implementation. Do not describe the notice or Google sign-in as verified proof of age, or claim this alone establishes compliance in every country. Evaluate safeguards against the actual audience and social features before release. Review underage-account reports received at support@flumen.tech and use the verified account deletion process below when appropriate, after establishing account ownership or another authorized basis for removal. This does not authorize deleting an account based only on an unverified third-party report.
+
+## Browser choices and self-service deletion
+
+Optional launch counting is off unless `flumen_measurement=allow`; legacy `flumen_measurement_optout=1` still overrides an allow choice. The cookie banner and Privacy & connections use the same same-origin preference endpoint. No launch row or visitor cookie is created before consent. Rejecting clears the visitor identifier; the essential preference cookie lasts one year. This does not disable security logs or storage controlled by individual worlds.
+
+Privacy & connections exposes account deletion after explicit review and typing `DELETE MY ACCOUNT`. The API accepts only a verified signed-in browser session persisted in PostgreSQL, created within the last ten minutes. Publishing Bearer tokens, revoked/expired sessions, stale sessions, cross-origin requests and incorrect confirmations cannot delete an account. Reauthentication signs out and returns through the existing sign-in flow. The endpoint calls the same durable transaction as the support script; file removal and backup expiry remain asynchronous. Do not test this on real user accounts.
 
 ## Verified account deletion process
 
