@@ -16,11 +16,11 @@ export function gameAssetSuffix(path: string, prefix: string) {
   return key?.startsWith(prefix) ? safeDraftPath(key.slice(prefix.length)) : null;
 }
 /** This capability authorizes one immutable file on one game host, for at most 60s. */
-export function gcpCdnRedirect(config: GcpCdnConfig, host: string, key: string, grantExpires?: number, now = Date.now()) {
+export function gcpCdnRedirect(config: GcpCdnConfig, host: string, key: string, grantExpires?: number, now = Date.now(), serviceWorker = false) {
   if (config.releaseStorage !== "gcs" || !config.gcpCdnHosts.length
     || !config.gcpCdnHosts.some(allowed => allowed === "*" || allowed === host)) return null;
   // Preserve document URLs, navigation and HTML base paths. Only asset bytes bypass the VM.
-  if (/\.html?(?:\.(?:gz|br))?$/i.test(key)) return null;
+  if (serviceWorker || /\.html?(?:\.(?:gz|br))?$/i.test(key)) return null;
   const expires = Math.floor(Math.min(now + 60_000, grantExpires ?? Infinity) / 1000);
   if (expires <= Math.floor(now / 1000)) return null;
   const target = `https://${host}${CDN_PATH}${key.split("/").map(encodeURIComponent).join("/")}?Expires=${expires}&KeyName=${config.gcpCdnKeyName}`;

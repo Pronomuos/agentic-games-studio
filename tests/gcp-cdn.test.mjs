@@ -23,6 +23,7 @@ test('Google CDN signature matches the documented padded HMAC-SHA1 format and ca
  assert.equal(new URL(gcpCdnRedirect(config,host,prefix+'a.js',undefined,now)).searchParams.get('Expires'),'1700000060');assert.equal(gcpCdnRedirect(config,host,prefix+'a.js',now-1,now),null);
 });
 test('disabled delivery and HTML never redirect; aliases cannot cross game, generation or storage class',()=>{
+ assert.equal(gcpCdnRedirect(config,host,prefix+'sw.js',undefined,Date.now(),true),null);
  assert.equal(gcpCdnRedirect({...config,gcpCdnHosts:[]},host,prefix+'a.js'),null);assert.equal(gcpCdnRedirect(config,'g-abcdef-4.'+domain,prefix+'a.js'),null);assert.equal(gcpCdnRedirect(config,host,prefix+'index.html'),null);assert.equal(gcpCdnRedirect(config,host,prefix+'page.html.gz'),null);
  assert.equal(gameAssetSuffix('/__flumen_cdn/'+prefix+'css/theme.css',prefix),'css/theme.css');assert.equal(gameAssetSuffix('/assets/file%20name.js',prefix),'assets/file name.js');
  for(const path of ['/__flumen_cdn/games/game_abcdef/3/a.js','/__flumen_cdn/drafts/game_abcdef/4/build/a.js','/__flumen_cdn/'+prefix+'../secret','/__flumen_cdn/'+prefix+'a%252fsecret','/__flumen_cdn/'+prefix+'a%00.js'])assert.equal(gameAssetSuffix(path,prefix),null);
@@ -58,4 +59,18 @@ test('migration fallback accepts only an existing archive after GCS 404; authori
   await assert.rejects(readUploadArchiveHead({...env,legacyR2UploadBucket:''},primary,key),e=>e===missing);
   const present=await readUploadArchiveHead(env,{send:async()=>({ContentLength:456})},key);assert.equal(present.bucket,'new');assert.equal(present.head.ContentLength,456);assert.equal(calls,1);
  }finally{S3Client.prototype.send=original}
+});
+
+test('owner-requested artifact cleanup covers GCS and retained R2 copies and validates prefix first',async()=>{
+ const {S3Client}=await import('../packages/platform-publish/node_modules/@aws-sdk/client-s3/dist-cjs/index.js');
+ const {env:worker}=await import('../apps/platform-worker/src/env.ts');
+ const {removeArtifactPrefix}=await import('../apps/platform-worker/src/storage.ts');
+ const saved={...worker},original=S3Client.prototype.send,calls=[];
+ Object.assign(worker,{releaseStorage:'gcs',uploadBucket:'new',releaseBucket:'new',gcsAccessKeyId:'gcs-test',gcsSecretAccessKey:'test',r2AccountId:'legacy',r2AccessKeyId:'r2-test',r2SecretAccessKey:'test',legacyR2UploadBucket:'old-upload',legacyR2ReleaseBucket:'old-release'});
+ S3Client.prototype.send=async function(command){calls.push({name:command.constructor.name,...command.input});return command.constructor.name==='ListObjectsV2Command'?{Contents:[{Key:command.input.Prefix+'a.js'}]}:{}};
+ try{
+  await removeArtifactPrefix('drafts/game_abcdef/3/build');assert.deepEqual(calls.filter(c=>c.name==='DeleteObjectsCommand').map(c=>c.Bucket),['new','old-upload']);
+  calls.length=0;await removeArtifactPrefix('games/game_abcdef/3');assert.deepEqual(calls.filter(c=>c.name==='DeleteObjectsCommand').map(c=>c.Bucket),['new','old-release']);
+  calls.length=0;await assert.rejects(removeArtifactPrefix('games/../private'),/invalid_cleanup_prefix/);assert.equal(calls.length,0);
+ }finally{Object.assign(worker,saved);S3Client.prototype.send=original}
 });

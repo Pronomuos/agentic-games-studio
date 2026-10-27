@@ -1,5 +1,5 @@
 import { createObjectStorageClient, usesObjectStorage, readUploadArchiveHead } from "./object-storage.js";
-export { createObjectStorageClient, objectStorageOptions, usesObjectStorage, assertObjectStorageConfigured, readUploadArchiveHead } from "./object-storage.js";
+export { createObjectStorageClient, objectStorageOptions, usesObjectStorage, assertObjectStorageConfigured, readUploadArchiveHead, legacyObjectStorageClient } from "./object-storage.js";
 import { mkdirSync } from "node:fs";
 import { stat, unlink } from "node:fs/promises";
 import { join } from "node:path";

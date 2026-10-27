@@ -55,7 +55,7 @@ export function draftDto(game: typeof games.$inferSelect) {
 }
 export async function storeDraftMedia(id: string, path: string, extension: string, contentType: string) {
   const key = `drafts/${id}/media/${randomUUID()}.${extension}`;
-  if (usesObjectStorage(env.releaseStorage)) await storage().send(new PutObjectCommand({ Bucket: env.uploadBucket, Key: key, Body: createReadStream(path), ContentType: contentType, CacheControl: env.releaseStorage === "gcs" ? "private, no-store, no-transform" : "private, no-store" }));
+  if (usesObjectStorage(env.releaseStorage)) await storage().send(new PutObjectCommand({ Bucket: env.uploadBucket, Key: key, Body: createReadStream(path), ContentType: contentType, CacheControl: "private, no-store" }));
   else { const target = join(env.localUploadsRoot, key); await mkdir(join(target, ".."), { recursive: true }); await cp(path, target); }
   return key;
 }
@@ -77,7 +77,7 @@ export async function promoteDraft(id: string, d: WorldDraft) {
   const copy = async (source: string, target: string) => {
     if (usesObjectStorage(env.releaseStorage)) {
       const headers = releaseContentHeaders(target);
-      await storage().send(new CopyObjectCommand({ Bucket: env.releaseBucket, CopySource: `${env.uploadBucket}/${source.split("/").map(encodeURIComponent).join("/")}`, Key: target, CacheControl: env.releaseStorage === "gcs" ? "private, no-store, no-transform" : "private, no-store", MetadataDirective: "REPLACE", ContentType: headers.contentType, ...(headers.contentEncoding ? { ContentEncoding: headers.contentEncoding } : {}) }));
+      await storage().send(new CopyObjectCommand({ Bucket: env.releaseBucket, CopySource: `${env.uploadBucket}/${source.split("/").map(encodeURIComponent).join("/")}`, Key: target, CacheControl: env.releaseStorage === "gcs" && headers.contentEncoding ? "private, no-store, no-transform" : "private, no-store", MetadataDirective: "REPLACE", ContentType: headers.contentType, ...(headers.contentEncoding ? { ContentEncoding: headers.contentEncoding } : {}) }));
     }
     else { await mkdir(join(env.localReleasesRoot, target, ".."), { recursive: true }); await cp(join(env.localUploadsRoot, source), join(env.localReleasesRoot, target)); }
   };

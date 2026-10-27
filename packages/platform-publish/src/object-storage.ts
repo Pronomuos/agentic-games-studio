@@ -3,7 +3,7 @@ import { S3Client, type S3ClientConfig } from "@aws-sdk/client-s3";
 export type ObjectStorageConfig = {
   releaseStorage: string;
   r2AccountId: string; r2AccessKeyId: string; r2SecretAccessKey: string;
-  legacyR2UploadBucket?: string;
+  legacyR2UploadBucket?: string; legacyR2ReleaseBucket?: string;
   gcsAccessKeyId?: string; gcsSecretAccessKey?: string;
 };
 export const usesObjectStorage = (kind: string) => kind === "r2" || kind === "gcs";
@@ -29,12 +29,18 @@ export function assertObjectStorageConfigured(env: ObjectStorageConfig) {
   if (env.releaseStorage === "gcs") {
     if (!env.gcsAccessKeyId || !env.gcsSecretAccessKey) throw new Error("GCS HMAC credentials (GCS_ACCESS_KEY_ID, GCS_SECRET_ACCESS_KEY) are required in production");
   }
-  if ((env.releaseStorage === "r2" || env.legacyR2UploadBucket) && (!env.r2AccountId || !env.r2AccessKeyId || !env.r2SecretAccessKey)) {
+  if ((env.releaseStorage === "r2" || env.legacyR2UploadBucket || env.legacyR2ReleaseBucket) && (!env.r2AccountId || !env.r2AccessKeyId || !env.r2SecretAccessKey)) {
     throw new Error("R2 credentials (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY) are required in production");
   }
 }
 
 const legacyClients = new WeakMap<ObjectStorageConfig, S3Client>();
+export function legacyObjectStorageClient(env: ObjectStorageConfig) {
+  if (env.releaseStorage !== "gcs" || (!env.legacyR2UploadBucket && !env.legacyR2ReleaseBucket)) return undefined;
+  let legacy = legacyClients.get(env);
+  if (!legacy) { legacy = createObjectStorageClient({ ...env, releaseStorage: "r2" }); legacyClients.set(env, legacy); }
+  return legacy;
+}
 /** Honor presigned R2 archive PUTs issued before migration; never fall back for served game files. */
 export async function readUploadArchiveHead(env: ObjectStorageConfig & { uploadBucket: string; legacyR2UploadBucket?: string }, primary: S3Client, key: string) {
   const { HeadObjectCommand } = await import("@aws-sdk/client-s3");
@@ -43,8 +49,7 @@ export async function readUploadArchiveHead(env: ObjectStorageConfig & { uploadB
     if ((error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode !== 404
       || env.releaseStorage !== "gcs" || !env.legacyR2UploadBucket
       || !/^uploads\/game_[a-f0-9]+\/[1-9][0-9]*\/(source|artifact)\.zip$/.test(key)) throw error;
-    let legacy = legacyClients.get(env);
-    if (!legacy) { legacy = createObjectStorageClient({ ...env, releaseStorage: "r2" }); legacyClients.set(env, legacy); }
+    const legacy = legacyObjectStorageClient(env)!;
     return { client: legacy, bucket: env.legacyR2UploadBucket, head: await legacy.send(new HeadObjectCommand({ Bucket: env.legacyR2UploadBucket, Key: key })) };
   }
 }
