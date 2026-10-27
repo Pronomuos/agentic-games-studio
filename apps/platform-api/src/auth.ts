@@ -121,13 +121,13 @@ export function createAuth(db: PlatformDb) {
 
 export type PlatformAuth = ReturnType<typeof createAuth>;
 
-export async function getAuthSession(request: FastifyRequest, auth: PlatformAuth) {
+export async function getAuthSession(request: FastifyRequest, auth: PlatformAuth, disableCookieCache = false) {
   const headers = new Headers();
   for (const [key, value] of Object.entries(request.headers)) {
     if (typeof value === "string") headers.set(key, value);
     else if (Array.isArray(value)) for (const item of value) headers.append(key, item);
   }
-  return auth.api.getSession({ headers });
+  return auth.api.getSession({ headers, query: { disableCookieCache } });
 }
 
 export async function availableHandle(db: PlatformDb, name: string) {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createHmac } from 'node:crypto';
 import { mkdtemp, mkdir, writeFile, readFile, rm, utimes } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -10,7 +11,7 @@ import { installPrivacyErrorHandler, privacyLogger } from '../apps/platform-api/
 test('legal publication requires real public facts and operations attestation', () => {
   assert.doesNotThrow(() => assertLegalConfiguration({}));
   assert.throws(() => assertLegalConfiguration({ PLATFORM_LEGAL_PUBLISHED: 'true' }), /PUBLISHER_NAME/);
-  const config = { PLATFORM_LEGAL_PUBLISHED: 'true', PLATFORM_PUBLISHER_NAME: 'Test Publisher', PLATFORM_PUBLISHER_ADDRESS: 'Correspondence address', PLATFORM_HOSTING_LOCATIONS: 'Confirmed regions', PLATFORM_EMAIL_PROVIDER: 'Mail provider', PLATFORM_LEGAL_EFFECTIVE_DATE: '2026-10-25' };
+  const config = { PLATFORM_LEGAL_PUBLISHED: 'true', PLATFORM_PUBLISHER_NAME: 'Test Publisher', PLATFORM_HOSTING_LOCATIONS: 'Confirmed regions', PLATFORM_EMAIL_PROVIDER: 'Mail provider', PLATFORM_LEGAL_EFFECTIVE_DATE: '2026-10-25' };
   assert.throws(() => assertLegalConfiguration(config), /Verify backup/);
   assert.doesNotThrow(() => assertLegalConfiguration({ ...config, PLATFORM_PRIVACY_OPERATIONS_VERIFIED: 'true' }));
 });
@@ -57,18 +58,79 @@ test('privacy maintenance and deletion on an isolated PostgreSQL database', { sk
   }
   await seed();
 
-  await t.test('privacy preferences are same-origin and opt-out skips detailed launch collection', async () => {
+  await t.test('launch counting requires an explicit choice, respects legacy rejection and can be withdrawn', async () => {
     const { registerPrivacyRoutes } = await import('../apps/platform-api/src/routes/privacy.ts');
     const { registerPublicRoutes } = await import('../apps/platform-api/src/routes/public.ts');
     const app = Fastify(); await app.register(require('@fastify/cookie'));
-    registerPrivacyRoutes(app); registerPublicRoutes(app, db, { api: { getSession: async () => null } });
-    assert.equal((await app.inject({ method:'POST', url:'/api/privacy/measurement',headers:{origin:'https://foreign.invalid'},payload:{enabled:false} })).statusCode,403);
-    const optout = await app.inject({ method:'POST',url:'/api/privacy/measurement',headers:{origin:'http://localhost:5180'},payload:{enabled:false} });
-    assert.equal(optout.statusCode,200);assert.match(optout.headers['set-cookie'][0],/flumen_measurement_optout=1/);
-    const response = await app.inject({method:'POST',url:'/api/games/game_aabb/plays',headers:{cookie:'flumen_measurement_optout=1'},payload:{}});
-    assert.deepEqual(response.json(),{counted:false});
+    const auth = { api: { getSession: async () => null } };
+    registerPrivacyRoutes(app, db, auth); registerPublicRoutes(app, db, auth);
+    assert.deepEqual((await app.inject({url:'/api/privacy/measurement'})).json(),{enabled:false,choice:null});
+    assert.equal((await app.inject({ method:'POST', url:'/api/privacy/measurement',headers:{origin:'https://foreign.invalid'},payload:{enabled:true} })).statusCode,403);
+    assert.equal((await app.inject({ method:'POST', url:'/api/privacy/measurement',headers:{origin:'http://localhost:5180'},payload:{enabled:'yes'} })).statusCode,400);
+    for (const cookie of ['', 'flumen_measurement=deny', 'flumen_measurement_optout=1', 'flumen_measurement=allow; flumen_measurement_optout=1']) {
+      const response = await app.inject({method:'POST',url:'/api/games/game_aabb/plays',headers:cookie?{cookie}:{},payload:{}});
+      assert.deepEqual(response.json(),{counted:false}); assert.equal(response.headers['set-cookie'],undefined);
+    }
     assert.equal((await sql`select count(*)::int n from platform_game_play_sessions`)[0].n,0);
+    const allow = await app.inject({method:'POST',url:'/api/privacy/measurement',headers:{origin:'http://localhost:5180'},payload:{enabled:true}});
+    assert.match(allow.headers['set-cookie'][0],/flumen_measurement=allow/);
+    assert.deepEqual((await app.inject({url:'/api/privacy/measurement',headers:{cookie:'flumen_measurement=allow'}})).json(),{enabled:true,choice:true});
+    const counted = await app.inject({method:'POST',url:'/api/games/game_aabb/plays',headers:{cookie:'flumen_measurement=allow'},payload:{}});
+    assert.deepEqual(counted.json(),{counted:true});assert.match(counted.headers['set-cookie'],/flumen_visitor=/);
+    assert.equal((await sql`select count(*)::int n from platform_game_play_sessions`)[0].n,1);
+    const reject = await app.inject({method:'POST',url:'/api/privacy/measurement',headers:{origin:'http://localhost:5180'},payload:{enabled:false}});
+    assert.match(reject.headers['set-cookie'][0],/flumen_measurement=deny/);
+    assert.ok(reject.headers['set-cookie'].some(value=>/flumen_visitor=;/.test(value)));
+    assert.deepEqual((await app.inject({url:'/api/privacy/measurement',headers:{cookie:'flumen_measurement_optout=1'}})).json(),{enabled:false,choice:false});
     assert.equal((await app.inject({method:'POST',url:'/api/privacy/clear-visitor',headers:{origin:'https://foreign.invalid'},payload:{}})).statusCode,403);
+    await sql`delete from platform_game_play_sessions`; await app.close();
+  });
+
+  await t.test('self-service deletion requires a valid verified browser session, recent login, origin and exact confirmation', async () => {
+    const { registerPrivacyRoutes } = await import('../apps/platform-api/src/routes/privacy.ts');
+    const { createAuth } = await import('../apps/platform-api/src/auth.ts');
+    await sql`insert into platform_auth_users(id,name,email,email_verified) values ('self-delete-auth','Delete Test','self-delete@example.invalid',true),('unverified-delete-auth','Unverified','unverified-delete@example.invalid',false)`;
+    await sql`insert into platform_users(id,auth_user_id) values ('self-delete-user','self-delete-auth')`;
+    await sql`insert into platform_profiles(user_id,handle,display_name) values ('self-delete-user','selfdelete','Delete Test')`;
+    await sql`insert into platform_games(id,owner_id,title,slug,visibility,artifact_prefix) values ('game_selfdelete','self-delete-user','Self delete','self-delete','private','games/game_selfdelete/1')`;
+    await sql`insert into platform_auth_sessions(id,token,user_id,created_at,expires_at) values ('self-delete-session','self-delete-token','self-delete-auth',now(),now()+interval '1 day'),('unverified-delete-session','unverified-delete-token','unverified-delete-auth',now(),now()+interval '1 day')`;
+    const app=Fastify();await app.register(require('@fastify/cookie'));
+    registerPrivacyRoutes(app,db,createAuth(db));
+    const signedCookie = token => 'better-auth.session_token='+encodeURIComponent(token+'.'+createHmac('sha256',process.env.PLATFORM_AUTH_SECRET).update(token).digest('base64'));
+    const headers={origin:'http://localhost:5180',cookie:signedCookie('self-delete-token')};
+    const post = (override={},payload={confirmation:'DELETE MY ACCOUNT',accountId:'self-delete-auth'}) => app.inject({method:'POST',url:'/api/privacy/account',headers:{...headers,...override},payload});
+    assert.equal((await post({origin:'https://foreign.invalid'})).statusCode,403);
+    assert.equal((await post({cookie:''})).statusCode,401);
+    assert.equal((await post({authorization:'Bearer a-publishing-token'})).statusCode,401);
+    assert.equal((await post({cookie:'better-auth.session_token=forged-session'})).statusCode,401);
+    assert.equal((await post({cookie:signedCookie('unverified-delete-token')})).statusCode,401);
+    const overview=await app.inject({url:'/api/privacy/account',headers});
+    assert.equal(overview.statusCode,200);assert.deepEqual(overview.json(),{accountId:'self-delete-auth',worlds:1,canDelete:true});assert.equal(overview.headers['cache-control'],'no-store');
+    assert.equal((await post({}, {confirmation:'delete',accountId:'self-delete-auth'})).statusCode,400);
+    assert.equal((await post({}, {confirmation:'DELETE MY ACCOUNT',accountId:'other-auth'})).statusCode,409);
+    await sql`update platform_auth_sessions set created_at=now()-interval '11 minutes',updated_at=now() where id='self-delete-session'`;
+    assert.equal((await app.inject({url:'/api/privacy/account',headers})).json().canDelete,false);
+    assert.equal((await post()).json().error,'recent_sign_in_required');
+    await sql`update platform_auth_sessions set created_at=now()+interval '1 minute' where id='self-delete-session'`;
+    assert.equal((await post()).statusCode,403);
+    await sql`update platform_auth_sessions set created_at=now(),expires_at=now()-interval '1 minute' where id='self-delete-session'`;
+    assert.equal((await post()).statusCode,401);
+    await sql`insert into platform_auth_sessions(id,token,user_id,created_at,expires_at) values ('self-delete-session','self-delete-token','self-delete-auth',now(),now()+interval '1 day')`;
+    assert.equal((await sql`select count(*)::int n from platform_auth_users where id='self-delete-auth'`)[0].n,1);
+    const deletion=await post({}, {confirmation:'DELETE MY ACCOUNT',accountId:'self-delete-auth',userId:'other-auth'});
+    assert.equal(deletion.statusCode,200);assert.deepEqual(deletion.json(),{deleted:true});
+    for(const table of ['platform_auth_users','platform_auth_sessions','platform_users','platform_games']) {
+      const result=await sql.unsafe(`select count(*)::int n from ${table} where id = $1`,[{'platform_auth_users':'self-delete-auth','platform_auth_sessions':'self-delete-session','platform_users':'self-delete-user','platform_games':'game_selfdelete'}[table]]);
+      assert.equal(result[0].n,0,table);
+    }
+    assert.equal((await sql`select count(*)::int n from platform_privacy_account_deletions where auth_user_id='self-delete-auth'`)[0].n,1);
+    assert.ok((await sql`select count(*)::int n from platform_privacy_storage_cleanup where prefix like '%game_selfdelete%'`)[0].n>0);
+    assert.equal((await sql`select count(*)::int n from platform_games where id='game_ccdd'`)[0].n,1);
+    assert.equal((await post()).statusCode,401);
+    await sql`delete from platform_privacy_storage_cleanup where prefix like '%game_selfdelete%'`;
+    await sql`delete from platform_auth_users where id='unverified-delete-auth'`;
+    await sql`delete from platform_privacy_account_deletions where auth_user_id='self-delete-auth'`;
+    await sql`delete from platform_privacy_game_deletions where game_id='game_selfdelete'`;
     await app.close();
   });
 

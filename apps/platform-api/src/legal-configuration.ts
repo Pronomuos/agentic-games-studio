@@ -1,6 +1,6 @@
 export function assertLegalConfiguration(values: Record<string, string | undefined>) {
   if (values.PLATFORM_LEGAL_PUBLISHED !== "true") return;
-  for (const key of ["PLATFORM_PUBLISHER_NAME", "PLATFORM_PUBLISHER_ADDRESS", "PLATFORM_HOSTING_LOCATIONS", "PLATFORM_EMAIL_PROVIDER"]) {
+  for (const key of ["PLATFORM_PUBLISHER_NAME", "PLATFORM_HOSTING_LOCATIONS", "PLATFORM_EMAIL_PROVIDER"]) {
     const value = values[key]?.trim();
     if (!value || /to be confirmed|change_me|replace_with|\[|\]/i.test(value)) throw new Error(`Set public ${key} before publishing legal documents`);
   }

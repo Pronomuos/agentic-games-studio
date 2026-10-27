@@ -84,6 +84,6 @@ export async function createPlatformApp() {
   registerWorldDraftRoutes(app, db, auth);
   registerRuntimeRoutes(app, db, auth);
   registerMcpRoutes(app, db);
-  registerPrivacyRoutes(app);
+  registerPrivacyRoutes(app, db, auth);
   return app;
 }
