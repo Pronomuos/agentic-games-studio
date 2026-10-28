@@ -49,11 +49,12 @@ export const authApi = {
     method: "POST",
     body: JSON.stringify({ email, type, ...(oauthQuery ? { oauth_query: oauthQuery } : {}) }),
   }),
-  verifyEmail: (email: string, otp: string, oauthQuery?: string) => api("/api/auth/email-otp/verify-email", {
+  verifyEmail: (email: string, otp: string, password: string, oauthQuery?: string) => api("/api/auth/email-otp/verify-email", {
     method: "POST",
-    body: JSON.stringify({ email, otp, ...(oauthQuery ? { oauth_query: oauthQuery } : {}) }),
+    body: JSON.stringify({ email, otp, password, ...(oauthQuery ? { oauth_query: oauthQuery } : {}) }),
   }),
   resetPassword: (email: string, otp: string, password: string) => api("/api/auth/email-otp/reset-password", { method: "POST", body: JSON.stringify({ email, otp, password }) }),
+  requestPasswordReset: (email: string) => api("/api/auth/email-otp/request-password-reset", { method: "POST", body: JSON.stringify({ email }) }),
   google: () => api<{ url?: string }>("/api/auth/sign-in/social", { method: "POST", body: JSON.stringify({ provider: "google", callbackURL: window.location.href }) }),
   signOut: () => api("/api/auth/sign-out", { method: "POST", body: "{}" }),
 };

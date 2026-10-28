@@ -11,6 +11,10 @@
 .access-google { width:100%; display:flex; align-items:center; justify-content:center; gap:13px; padding:14px; min-height:50px; border:1px solid #d7dfe4; border-radius:8px; background:#fff; color:#222; font-size:15px; }
 .access-google:hover:enabled { background:#f8f9fa; }
 .access-google:disabled { opacity:.6; cursor:wait; }
+.access-code-option { margin-bottom:10px; }
+.access-mode-actions { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px 18px; margin-top:12px; }
+.access-mode-actions button { border:0; background:none; color:#315f4f; font:inherit; font-size:13px; padding:8px 0; text-align:left; cursor:pointer; }
+.access-mode-actions button:disabled { opacity:.6; cursor:not-allowed; }
 .access-little-world { display:flex; justify-content:center; align-items:flex-end; gap:16px; padding:42px 0 28px; color:#929eaa; }
 .access-little-world .icon:first-child { width:38px; height:38px; stroke-width:1.1; }
 .access-little-world .icon:last-child { width:31px; height:39px; stroke-width:1.1; }

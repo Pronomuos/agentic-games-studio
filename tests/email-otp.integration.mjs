@@ -34,7 +34,11 @@ test('email code sign-in uses real sessions, rotation, expiry, shared limits and
     const foreign=await app.inject({method:'POST',url:'/api/auth/email-otp/send-verification-otp',headers:{origin:'https://foreign.invalid'},payload:{email:'foreign@example.invalid',type:'sign-in'}});
     assert.equal(foreign.statusCode,403);assert.equal(messages.length,0);
   });
-  let sessionCookie,createdUser;
+  let sessionCookie,createdUser,passwordSessionCookie;
+  const cookies = response => [response.headers['set-cookie']].flat().filter(Boolean).map(value=>value.split(';')[0]).join('; ');
+  const passwordLogin = (email,password) => request('/sign-in/email',{email,password});
+  const resetRequest = email => request('/email-otp/request-password-reset',{email});
+  const reset = (email,otp,password) => request('/email-otp/reset-password',{email,otp,password});
   await t.test('new account is created only after a correct code; cookies establish a session',async()=>{
     const email='new@example.invalid';
     assert.equal((await send(' NEW@example.invalid ')).statusCode,200);
@@ -101,11 +105,99 @@ test('email code sign-in uses real sessions, rotation, expiry, shared limits and
     for(let i=0;i<3;i++){const r=await request('/email-otp/send-verification-otp',{email:`ip-${i}@example.invalid`,type:'sign-in'},ip);assert.equal(r.statusCode,200,r.body);}
     const blocked=await request('/email-otp/send-verification-otp',{email:'ip-blocked@example.invalid',type:'sign-in'},ip);assert.equal(blocked.statusCode,429);
   });
+  await t.test('password signup verifies email before login, hashes the password, and keeps both login methods',async()=>{
+    const email='password@example.invalid',password='A unique test passphrase 42';
+    const short=await request('/sign-up/email',{name:'Password Owner',email:'short@example.invalid',password:'short'});
+    assert.equal(short.statusCode,400);assert.equal((await sql`select count(*)::int n from platform_auth_users where email='short@example.invalid'`)[0].n,0);
+    const signup=await request('/sign-up/email',{name:'Password Owner',email:' Password@example.invalid ',password});
+    assert.equal(signup.statusCode,200,signup.body);assert.equal(signup.json().token,null);
+    const user=signup.json().user;assert.equal(user.emailVerified,false);assert.equal(messages.filter(m=>m.to===email).length,1);
+    assert.equal((await passwordLogin(email,password)).json().code,'EMAIL_NOT_VERIFIED');
+    const verification=otpFor(email);assert.equal((await login(email,verification)).statusCode,400,'verification code cannot sign in as a sign-in code');
+    const verified=await request('/email-otp/verify-email',{email,otp:verification,password});assert.equal(verified.statusCode,200,verified.body);assert.ok(cookies(verified));
+    assert.equal((await request('/email-otp/verify-email',{email,otp:verification,password})).statusCode,400);
+    const credential=(await sql`select password from platform_auth_accounts where user_id=${user.id} and provider_id='credential'`)[0];
+    assert.ok(credential.password&&!credential.password.includes(password));
+    assert.equal((await passwordLogin(email,'wrong test password')).statusCode,401);
+    const signed=await passwordLogin(' PASSWORD@example.invalid ',password);assert.equal(signed.statusCode,200,signed.body);assert.equal(signed.json().user.id,user.id);
+    passwordSessionCookie=cookies(signed);
+    const session=await app.inject({url:'/api/auth/get-session',headers:{cookie:passwordSessionCookie}});assert.equal(session.json().user.id,user.id);
+    await allowResend(email);await send(email);const byCode=await login(email,otpFor(email));assert.equal(byCode.statusCode,200,byCode.body);assert.equal(byCode.json().user.id,user.id);
+    assert.equal((await passwordLogin(email,password)).statusCode,200,'code login must preserve an already verified password');
+  });
+  await t.test('OTP and Google accounts can add a password through mailbox proof without creating a second account',async()=>{
+    for(const email of ['new@example.invalid','google@example.invalid']){
+      const original=(await sql`select id,name from platform_auth_users where email=${email}`)[0];
+      await allowResend(email);assert.equal((await resetRequest(email)).statusCode,200);
+      const code=otpFor(email),password='A second unique passphrase 73';
+      assert.equal((await reset(email,'123',password)).statusCode,400);
+      assert.equal((await reset(email,code,'too short')).statusCode,400,'weak passwords do not consume the reset code');
+      const result=await reset(email,code,password);assert.equal(result.statusCode,200,result.body);
+      assert.equal((await reset(email,code,password)).statusCode,400,'reset codes are single use');
+      const signed=await passwordLogin(email,password);assert.equal(signed.statusCode,200,signed.body);assert.equal(signed.json().user.id,original.id);assert.equal(signed.json().user.name,original.name);
+      assert.equal((await sql`select count(*)::int n from platform_auth_users where email=${email}`)[0].n,1);
+    }
+    assert.equal((await sql`select count(*)::int n from platform_auth_accounts where provider_id='google' and user_id='otp-google'`)[0].n,1);
+    assert.equal((await app.inject({url:'/api/auth/get-session',headers:{cookie:sessionCookie}})).json(),null,'password reset revokes existing sessions');
+    // The OAuth check below uses a fresh code session after password reset.
+    await allowResend('new@example.invalid');await send('new@example.invalid');sessionCookie=cookies(await login('new@example.invalid',otpFor('new@example.invalid')));
+  });
+  await t.test('password recovery rotates codes, rejects wrong purposes, and invalidates the old password and sessions',async()=>{
+    const email='password@example.invalid',nextPassword='A replacement passphrase 95';
+    await allowResend(email);await send(email);const signInCode=otpFor(email);
+    await allowResend(email);await resetRequest(email);const first=otpFor(email);
+    assert.equal((await reset(email,signInCode,nextPassword)).statusCode,400,'sign-in codes cannot change a password');
+    await allowResend(email);await resetRequest(email);const latest=otpFor(email);
+    if(first!==latest)assert.equal((await reset(email,first,nextPassword)).statusCode,400);
+    const results=await Promise.all([reset(email,latest,nextPassword),reset(email,latest,nextPassword)]);
+    assert.equal(results.filter(r=>r.statusCode===200).length,1,JSON.stringify(results.map(r=>r.json())));
+    assert.equal((await app.inject({url:'/api/auth/get-session',headers:{cookie:passwordSessionCookie}})).json(),null);
+    assert.equal((await passwordLogin(email,'A unique test passphrase 42')).statusCode,401);
+    const signed=await passwordLogin(email,nextPassword);assert.equal(signed.statusCode,200,signed.body);passwordSessionCookie=cookies(signed);
+  });
+  await t.test('all mail entry points share the address budget, including automatic signup verification',async()=>{
+    const email='throttled-signup@example.invalid';
+    assert.equal((await request('/sign-up/email',{name:'Limited',email,password:'A unique test passphrase 46'})).statusCode,200);
+    for(const [path,body] of [['/send-verification-email',{email}],['/email-otp/request-password-reset',{email}],['/forget-password/email-otp',{email}],['/email-otp/send-verification-otp',{email,type:'email-verification'}]]){
+      assert.equal((await request(path,body)).statusCode,429,path);
+    }
+    assert.equal(messages.filter(m=>m.to===email).length,1);
+    assert.equal((await request('/email-otp/verify-email',{email,otp:otpFor(email),password:'A unique test passphrase 46'})).statusCode,200,'throttled sends preserve the delivered code');
+  });
+  await t.test('signup and reset delivery errors are safe even when signup mail receives a cloned request',async()=>{
+    failure=true;
+    const email='signup-delivery-failure@example.invalid';
+    const signup=await request('/sign-up/email',{name:'Failure',email,password:'A unique test passphrase 66'});
+    assert.equal(signup.statusCode,503,signup.body);assert.equal(signup.json().code,'EMAIL_DELIVERY_FAILED');assert.ok(!signup.body.includes('SYNTHETIC_SMTP_SECRET'));
+    assert.equal((await sql`select count(*)::int n from platform_auth_verifications where identifier=${'email-verification-otp-'+email}`)[0].n,0);
+    await allowResend('password@example.invalid');const recovery=await resetRequest('password@example.invalid');
+    failure=false;assert.equal(recovery.statusCode,503,recovery.body);
+    assert.equal((await sql`select count(*)::int n from platform_auth_verifications where identifier='forget-password-otp-password@example.invalid'`)[0].n,0);
+  });
+  await t.test('email verification cannot activate a password pre-registered by another person',async()=>{
+    const email='preclaimed@example.invalid',unproven='A preclaimed password 36',ownerPassword='The actual owner password 57';
+    await request('/sign-up/email',{name:'Preclaimed',email,password:unproven});
+    const code=otpFor(email);
+    const refused=await request('/email-otp/verify-email',{email,otp:code,password:ownerPassword});
+    assert.equal(refused.statusCode,401,refused.body);
+    assert.equal((await passwordLogin(email,unproven)).json().code,'EMAIL_NOT_VERIFIED');
+    await allowResend(email);await resetRequest(email);
+    assert.equal((await reset(email,otpFor(email),ownerPassword)).statusCode,200);
+    assert.equal((await passwordLogin(email,unproven)).statusCode,401);
+    assert.equal((await passwordLogin(email,ownerPassword)).statusCode,200);
+  });
+  await t.test('unknown password recovery returns a neutral response and does not create an account or send mail',async()=>{
+    const count=messages.length,email='no-account@example.invalid';const result=await resetRequest(email);
+    assert.equal(result.statusCode,200,result.body);assert.equal(messages.length,count);
+    assert.equal((await sql`select count(*)::int n from platform_auth_users where email=${email}`)[0].n,0);
+    assert.equal((await sql`select count(*)::int n from platform_auth_verifications where identifier=${'forget-password-otp-'+email}`)[0].n,0);
+  });
   await t.test('OAuth can resume after the email code session and issue an authorization code',async()=>{
     const callback='https://chatgpt.com/connector_platform/oauth_redirect';
     const verifier=randomBytes(32).toString('base64url');const challenge=createHash('sha256').update(verifier).digest('base64url');
     const registered=await request('/oauth2/register',{client_name:'OTP integration test',redirect_uris:[callback],token_endpoint_auth_method:'none',grant_types:['authorization_code','refresh_token'],response_types:['code']});
     assert.equal(registered.statusCode,201,registered.body);const clientId=registered.json().client_id;
+    for(const cookie of [sessionCookie,passwordSessionCookie]) {
     const params=new URLSearchParams({client_id:clientId,redirect_uri:callback,response_type:'code',scope:'games:read games:publish offline_access',code_challenge:challenge,code_challenge_method:'S256',state:'otp-test'});
     const response=await app.inject({url:'/api/auth/oauth2/authorize?'+params.toString(),headers:{}});
     assert.ok([200,302,303].includes(response.statusCode),response.body);
@@ -113,12 +205,13 @@ test('email code sign-in uses real sessions, rotation, expiry, shared limits and
     assert.ok(location, response.body);
     const query=new URL(location,origin).searchParams;
     const oauthQuery=query.get('oauth_query')??query.toString();
-    const continued=await app.inject({method:'POST',url:'/api/auth/oauth2/continue',headers:{cookie:sessionCookie,origin},payload:{postLogin:true,oauth_query:oauthQuery}});
+    const continued=await app.inject({method:'POST',url:'/api/auth/oauth2/continue',headers:{cookie,origin},payload:{postLogin:true,oauth_query:oauthQuery}});
     assert.equal(continued.statusCode,200,continued.body);
     const consentQuery=new URL(continued.json().url??continued.json().redirect_uri,origin).searchParams;
     const finalQuery=consentQuery.get('oauth_query')??consentQuery.toString();
-    const consent=await app.inject({method:'POST',url:'/api/auth/oauth2/consent',headers:{cookie:sessionCookie,origin},payload:{accept:true,oauth_query:finalQuery}});
+    const consent=await app.inject({method:'POST',url:'/api/auth/oauth2/consent',headers:{cookie,origin},payload:{accept:true,oauth_query:finalQuery}});
     assert.equal(consent.statusCode,200,consent.body);
     const redirect=consent.json().url??consent.json().redirect_uri;assert.equal(new URL(redirect).origin,'https://chatgpt.com');assert.ok(new URL(redirect).searchParams.get('code'));
+    }
   });
 });
