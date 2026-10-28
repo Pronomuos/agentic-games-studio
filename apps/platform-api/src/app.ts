@@ -20,7 +20,7 @@ import { ensureFlumenCliOAuthClient } from "./ensure-flumen-cli-client.js";
 import { trustedProxy } from "./proxy-trust.js";
 import { installPrivacyErrorHandler, privacyLogger } from "./privacy-logger.js";
 import { registerPrivacyRoutes } from "./routes/privacy.js";
-// Legacy email+code auth (flumen_backend-style) — disabled until SMTP flow is ready.
+// Legacy JWT auth stays disabled; email codes use the Better Auth session endpoints.
 // import { registerLegacyAuthRoutes } from "./routes/auth-legacy.js";
 
 function registerAuthProxy(

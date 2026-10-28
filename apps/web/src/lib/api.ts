@@ -28,11 +28,13 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const contentType = response.headers.get("content-type") ?? "";
   if (response.status !== 204 && !contentType.includes("application/json")) throw new ApiError(502, "invalid_api_response");
   const data = response.status === 204 ? null : await response.json();
-  if (!response.ok) throw new ApiError(response.status, data?.error ?? `http_${response.status}`);
+  if (!response.ok) throw new ApiError(response.status, data?.code ?? data?.error ?? `http_${response.status}`);
   return data as T;
 }
 
 export const authApi = {
+  requestSignInCode: (email: string) => api<{ success: boolean }>("/api/auth/email-otp/send-verification-otp", { method: "POST", body: JSON.stringify({ email, type: "sign-in" }) }),
+  signInCode: (email: string, otp: string) => api("/api/auth/sign-in/email-otp", { method: "POST", body: JSON.stringify({ email, otp }) }),
   session: () => api<Session>("/api/auth/get-session"),
   profile: () => api<ViewerProfile>("/api/studio/profile"),
   signIn: (email: string, password: string, oauthQuery?: string) => api("/api/auth/sign-in/email", {

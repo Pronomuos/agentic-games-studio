@@ -1,4 +1,4 @@
-/** Disabled: not registered in app.ts until email+code auth is re-enabled. */
+/** Retired JWT routes. Email code sign-in uses Better Auth; do not register these routes. */
 import { and, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import rateLimit from "@fastify/rate-limit";

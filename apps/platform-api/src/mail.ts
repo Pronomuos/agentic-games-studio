@@ -12,6 +12,7 @@ function createTransporter() {
       auth,
       connectionTimeout: 20_000,
       greetingTimeout: 20_000,
+      socketTimeout: 20_000,
       tls: { servername: env.smtpHost },
     });
   }
@@ -23,6 +24,7 @@ function createTransporter() {
     requireTLS: true,
     connectionTimeout: 20_000,
     greetingTimeout: 20_000,
+    socketTimeout: 20_000,
   });
 }
 
@@ -51,8 +53,9 @@ export async function sendRegistrationEmail(to: string, subject: string, text: s
   const tx = getTransporter();
   if (tx) {
     try {
-      const from = env.smtpFrom.includes("<") ? env.smtpFrom : env.smtpUser;
+      const from = env.smtpFrom;
       const info = await tx.sendMail({ from, to, subject, text });
+      if (info.rejected?.length || !info.accepted?.length) throw new Error("email_delivery_failed");
       return info.messageId;
     } catch (error) {
       const resendId = await sendViaResend(to, subject, text);

@@ -29,6 +29,8 @@ export function buildAuthRequestHeaders(request: FastifyRequest) {
     if (typeof value === "string") headers.set(key, value);
     else if (Array.isArray(value)) for (const item of value) headers.append(key, item);
   }
+  // Overwrite any caller-provided header with Fastify's trusted-proxy result.
+  headers.set("x-flumen-client-ip", request.ip);
   return headers;
 }
 
@@ -61,7 +63,9 @@ export async function forwardAuthHandler(
   const body = authRequestBody(request);
   const response = await auth.handler(new Request(url, { method: request.method, headers, body }));
   reply.code(response.status);
-  response.headers.forEach((value, key) => reply.header(key, value));
+  response.headers.forEach((value, key) => { if (key.toLowerCase() !== "set-cookie") reply.header(key, value); });
+  const cookies = response.headers.getSetCookie();
+  if (cookies.length) reply.header("set-cookie", cookies);
   const text = response.body ? await response.text() : null;
   return reply.send(text);
 }
