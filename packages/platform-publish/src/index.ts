@@ -10,6 +10,7 @@ import { advancePublishAfterUpload, authUsers, games, profiles, users, mcpIngest
 import { digest, id, normalizeTags, slugify } from "./ids.js";
 import { gameArtifactPrefix, shouldReuseActivePublish } from "./publish-state.js";
 import { previewLink } from "./preview.js";
+import { checkPreviewHttp } from "./preview-check.js";
 import { gameDto, publishFields } from "./games.js";
 
 export type PublishConfig = {
@@ -298,7 +299,13 @@ export function createPublishService(env: PublishConfig, enqueuePublish: (gameId
     return game ? publishDto(game) : null;
   }
 
-  return { getAccount, listGames, getPublishStatus, resolvePublishGame, startPublishForGame, startPublishAfterUpload, completeUpload, storeGameThumbnail, parsePublishThumbnail, publishDto, localUploadPath };
+  async function checkGamePreview(db: PlatformDb, userId: string, gameId: string, paths?: string[]) {
+    const status = await getPublishStatus(db, userId, gameId);
+    if (!status) throw new Error("game_not_found");
+    if (!status.previewUrl || status.status !== "ready") throw new Error("preview_not_ready");
+    return { gameId, ...await checkPreviewHttp(status.previewUrl, paths) };
+  }
+  return { getAccount, listGames, getPublishStatus, checkGamePreview, resolvePublishGame, startPublishForGame, startPublishAfterUpload, completeUpload, storeGameThumbnail, parsePublishThumbnail, publishDto, localUploadPath };
 }
 export * from "./games.js";
 export * from "./publish-state.js";
@@ -306,3 +313,4 @@ export * from "./archive.js";
 export * from "./download.js";
 
 export * from "./preview.js";
+export * from "./preview-check.js";

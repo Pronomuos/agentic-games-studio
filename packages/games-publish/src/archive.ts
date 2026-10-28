@@ -8,6 +8,10 @@ import { join, relative, resolve, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
 import yazl from "yazl";
 import { assertArchiveSize, MAX_GAME_FILES, MAX_EXTRACTED_BYTES } from "./limits.js";
+import { creatorArchivePrefix, detectDeployKind } from "./deploy-kind.js";
+import { readZipPackageJson } from "./zip-project.js";
+import { inspectProject } from "./inspect.js";
+export { detectDeployKind } from "./deploy-kind.js";
 
 export type VirtualFile = { path: string; content: string; encoding?: "utf8" | "base64" };
 
@@ -97,25 +101,13 @@ export async function materializeVirtualFiles(files: VirtualFile[]) {
   } catch (error) { await rm(root, { recursive: true, force: true }); throw error; }
 }
 
-export function detectDeployKind(paths: string[], explicit?: "source" | "static") {
-  if (explicit) return explicit;
-  let normalized = paths.map((path) => path.replace(/^\/+/, "")).filter(path => !path.endsWith("/"));
-  const folder = normalized[0]?.split("/")[0];
-  if (folder && normalized.every(path => path.startsWith(`${folder}/`))) {
-    const relative = normalized.map(path => path.slice(folder.length + 1));
-    if (["index.html", "package.json", "flumen.json"].some(marker => relative.includes(marker))) normalized = relative;
-  }
-  if (normalized.includes("package.json") || normalized.includes("flumen.json")) return "source";
-  if (normalized.includes("index.html")) return "static";
-  throw new Error("Could not detect deploy kind: include package.json or flumen.json (source), or index.html (static), or pass artifact explicitly");
-}
-
 export async function packageFromVirtualFiles(files: VirtualFile[], kind?: "source" | "static") {
   const root = await materializeVirtualFiles(files);
   try {
-    const resolvedKind = detectDeployKind(files.map(file => file.path), kind);
-    const result = resolvedKind === "source" ? await packageSourceDir(root) : await packageBuild(root);
-    return { ...result, kind: resolvedKind, materializedRoot: root };
+    const project = join(root, creatorArchivePrefix(files.map(file => file.path)));
+    const detected = await inspectProject(project, kind);
+    const result = detected.kind === "source" ? await packageSourceDir(detected.directory) : await packageBuild(detected.directory);
+    return { ...result, kind: detected.kind, materializedRoot: root };
   } catch (error) { await rm(root, { recursive: true, force: true }); throw error; }
 }
 
@@ -142,6 +134,9 @@ export async function packageArchiveFile(archivePath: string, kind?: "source" | 
   assertArchiveSize(stat.size);
   const hash = createHash("sha256");
   for await (const chunk of createReadStream(archive)) hash.update(chunk);
-  const resolvedKind = kind ?? detectDeployKind(await listZipEntryNames(archive));
+  const names = await listZipEntryNames(archive);
+  const metadataPath = creatorArchivePrefix(names) + "package.json";
+  const pkg = !kind && names.includes(metadataPath) ? await readZipPackageJson(archive, metadataPath) : undefined;
+  const resolvedKind = detectDeployKind(names, kind, pkg);
   return { archive, temp: null as string | null, sha256: hash.digest("hex"), engine: "html5" as const, fileCount: 0, kind: resolvedKind };
 }

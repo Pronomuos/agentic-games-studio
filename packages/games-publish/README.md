@@ -6,6 +6,7 @@ CLI and SDK for uploading interactive worlds to Flumen. Version 3 uploads a **pr
 npx @flumen-publish/games@3 --version
 npx @flumen-publish/games@3 login
 npx @flumen-publish/games@3 games inspect .
+npx @flumen-publish/games@3 games check WORLD_ID
 npx @flumen-publish/games@3 games upload . --title "My source project"
 npx @flumen-publish/games@3 games upload --dir ./dist --title "My little world"
 npx @flumen-publish/games@3 games upload --source . --title "A garden" --description "Walk through my garden." --category nature --tags "garden,relaxing" --thumbnail ./cover.png --visibility unlisted
@@ -81,3 +82,7 @@ The server listens on `0.0.0.0:$PORT` and returns HTTP 200 at its health path. T
 ## Upload limits
 
 ZIP up to 1 GiB, 15,000 files, and 2 GiB unpacked by default. The CLI streams ZIP bytes directly to storage and sends size and SHA-256 separately. Oversized archives fail before upload. The server validates each archive before replacing a working game.
+
+`games check <id>` checks a ready private preview using fresh authorization and automatic cookie/redirect handling. It checks HTML and up to 12 directly referenced same-origin resources; repeat `--path /assets/main.js` to select paths. JSON includes per-resource HTTP results and `browserGameplay: "not_run"`; no scripts are executed and no private URLs/cookies are printed. A failed check exits nonzero. The API must include the preview-check endpoint.
+
+Automatic project inspection uses the same package metadata rules for folders and ZIPs. Known framework presets infer build commands and output directories; explicit flumen.json settings win. Next.js/SvelteKit projects need static export configuration for browser hosting. A ready HTML export is not rebuilt merely because it includes package.json.

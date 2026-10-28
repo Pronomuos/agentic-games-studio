@@ -46,7 +46,7 @@ test('CLI directory and MCP inline/ZIP accept Apache config, while deployed file
     assert.deepEqual(await prepareWebBuild(output, 'html5'), []);
   }
   assert.equal(await readFile(join(source, '.htaccess'), 'utf8'), files[2].content);
-  await writeFile(join(source, 'package.json'), '{}');
+  await writeFile(join(source, 'package.json'), '{"scripts":{"build":"node build.js"}}');
   const sourceZip = await packageSourceDir(source);
   t.after(() => rm(sourceZip.temp, { recursive: true, force: true }));
   assert.equal((await inspectPublishArchive(sourceZip.archive)).kind, 'source');

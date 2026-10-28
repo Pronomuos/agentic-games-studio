@@ -16,6 +16,7 @@ export const env = {
   localUploadsRoot: optional("PLATFORM_LOCAL_UPLOADS_ROOT", new URL("../../../data/platform-uploads", import.meta.url).pathname),
   localReleasesRoot: optional("PLATFORM_LOCAL_RELEASES_ROOT", new URL("../../../data/platform-releases", import.meta.url).pathname),
   playBaseUrl: optional("PLATFORM_PLAY_BASE_URL", "http://localhost:3200/platform-assets"),
+  gamePreviewDomain: optional("PLATFORM_GAME_PREVIEW_DOMAIN", ""),
   legacyR2ReleaseBucket: optional("PLATFORM_LEGACY_R2_RELEASE_BUCKET", ""),
   legacyR2UploadBucket: optional("PLATFORM_LEGACY_R2_UPLOAD_BUCKET", ""),
   gcsAccessKeyId: process.env.GCS_ACCESS_KEY_ID ?? "",

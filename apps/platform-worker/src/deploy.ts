@@ -11,7 +11,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import yauzl from "yauzl";
 import { parse, type DefaultTreeAdapterMap } from "parse5";
 import { downloadArchive, ArchiveDownloadError } from "./archive-download.js";
-import { creatorArchivePrefix, forbiddenCreatorArtifactSegment } from "@flumen/shared";
+import { creatorArchivePrefix, staticOutputDirectory, forbiddenCreatorArtifactSegment } from "@flumen/shared";
 import { creatorFollows, games, notifications, type PlatformDb } from "@flumen/platform-db";
 import { activateRuntime, cleanupRuntimeHistory, injectRuntimeClient, prepareRuntime, versionId, type ServerBundle } from "./runtime.js";
 import { runtimeServices, runtimeVersions, runtimeLock } from "@flumen/platform-db";
@@ -101,6 +101,17 @@ export async function extractArchive(archive: string, root: string, options?: { 
     }
   }
   if (options?.requireIndex !== false) {
+    if (!existsSync(join(root, "index.html"))) {
+      const output = staticOutputDirectory(files.map(name => name.slice(normalizedPrefix.length)));
+      if (output && output !== ".") {
+        const staging = await mkdtemp(join(root, "..", "flumen-static-"));
+        try {
+          await rename(join(root, output), join(staging, "web"));
+          await rm(root, { recursive: true });
+          await rename(join(staging, "web"), root);
+        } finally { await rm(staging, { recursive: true, force: true }); }
+      }
+    }
     const index = join(root, "index.html");
     if (!existsSync(index) || !statSync(index).isFile()) throw new InvalidArtifact("index_not_found", "index.html must be at the build root");
     if (statSync(index).size > 2 * 1024 * 1024) throw new InvalidArtifact("index_too_large", "index.html exceeds 2 MiB");
@@ -113,7 +124,7 @@ export async function extractZipArchive(archive: string, root: string, options?:
 }
 
 /** Apache configuration is valid input, but never executable or served by Flumen. */
-export async function prepareWebBuild(root: string, engine: string) {
+export async function prepareWebBuild(root: string, engine: string, options?: { rootRelativeAssets?: boolean }) {
   let omitted = 0;
   async function visit(directory: string) {
     for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -123,12 +134,12 @@ export async function prepareWebBuild(root: string, engine: string) {
     }
   }
   await visit(root);
-  const warnings = await validateWebBuild(root, engine);
+  const warnings = await validateWebBuild(root, engine, options);
   if (omitted) warnings.unshift(`unsupported_host_config: omitted ${omitted} .htaccess file(s); Flumen does not apply Apache rules. Check any required redirects, headers and access rules before publishing.`);
   return warnings;
 }
 
-export async function validateWebBuild(root: string, engine: string) {
+export async function validateWebBuild(root: string, engine: string, options: { rootRelativeAssets?: boolean } = {}) {
   let index: string;
   try { index = new TextDecoder("utf-8", { fatal: true }).decode(await readFile(join(root, "index.html"))); }
   catch { throw new InvalidArtifact("invalid_index", "index.html must be valid UTF-8"); }
@@ -151,16 +162,18 @@ export async function validateWebBuild(root: string, engine: string) {
         }
       }
       if ("attrs" in node) for (const attribute of node.attrs) {
-        if (attribute.name === "src" || attribute.name === "href") yield attribute.value.trim();
+        // Navigation links can be handled by the application's router; they are
+        // not necessarily files. Validate resource references, not every anchor.
+        if (attribute.name === "src" || attribute.name === "href" && "tagName" in node && node.tagName === "link" && !/^(?:preconnect|dns-prefetch)$/.test(node.attrs.find(a => a.name === "rel")?.value ?? "")) yield attribute.value.trim();
       }
       if ("childNodes" in node) for (let i = node.childNodes.length - 1; i >= 0; i--) stack.push(node.childNodes[i]!);
     }
   }
   for (const reference of references(parse(index))) {
     if (!reference || /^(?:[a-z][a-z0-9+.-]*:|#|\/\/)/i.test(reference)) continue;
-    if (reference.startsWith("/")) throw new InvalidArtifact("absolute_asset_path", `Root-relative asset will not load: ${reference}`);
+    if (reference.startsWith("/") && options.rootRelativeAssets === false) throw new InvalidArtifact("absolute_asset_path", "Root-relative assets require configured isolated game origins");
     let pathname: string;
-    try { pathname = decodeURIComponent(reference.split(/[?#]/, 1)[0]!).replace(/^(?:\.\/)+/, ""); } catch { throw new InvalidArtifact("invalid_asset_path", `Invalid asset: ${reference}`); }
+    try { pathname = decodeURIComponent(reference.split(/[?#]/, 1)[0]!).replace(/^\//, "").replace(/^(?:\.\/)+/, ""); } catch { throw new InvalidArtifact("invalid_asset_path", `Invalid asset: ${reference}`); }
     if (pathname && (!existsSync(safeTarget(pathname, root)) || !statSync(safeTarget(pathname, root)).isFile())) throw new InvalidArtifact("missing_asset", `Missing asset: ${pathname}`);
   }
   if (engine === "unity_web" && !existsSync(join(root, "Build"))) throw new InvalidArtifact("invalid_unity_export", "Unity WebGL export must include Build/");
@@ -250,7 +263,7 @@ export async function processPublish(db: PlatformDb, gameId: string, generation:
     await stage("extract: checking archive paths and limits");
     await extractArchive(archive, root);
     await stage("validate: checking HTML resources");
-    progress.warnings = await prepareWebBuild(root, engine);
+    progress.warnings = await prepareWebBuild(root, engine, { rootRelativeAssets: Boolean(env.gamePreviewDomain) });
     for (const warning of progress.warnings) buildLog = truncateBuildLog(`${buildLog}\n[warning] ${warning}`);
     if (!await currentPublish(db, gameId, generation)) {
       await removeUpload(uploadKey, localUpload).catch(() => undefined);

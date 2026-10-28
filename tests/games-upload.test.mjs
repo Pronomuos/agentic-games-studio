@@ -108,7 +108,7 @@ test("missing assets and root-relative paths return actionable failures", async 
     await writeFile(join(root, "index.html"), '<script src="missing.js"></script>');
     await assert.rejects(validateWebBuild(root, "html5"), /Missing asset/);
     await writeFile(join(root, "index.html"), '<script src="/main.js"></script>');
-    await assert.rejects(validateWebBuild(root, "html5"), /Root-relative asset/);
+    await assert.rejects(validateWebBuild(root, "html5", { rootRelativeAssets: false }), /Root-relative assets/);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 

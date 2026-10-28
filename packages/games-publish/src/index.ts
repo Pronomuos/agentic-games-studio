@@ -6,6 +6,7 @@ export {
   listGames,
   updateGame,
   publishWorldDraft,
+  checkGamePreview,
 } from "./client.js";
 export { loginWithDeviceGrant, logout } from "./login.js";
 export { whoami, fetchAccount } from "./whoami.js";

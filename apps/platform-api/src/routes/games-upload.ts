@@ -18,6 +18,18 @@ import { linkedWorldUrl, validBrowserPublication, validLinkedPublication } from 
 const { resolvePublishGame, startPublishForGame, startPublishAfterUpload, completeUpload, storeGameThumbnail, parsePublishThumbnail, publishDto, localUploadPath } = createPublishService(env, enqueuePublish, enqueueArtifactCleanup);
 
 export function registerGamesUploadRoutes(app: FastifyInstance, db: PlatformDb, auth: PlatformAuth) {
+  app.post<{ Params: { gameId: string }; Body: { paths?: string[] } }>("/api/games-upload/games/:gameId/preview/check", {
+    schema: { body: { type: "object", additionalProperties: false, properties: { paths: { type: "array", minItems: 1, maxItems: 12, items: { type: "string", maxLength: 1024 } } } } },
+    config: { rateLimit: { max: 20, timeWindow: "1 minute" } },
+  }, async (request, reply) => {
+    const actor = await gamesUploadClient(request, db, "games:read");
+    if (!actor) return reply.code(401).send({ error: "unauthorized" });
+    try { return await createPublishService(env, enqueuePublish, enqueueArtifactCleanup).checkGamePreview(db, actor.userId, request.params.gameId, request.body?.paths); }
+    catch (error) {
+      const code = error instanceof Error && /^[a-z_]+$/.test(error.message) ? error.message : "preview_check_failed";
+      return reply.code(code === "game_not_found" ? 404 : code === "preview_not_ready" ? 409 : ["invalid_preview_path", "invalid_preview_paths"].includes(code) ? 400 : 503).send({ error: code });
+    }
+  });
   app.get<{ Params: { gameId: string }; Querystring: { type?: string; lines?: string } }>("/api/games-upload/games/:gameId/logs", async (request, reply) => {
     const actor = await gamesUploadClient(request, db, "games:read");
     if (!actor) return reply.code(401).send({ error: "unauthorized" });
