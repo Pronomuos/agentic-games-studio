@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Issue/renew a wildcard with REG.RU; activate only after verified DNS and HTTPS."""
+"""Issue/renew a wildcard with REG.RU or Cloudflare; activate only after verified DNS and HTTPS."""
 import argparse
 import fcntl
 import getpass
@@ -69,7 +69,7 @@ def config(domain, fingerprint):
         Strict-Transport-Security "max-age=31536000; includeSubDomains"
         >X-Content-Type-Options nosniff
         >Referrer-Policy no-referrer
-        Content-Security-Policy "default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'; connect-src *; img-src * data: blob:; media-src * blob:; frame-ancestors https://games.flumen.tech"
+        Content-Security-Policy "default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'; script-src 'self' https: data: blob: 'unsafe-inline' 'unsafe-eval'; style-src 'self' https: data: blob: 'unsafe-inline'; font-src 'self' https: data: blob:; connect-src *; img-src * data: blob:; media-src * blob:; frame-ancestors https://games.flumen.tech"
     }}
     rewrite * /isolated-assets{{uri}}
     reverse_proxy platform-api:3200
@@ -113,17 +113,36 @@ def reload_caddy():
             time.sleep(2)
 
 
-def issue(state, domain, email):
+def selected_provider(state, explicit=None):
+    path = state / 'dns-provider'
+    provider = explicit or (path.read_text().strip() if path.exists() else 'regru')
+    if provider not in ('regru', 'cloudflare'):
+        raise RuntimeError('invalid_dns_provider')
+    return provider
+
+
+def dns_credentials(state, provider):
     credentials = state / 'credentials'
-    for name in ('username', 'password'):
+    names = ('username', 'password') if provider == 'regru' else ('cloudflare_dns_token',)
+    for name in names:
         path = credentials / name
         if not path.is_file() or path.is_symlink() or path.stat().st_mode & 0o077 or not path.read_bytes().strip():
-            raise RuntimeError('configure_private_registrar_credentials_first')
+            raise RuntimeError('configure_private_dns_credentials_first')
+    if provider == 'regru':
+        return ['--env', 'REGRU_USERNAME_FILE=/credentials/username', '--env', 'REGRU_PASSWORD_FILE=/credentials/password', '--env', 'REGRU_PROPAGATION_TIMEOUT=600']
+    # One token scoped to flumen.tech with Zone:Read and DNS:Edit. Never a Global API Key.
+    return ['--env', 'CF_DNS_API_TOKEN_FILE=/credentials/cloudflare_dns_token', '--env', 'CF_ZONE_API_TOKEN_FILE=/credentials/cloudflare_dns_token', '--env', 'CLOUDFLARE_PROPAGATION_TIMEOUT=600']
+
+
+def issue(state, domain, email, explicit_provider=None, force_renew=False):
+    provider = selected_provider(state, explicit_provider)
+    credentials = state / 'credentials'
+    provider_env = dns_credentials(state, provider)
     acme = state / 'acme'
     acme.mkdir(exist_ok=True, mode=0o700)
     # GCP's recursive resolver can cache NXDOMAIN after TXT creation. Require
     # authoritative propagation; the CA still performs the real DNS-01 validation.
-    args = ['docker', 'run', '--rm', '--user', f'{os.getuid()}:{os.getgid()}', '--env', 'REGRU_USERNAME_FILE=/credentials/username', '--env', 'REGRU_PASSWORD_FILE=/credentials/password', '--env', 'REGRU_PROPAGATION_TIMEOUT=600', '--mount', f'type=bind,src={credentials},dst=/credentials,readonly', '--mount', f'type=bind,src={acme},dst=/acme', IMAGE, '--log.format', 'json', 'run', '--path', '/acme', '--cert.name', 'flumen-games-wildcard', '--no-random-sleep', '--accept-tos', '--dns', 'regru', '--dns.resolvers', '1.1.1.1:53', '--dns.resolvers', '8.8.8.8:53', '--dns.propagation.disable-rns', '--domains', '*.' + domain, '--email', email]
+    args = ['docker', 'run', '--rm', '--user', f'{os.getuid()}:{os.getgid()}', *provider_env, '--mount', f'type=bind,src={credentials},dst=/credentials,readonly', '--mount', f'type=bind,src={acme},dst=/acme', IMAGE, '--log.format', 'json', 'run', *(['--renew-force'] if force_renew else []), '--path', '/acme', '--cert.name', 'flumen-games-wildcard', '--no-random-sleep', '--accept-tos', '--dns', provider, '--dns.resolvers', '1.1.1.1:53', '--dns.resolvers', '8.8.8.8:53', '--dns.propagation.disable-rns', '--domains', '*.' + domain, '--email', email]
     result = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=ROOT, timeout=1100)
     # Provider diagnostics can contain account identifiers. Keep them private.
     atomic_write(state / 'last-run.log', result.stdout)
@@ -155,6 +174,7 @@ def issue(state, domain, email):
                 atomic_write(active, before)
                 reload_caddy()
                 raise
+        atomic_write(state / 'dns-provider', provider.encode())
         print('Certificate verified; initial activation requires the enable command.')
         return
     raise RuntimeError('no_verified_wildcard_certificate_found')
@@ -197,6 +217,8 @@ def enable(state, domain, ip):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=['credentials', 'issue', 'renew', 'enable', 'check'])
+    parser.add_argument('--force-renew', action='store_true', help='One-off provider migration check; never used by the daily timer')
+    parser.add_argument('--provider', choices=['regru', 'cloudflare'])
     parser.add_argument('--domain', default='share-games.flumen.tech')
     parser.add_argument('--email', default='admin@flumen.tech')
     parser.add_argument('--ip', default='34.53.218.248')
@@ -210,15 +232,22 @@ def main():
     with (state / 'state.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if args.action == 'credentials':
-            username = input('REG.RU API username: ').strip()
-            password = getpass.getpass('REG.RU API password (not printed): ')
-            if not username or not password:
-                raise RuntimeError('credentials_required')
-            atomic_write(state / 'credentials/username', username.encode())
-            atomic_write(state / 'credentials/password', password.encode())
-            print('Private credentials saved on this host only.')
+            provider = selected_provider(state, args.provider)
+            if provider == 'cloudflare':
+                token = getpass.getpass('Cloudflare DNS API token (not printed): ').strip()
+                if not token:
+                    raise RuntimeError('credentials_required')
+                atomic_write(state / 'credentials/cloudflare_dns_token', token.encode())
+            else:
+                username = input('REG.RU API username: ').strip()
+                password = getpass.getpass('REG.RU API password (not printed): ')
+                if not username or not password:
+                    raise RuntimeError('credentials_required')
+                atomic_write(state / 'credentials/username', username.encode())
+                atomic_write(state / 'credentials/password', password.encode())
+            print('Private credentials saved on this host only. Active provider changes after successful issuance.')
         elif args.action in ('issue', 'renew'):
-            issue(state, args.domain, args.email)
+            issue(state, args.domain, args.email, args.provider, args.force_renew)
         elif args.action == 'enable':
             enable(state, args.domain, args.ip)
         else:

@@ -117,6 +117,10 @@ export type DraftDetails = {
 export async function getWorldDraft(gameId: string) {
   return requestJson<DraftDetails>(`/api/games-upload/games/${encodeURIComponent(gameId)}/draft`, {}, await creatorAccessToken());
 }
+export async function checkGamePreview(gameId: string, paths?: string[]) {
+  return requestJson<{ gameId: string; passed: boolean; checkedAt: string; checks: { path: string; status: number | null; ok: boolean; errorCode?: string }[]; browserGameplay: "not_run"; coverage: string }>(
+    `/api/games-upload/games/${encodeURIComponent(gameId)}/preview/check`, { method: "POST", body: JSON.stringify(paths ? { paths } : {}) }, await creatorAccessToken());
+}
 export async function updateGame(gameId: string, metadata: GameMetadata & { version?: number; visibility?: "public" | "unlisted"; thumbnailPath?: string; thumbnailBase64?: string; videoPath?: string }) {
   if (metadata.title !== undefined && (typeof metadata.title !== "string" || !metadata.title.trim() || metadata.title.trim().length > 100)) throw new Error("Title must contain 1–100 characters.");
   if (metadata.description !== undefined && (typeof metadata.description !== "string" || metadata.description.length > 5000)) throw new Error("Description is optional and must be at most 5,000 characters.");

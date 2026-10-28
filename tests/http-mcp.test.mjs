@@ -39,7 +39,7 @@ test("anonymous discovery advertises draft workflow tools, OAuth policies and co
   const handler = createMcpHandler(() => createFlumenMcpServer({}, async () => null));
   try {
     const { result } = await rpc(handler, "tools/list");
-    assert.deepEqual(result.tools.map(t => t.name), ["get_account", "list_games", "get_publish_status", "get_build_plan", "get_game_logs", "upload_world", "publish_game", "prepare_world_upload", "complete_world_upload", "get_world_draft", "update_world_draft", "publish_world_draft"]);
+    assert.deepEqual(result.tools.map(t => t.name), ["get_account", "list_games", "get_publish_status", "get_build_plan", "check_game_preview", "get_game_logs", "upload_world", "publish_game", "prepare_world_upload", "complete_world_upload", "get_world_draft", "update_world_draft", "publish_world_draft"]);
     for (const tool of result.tools) assert.equal(tool.securitySchemes[0].type, "oauth2");
     const publish = result.tools.find(t => t.name === "publish_game");
     assert.deepEqual(publish._meta["openai/fileParams"], ["archive", "thumbnail"]);
@@ -70,6 +70,21 @@ test("read-only build inspection shares static/source and package-manager decisi
     const invalid = await inspect({ rootFiles: ["package.json"], packageJson: "{" });
     assert.equal(invalid.isError, true);
   } finally { await handler.close(); }
+});
+
+test("preview check requires games:read and passes only the authenticated owner and bounded paths", async () => {
+  let calls=0;
+  for (const scopes of [["games:publish"], ["games:read"]]) {
+    const handler=createMcpHandler(()=>createFlumenMcpServer({},async()=>({device:{userId:"owner"},scopes}),{
+      checkGamePreview:async(_db,userId,gameId,paths)=>{calls++;assert.equal(userId,"owner");assert.equal(gameId,"game_a");assert.deepEqual(paths,["/assets/main.js"]);return {gameId,passed:true,browserGameplay:"not_run",checks:[]};},
+    }));
+    try {
+      const {result}=await rpc(handler,"tools/call",{name:"check_game_preview",arguments:{gameId:"game_a",paths:["/assets/main.js"]}});
+      if(scopes.includes("games:read")){assert.equal(result.isError,undefined);assert.equal(result.structuredContent.passed,true);}
+      else {assert.equal(result.isError,true);assert.match(result._meta["mcp/www_authenticate"][0],/insufficient_scope/);assert.equal(calls,0);}
+    } finally {await handler.close();}
+  }
+  assert.equal(calls,1);
 });
 
 test("read-only token cannot publish", async () => {
@@ -152,7 +167,7 @@ test("inline paths, duplicate names, encoding and decoded size are checked befor
 test("ZIP detection supports static, source and flumen.json; invalid archives fail", async () => {
   for (const [name, files, expected] of [
     ["static", [{ path: "index.html", content: "ok" }], "static"],
-    ["source", [{ path: "package.json", content: "{}" }, { path: "index.html", content: "ok" }], "source"],
+    ["source", [{ path: "package.json", content: '{"scripts":{"build":"vite build"}}' }, { path: "index.html", content: "ok" }], "source"],
     ["server", [{ path: "flumen.json", content: '{"version":1}' }], "source"],
   ]) {
     const file = join(temp, `${name}.zip`); await writeVirtualArchive(files, file);

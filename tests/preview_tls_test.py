@@ -2,6 +2,7 @@ import importlib.util
 from pathlib import Path
 import os
 import subprocess
+import shutil
 import tempfile
 import unittest
 import urllib.error
@@ -43,6 +44,47 @@ class PreviewTLS(unittest.TestCase):
         self.assertEqual(path.read_bytes(),b'second')
         self.assertEqual(path.stat().st_mode&0o777,0o600)
         self.assertEqual([p.name for p in path.parent.iterdir()],['output'])
+
+    def test_dns_provider_defaults_to_registrar_and_rejects_unknown(self):
+        with tempfile.TemporaryDirectory() as temp:
+            state=Path(temp)
+            self.assertEqual(tls.selected_provider(state),'regru')
+            self.assertEqual(tls.selected_provider(state,'cloudflare'),'cloudflare')
+            (state/'dns-provider').write_text('cloudflare')
+            self.assertEqual(tls.selected_provider(state),'cloudflare')
+            with self.assertRaises(RuntimeError):tls.selected_provider(state,'unknown')
+
+    def test_dns_credentials_are_file_backed_and_scoped_for_both_providers(self):
+        with tempfile.TemporaryDirectory() as temp:
+            state=Path(temp);(state/'credentials').mkdir()
+            for name in ('username','password','cloudflare_dns_token'):
+                tls.atomic_write(state/'credentials'/name,b'private-test-value')
+            for provider in ('regru','cloudflare'):
+                flags=tls.dns_credentials(state,provider)
+                self.assertNotIn('private-test-value',' '.join(flags))
+                self.assertIn('_FILE=', ' '.join(flags))
+            self.assertIn('CF_ZONE_API_TOKEN_FILE=', ' '.join(tls.dns_credentials(state,'cloudflare')))
+            (state/'credentials/cloudflare_dns_token').chmod(0o644)
+            with self.assertRaises(RuntimeError):tls.dns_credentials(state,'cloudflare')
+
+    def test_cloudflare_becomes_active_only_after_successful_verified_issuance(self):
+        for success in (False,True):
+            with self.subTest(success=success),tempfile.TemporaryDirectory() as temp:
+                state=Path(temp);(state/'credentials').mkdir();(state/'acme/certificates').mkdir(parents=True)
+                tls.atomic_write(state/'credentials/cloudflare_dns_token',b'private-test-token')
+                tls.atomic_write(state/'dns-provider',b'regru')
+                shutil.copyfile(self.root/'leaf.crt',state/'acme/certificates/test.crt')
+                shutil.copyfile(self.root/'leaf.key',state/'acme/certificates/test.key')
+                result=subprocess.CompletedProcess([],0 if success else 1,stdout=b'private-provider-log')
+                with patch.object(tls.subprocess,'run',return_value=result) as run,patch.object(tls,'verify_certificate',return_value='a'*64):
+                    if success:tls.issue(state,'preview.example','test@example.com','cloudflare',force_renew=True)
+                    else:
+                        with self.assertRaises(RuntimeError):tls.issue(state,'preview.example','test@example.com','cloudflare')
+                    args=run.call_args.args[0]
+                    self.assertEqual(args[args.index('--dns')+1],'cloudflare')
+                    self.assertEqual('--renew-force' in args,success)
+                    self.assertNotIn('private-test-token',' '.join(args))
+                self.assertEqual((state/'dns-provider').read_text(),'cloudflare' if success else 'regru')
 
     def test_activation_failure_restores_only_domain_setting_and_previous_config(self):
         with tempfile.TemporaryDirectory() as temp:

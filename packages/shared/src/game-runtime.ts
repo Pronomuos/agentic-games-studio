@@ -8,7 +8,7 @@ export type RuntimeServerSettings = {
 };
 export type GameProjectManifest = {
   version: 1;
-  client: { rootDirectory: string; installCommand?: string; buildCommand?: string; outputDirectory: string };
+  client: { rootDirectory: string; framework?: string; installCommand?: string; buildCommand?: string; outputDirectory?: string };
   server: RuntimeServerSettings;
 };
 export type RuntimeState = "stopped" | "starting" | "running" | "stopping" | "failed";
@@ -33,10 +33,11 @@ export function parseGameManifest(value: unknown): GameProjectManifest {
   const server = manifest.server as Record<string, unknown> | undefined;
   if (!client || !server || typeof client !== "object" || typeof server !== "object") throw new Error("client_and_server_required");
   const healthPath = server.healthPath ?? "/health";
+  if (client.framework !== undefined && (typeof client.framework !== "string" || !client.framework.trim() || client.framework.length > 80)) throw new Error("unsupported_framework");
   if (typeof healthPath !== "string" || !/^\/[a-zA-Z0-9/_-]*$/.test(healthPath) || healthPath.length > 200) throw new Error("invalid_health_path");
   return {
     version: 1,
-    client: { rootDirectory: projectPath(client.rootDirectory, "client"), outputDirectory: projectPath(client.outputDirectory, "dist"), installCommand: command(client.installCommand), buildCommand: command(client.buildCommand, "npm run build") },
+    client: { rootDirectory: projectPath(client.rootDirectory, "client"), framework: client.framework as string | undefined, outputDirectory: client.outputDirectory === undefined ? undefined : projectPath(client.outputDirectory, "dist"), installCommand: command(client.installCommand), buildCommand: command(client.buildCommand) },
     server: { rootDirectory: projectPath(server.rootDirectory, "server"), installCommand: command(server.installCommand), buildCommand: command(server.buildCommand), startCommand: command(server.startCommand, "npm start")!, healthPath },
   };
 }

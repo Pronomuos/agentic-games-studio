@@ -1,3 +1,5 @@
+import { validateGcpCdnConfig } from "./gcp-cdn.js";
+import { assertObjectStorageConfigured } from "@flumen/platform-publish";
 import { isValidPreviewDomain } from "@flumen/platform-publish";
 import { DEFAULT_GAME_ARCHIVE_BYTES, DEFAULT_GAME_EXTRACTED_BYTES, DEFAULT_GAME_FILE_COUNT } from "@flumen/shared";
 import { assertLegalConfiguration } from "./legal-configuration.js";
@@ -30,6 +32,10 @@ export const env = {
     "FLUMEN_GAMES_UPLOAD_RESOURCE_URL",
     `${optional("PLATFORM_API_PUBLIC_URL", "http://localhost:3200").replace(/\/$/, "")}/api/games-upload`,
   ),
+  gcpCdnHosts: optional("PLATFORM_GCP_CDN_HOSTS", "").split(",").map(host => host.trim().toLowerCase()).filter(Boolean),
+  gcpCdnKeyName: optional("PLATFORM_GCP_CDN_KEY_NAME", ""),
+  gcpCdnKey: optional("PLATFORM_GCP_CDN_KEY", ""),
+  gameEdgeToken: process.env.PLATFORM_GAME_EDGE_TOKEN ?? "",
   gamePreviewDomain: optional("PLATFORM_GAME_PREVIEW_DOMAIN", "").toLowerCase(),
   playBaseUrl: optional("PLATFORM_PLAY_BASE_URL", "http://localhost:3200/platform-assets"),
   authSecret: optional("PLATFORM_AUTH_SECRET", "development-only-platform-secret-change-me"),
@@ -40,6 +46,9 @@ export const env = {
   localUploadsRoot: optional("PLATFORM_LOCAL_UPLOADS_ROOT", new URL("../../../data/platform-uploads", import.meta.url).pathname),
   localReleasesRoot: optional("PLATFORM_LOCAL_RELEASES_ROOT", new URL("../../../data/platform-releases", import.meta.url).pathname),
   assetCacheBytes: Number(optional("PLATFORM_ASSET_CACHE_BYTES", "134217728")),
+  legacyR2UploadBucket: optional("PLATFORM_LEGACY_R2_UPLOAD_BUCKET", ""),
+  gcsAccessKeyId: process.env.GCS_ACCESS_KEY_ID ?? "",
+  gcsSecretAccessKey: process.env.GCS_SECRET_ACCESS_KEY ?? "",
   r2AccountId: process.env.R2_ACCOUNT_ID ?? "",
   r2AccessKeyId: process.env.R2_ACCESS_KEY_ID ?? "",
   r2SecretAccessKey: process.env.R2_SECRET_ACCESS_KEY ?? "",
@@ -57,6 +66,8 @@ export const env = {
 };
 
 export function assertPlatformConfigured() {
+  validateGcpCdnConfig(env, env.gamePreviewDomain);
+  if (env.gameEdgeToken && env.gameEdgeToken.length < 32) throw new Error("Invalid PLATFORM_GAME_EDGE_TOKEN");
   if (!Number.isSafeInteger(env.assetCacheBytes) || env.assetCacheBytes < 0 || env.assetCacheBytes > 1073741824) throw new Error("Invalid PLATFORM_ASSET_CACHE_BYTES");
   if (env.gamePreviewDomain && !isValidPreviewDomain(env.gamePreviewDomain)) throw new Error("Invalid PLATFORM_GAME_PREVIEW_DOMAIN");
   assertLegalConfiguration(process.env);
@@ -72,12 +83,7 @@ export function assertPlatformConfigured() {
   if (env.nodeEnv !== "production") return;
   const unsafe = [env.authSecret, env.visitorSecret].some((value) => value.startsWith("development-") || value.length < 32);
   if (unsafe) throw new Error("Production platform secrets must be at least 32 characters");
-  if (env.releaseStorage !== "r2") {
-    throw new Error("Production requires PLATFORM_RELEASE_STORAGE=r2 (game artifacts are not stored on Docker volumes)");
-  }
-  if (!env.r2AccountId || !env.r2AccessKeyId || !env.r2SecretAccessKey) {
-    throw new Error("R2 credentials (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY) are required in production");
-  }
+  assertObjectStorageConfigured(env);
   if (!env.uploadBucket || !env.releaseBucket) {
     throw new Error("PLATFORM_UPLOAD_BUCKET and PLATFORM_RELEASE_BUCKET are required in production");
   }

@@ -6,6 +6,7 @@ CLI and SDK for uploading interactive worlds to Flumen. Version 3 uploads a **pr
 npx @flumen-publish/games@3 --version
 npx @flumen-publish/games@3 login
 npx @flumen-publish/games@3 games inspect .
+npx @flumen-publish/games@3 games check WORLD_ID
 npx @flumen-publish/games@3 games upload . --title "My source project"
 npx @flumen-publish/games@3 games upload --dir ./dist --title "My little world"
 npx @flumen-publish/games@3 games upload --source . --title "A garden" --description "Walk through my garden." --category nature --tags "garden,relaxing" --thumbnail ./cover.png --visibility unlisted
@@ -21,6 +22,8 @@ npx @flumen-publish/games@3 games publish WORLD_ID --version 5
 A non-empty `--title` (up to 100 characters) is required for every upload, including updates. Folder and archive names are never used as fallback titles. The description is optional, may be empty, and is limited to 5,000 characters. Agents must ask the author to confirm the title and whether to include a description, and wait for an explicit answer before uploading or changing either field.
 
 ZIP uploads include an explicit `Content-Length` for object-storage compatibility. A single outer project folder, as found in GitHub ZIP downloads, is detected automatically; ambiguous multi-project roots are rejected. Draft/update help works without signing in. Account checks preserve the actual error, including network and keyring access problems.
+
+Imported projects may contain `.htaccess`. It is accepted in directory/source uploads and ZIPs, but Flumen does not apply Apache rules: the worker omits this file from browser artifacts and reports a warning to review any required redirects or headers. Sensitive files such as `.htpasswd` and `.env` remain forbidden. Game pages support HTTPS analytics, scripts, styles, fonts and import maps without requiring those dependencies to be bundled or removed. HTTP dependencies may still be blocked by the browser as mixed content.
 
 For a prebuilt ZIP that also contains `package.json`, use `games upload --archive game.zip --kind static --title "My world"` to skip source compilation. Use `--kind source` to request a source build explicitly. Without this flag, ZIPs keep their existing automatic detection. Directory uploads keep `--dir` for ready files and `--source` for compilation. With `games upload [folder]`, the CLI detects a finished export or source project; omitted folder means the current directory. `games inspect [folder]` shows the same decision and package-manager/build plan without login or upload. Source builds support npm, pnpm, Bun and Yarn; explicit flumen.json settings override inference.
 
@@ -79,3 +82,7 @@ The server listens on `0.0.0.0:$PORT` and returns HTTP 200 at its health path. T
 ## Upload limits
 
 ZIP up to 1 GiB, 15,000 files, and 2 GiB unpacked by default. The CLI streams ZIP bytes directly to storage and sends size and SHA-256 separately. Oversized archives fail before upload. The server validates each archive before replacing a working game.
+
+`games check <id>` checks a ready private preview using fresh authorization and automatic cookie/redirect handling. It checks HTML and up to 12 directly referenced same-origin resources; repeat `--path /assets/main.js` to select paths. JSON includes per-resource HTTP results and `browserGameplay: "not_run"`; no scripts are executed and no private URLs/cookies are printed. A failed check exits nonzero. The API must include the preview-check endpoint.
+
+Automatic project inspection uses the same package metadata rules for folders and ZIPs. Known framework presets infer build commands and output directories; explicit flumen.json settings win. Next.js/SvelteKit projects need static export configuration for browser hosting. A ready HTML export is not rebuilt merely because it includes package.json.

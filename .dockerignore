@@ -6,3 +6,13 @@
 .env
 .env.*
 **/*.log
+
+**/.wrangler
+**/.dev.vars
+**/.dev.vars.*
+
+/data/preview-tls/
+/data/game-edge/
+
+# Private Google Cloud CDN signing and interoperability credentials
+/data/gcp-cdn/

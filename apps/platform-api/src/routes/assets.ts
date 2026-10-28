@@ -1,3 +1,5 @@
+import { gameAssetSuffix, gcpCdnRedirect, isGcpCdnFallback } from "../gcp-cdn.js";
+import { usesObjectStorage } from "@flumen/platform-publish";
 import { isolatedAssetScope } from "../isolated-preview.js";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { resolve, sep } from "node:path";
@@ -24,10 +26,12 @@ export function registerAssetRoutes(app: FastifyInstance, canReadPublicVersion?:
     if (!scope) return reply.code(404).send({ error: "not_found" });
     const prefix = scope.prefix;
     if (db && !await db.query.games.findFirst({ where: eq(games.id, scope.gameId) })) return reply.code(404).send({ error: "not_found" });
-    const suffix = safeDraftPath(request.params["*"] || "index.html");
+    const suffix = gameAssetSuffix("/" + request.params["*"], prefix);
     if (!suffix) return reply.code(404).send({ error: "not_found" });
     if (scope.kind === "published") {
       if (!await canReadPublicVersion?.(scope.gameId, prefix.slice(0, -1))) return reply.code(404).send({ error: "not_found" });
+      const cdn = isGcpCdnFallback(request.url.replace(/^\/isolated-assets/, "")) ? null : gcpCdnRedirect(env, request.headers.host ?? "", prefix + suffix, undefined, undefined, typeof request.headers["service-worker"] === "string" || request.headers["sec-fetch-dest"] === "serviceworker");
+      if (cdn) return reply.header("Cache-Control", "private, no-store").header("X-Flumen-Delivery", "google-cdn").redirect(cdn, 307);
       return servePublicAsset(prefix + suffix, request.headers.range, reply);
     }
     const cookies = Object.fromEntries((request.headers.cookie ?? "").split(";").map(v => v.trim().split("=")).filter(parts => parts.length === 2));
@@ -39,6 +43,9 @@ export function registerAssetRoutes(app: FastifyInstance, canReadPublicVersion?:
       const target = new URL(request.url, "https://preview.invalid"); target.searchParams.delete("token");
       return reply.header("Cache-Control", "private, no-store").redirect(target.pathname.replace(/^\/isolated-assets/, "") + target.search);
     }
+    const expires = (JSON.parse(Buffer.from(grant.split(".")[0]!, "base64url").toString()) as { expires: number }).expires;
+    const cdn = isGcpCdnFallback(request.url.replace(/^\/isolated-assets/, "")) ? null : gcpCdnRedirect(env, request.headers.host ?? "", prefix + suffix, expires, undefined, typeof request.headers["service-worker"] === "string" || request.headers["sec-fetch-dest"] === "serviceworker");
+    if (cdn) return reply.header("Cache-Control", "private, no-store").header("X-Flumen-Delivery", "google-cdn").redirect(cdn, 307);
     try {
       const asset = await readPrivateAsset(prefix + suffix, request.headers.range);
       reply.header("X-Flumen-Asset-Cache", asset.cache);
@@ -81,7 +88,7 @@ export function registerAssetRoutes(app: FastifyInstance, canReadPublicVersion?:
 }
 
 async function servePublicAsset(key: string, rangeHeader: string | undefined, reply: FastifyReply) {
-    if (env.releaseStorage === "r2") {
+    if (usesObjectStorage(env.releaseStorage)) {
       const asset = await readStoredAsset(env.releaseBucket, key, rangeHeader).catch(() => null);
       if (!asset) return reply.code(404).send({ error: "asset_not_found" });
       if (asset.contentRange) reply.code(206).header("Content-Range", asset.contentRange);
