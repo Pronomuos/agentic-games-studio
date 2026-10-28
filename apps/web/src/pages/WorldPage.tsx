@@ -31,8 +31,8 @@ export function WorldPage() {
     return () => document.removeEventListener("fullscreenchange", update);
   }, []);
   async function fullscreen() { if (!document.fullscreenElement) await stage.current?.requestFullscreen().catch(() => {}); else await document.exitFullscreen().catch(() => {}); }
-  if (error) return <div className="world-page world-empty"><Icon name="lock" /><h1>This world isn't available.</h1><p>It may be private, or the link may have changed.</p><Link className="world-button" to="/">Explore other worlds</Link></div>;
-  if (!world) return <div className="world-page"><div className="world-entry-loading" aria-busy="true" aria-label="Loading world" /></div>;
+  if (error) return <div className="world-page world-empty"><Icon name="lock" /><h1>This creation isn't available.</h1><p>It may be private, or the link may have changed.</p><Link className="world-button" to="/">Explore other creations</Link></div>;
+  if (!world) return <div className="world-page"><div className="world-entry-loading" aria-busy="true" aria-label="Loading creation" /></div>;
   const begin = () => { setStarted(true); recordWorldVisit(profile?.userId ?? "guest", world.id); void api(`/api/games/${world.id}/plays`, { method: "POST", body: "{}" }).catch(() => {}); };
   const avatar = <span className="world-place-avatar">{world.creator.avatarUrl ? <img src={world.creator.avatarUrl} alt="" /> : world.creator.displayName.slice(0, 1)}</span>;
   return <div className="world-entry-page world-place-page">
@@ -42,14 +42,14 @@ export function WorldPage() {
     <div className={`world-entry-stage${started ? " is-started" : ""}`} ref={stage}>
       {started ? <>
         <iframe src={world.playUrl} title={world.title} sandbox={`allow-scripts allow-pointer-lock allow-forms${world.playIsolated ? " allow-same-origin" : ""}`} allow="autoplay; fullscreen; gamepad" allowFullScreen />
-        <div className="world-stage-toolbar"><button type="button" onClick={() => setAbout(!about)} aria-expanded={about}><Icon name="info" />About this world</button></div>
+        <div className="world-stage-toolbar"><button type="button" onClick={() => setAbout(!about)} aria-expanded={about}><Icon name="info" />About this creation</button></div>
       </> : <>
         {world.thumbnailUrl ? <img className="world-entry-art" src={world.thumbnailUrl} alt="" /> : <GameCoverPlaceholder className="world-entry-placeholder" title={world.title} gameId={world.id} />}
         <div className="world-entry-shade" />
-        <div className="world-place-launch"><span>{world.experienceType || "Interactive world"}</span><button type="button" className="world-button primary-world" onClick={begin}>Explore world<Icon name="arrow" /></button><small>Runs in your browser. No download required.</small></div>
+        <div className="world-place-launch"><span>{world.experienceType || "Creation"}</span><button type="button" className="world-button primary-world" onClick={begin}>Open<Icon name="arrow" /></button><small>Runs in your browser. No download required.</small></div>
       </>}
-      {about && <div className="world-about-panel"><button type="button" className="world-icon-button" aria-label="Close description" onClick={() => setAbout(false)}><Icon name="close" /></button><span className="world-eyebrow">{world.experienceType || "INTERACTIVE WORLD"}</span><h2>{world.title}</h2><p>{world.description}</p><Link to={`/@${world.creator.handle}`}>Made by {world.creator.displayName} <Icon name="arrow" /></Link></div>}
-      <button type="button" className="world-expand-button" onClick={() => void fullscreen()} aria-label={expanded ? "Exit fullscreen" : "Expand world"}><Icon name={expanded ? "fullscreenExit" : "fullscreen"} /><span>{expanded ? "Exit fullscreen" : "Expand world"}</span></button>
+      {about && <div className="world-about-panel"><button type="button" className="world-icon-button" aria-label="Close description" onClick={() => setAbout(false)}><Icon name="close" /></button><span className="world-eyebrow">{world.experienceType || "CREATION"}</span><h2>{world.title}</h2><p>{world.description}</p><Link to={`/@${world.creator.handle}`}>Made by {world.creator.displayName} <Icon name="arrow" /></Link></div>}
+      <button type="button" className="world-expand-button" onClick={() => void fullscreen()} aria-label={expanded ? "Exit fullscreen" : "Expand"}><Icon name={expanded ? "fullscreenExit" : "fullscreen"} /><span>{expanded ? "Exit fullscreen" : "Expand"}</span></button>
     </div>
     {started && <a className="world-source-link" href={world.playUrl} target="_blank" rel="noopener noreferrer">Open in new tab<Icon name="external" /></a>}
     <WorldDiscussion key={world.id} world={world} />

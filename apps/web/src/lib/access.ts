@@ -1,8 +1,8 @@
 export function scopePermissions(scope: string) {
   const labels: Record<string, { title: string; description: string; icon: string }> = {
-    "games:read": { title: "View your worlds and drafts", description: "Read your published worlds and saved drafts.", icon: "eye" },
-    "games:write": { title: "Create and edit your worlds", description: "Change world details and covers for you.", icon: "edit" },
-    "games:publish": { title: "Publish and update your worlds", description: "Upload new worlds and publish updates for you.", icon: "upload" },
+    "games:read": { title: "View your creations and drafts", description: "Read your published creations and saved drafts.", icon: "eye" },
+    "games:write": { title: "Create and edit your creations", description: "Change creation details and covers for you.", icon: "edit" },
+    "games:publish": { title: "Publish and update your creations", description: "Upload new creations and publish updates for you.", icon: "upload" },
     offline_access: { title: "Stay connected until you revoke access", description: "Keep access until you remove this connection.", icon: "link" },
     openid: { title: "Identify your account", description: "Confirm which Flumen account is connected.", icon: "profile" },
     profile: { title: "Read your profile", description: "View your name and public profile information.", icon: "users" },

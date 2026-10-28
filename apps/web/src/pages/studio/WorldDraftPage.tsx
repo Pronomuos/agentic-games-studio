@@ -120,41 +120,41 @@ export function WorldDraftPage() {
   }
   return <div className="draft-page draft-review-page">
     <nav className="draft-breadcrumb"><Link to="/workspace?filter=drafts">Workspace</Link><span>/</span><span>Drafts</span></nav>
-    <header className="draft-heading"><div><h1>{draft.isUpdate ? "Review your update" : "Review your world"}</h1><span className="draft-badge">{draft.published ? "Published" : "Draft"}</span></div><span role="status">{busy || saved}</span></header>
+    <header className="draft-heading"><div><h1>{draft.isUpdate ? "Review your update" : "Review your creation"}</h1><span className="draft-badge">{draft.published ? "Published" : "Draft"}</span></div><span role="status">{busy || saved}</span></header>
     {!draft.published && <PublishSteps step={2} onStepChange={() => {}} firstEditableStep={2} labels={["Upload", "Review & publish"]} />}
-    {draft.isUpdate && !draft.published && <p className="draft-muted">Your published world stays available while you prepare this update.</p>}
+    {draft.isUpdate && !draft.published && <p className="draft-muted">Your published creation stays available while you prepare this update.</p>}
     {draft.published && <p className="draft-muted">This revision has been published. Upload a new draft to prepare another update.</p>}
     {error && <div className="draft-error" role="alert"><p>{error}</p>{conflict ? <div><button className="world-button" onClick={() => void reload(true)}>Reload latest · keep my text</button><button className="world-button" onClick={() => void reload(false)}>Use latest draft</button></div> : <button className="world-button" onClick={() => void save()}>Retry saving</button>}</div>}
     <div className="draft-review-columns">
       <div className="draft-review-world">
-        <section className="draft-preview" aria-label="Uploaded world">
-          <div className="draft-panel-title"><strong>Uploaded world</strong><span>{buildReady ? "✓ Ready to explore" : draft.buildStatus === "failed" ? "Build failed" : "Processing…"}</span></div>
+        <section className="draft-preview" aria-label="Uploaded creation">
+          <div className="draft-panel-title"><strong>Uploaded creation</strong><span>{buildReady ? "✓ Ready to explore" : draft.buildStatus === "failed" ? "Build failed" : "Processing…"}</span></div>
           <div ref={viewport} className="draft-world-viewport">
-            {testing && draft.previewUrl ? <iframe key={draft.previewUrl} title="Test uploaded world" src={draft.previewUrl} sandbox={`allow-scripts allow-pointer-lock${draft.previewIsolated ? " allow-same-origin" : ""}`} allow="fullscreen; autoplay" allowFullScreen /> : draft.coverUrl ? <img src={draft.coverUrl} alt="Uploaded world preview" /> : <GameCoverPlaceholder title={fields.title || "Your world"} gameId={gameId} />}
-            <div className="draft-world-controls"><button className="world-button" disabled={!buildReady} onClick={() => { setTesting(!testing); setTestFailed(false); }}>{testing ? "Close test" : "Test world"}<Icon name="play" /></button><button className="world-icon-button" aria-label="Expand uploaded world" disabled={!buildReady} onClick={() => { setTesting(true); void viewport.current?.requestFullscreen().catch(() => setTestFailed(true)); }}><Icon name="fullscreen" /></button></div>
+            {testing && draft.previewUrl ? <iframe key={draft.previewUrl} title="Test uploaded creation" src={draft.previewUrl} sandbox={`allow-scripts allow-pointer-lock${draft.previewIsolated ? " allow-same-origin" : ""}`} allow="fullscreen; autoplay" allowFullScreen /> : draft.coverUrl ? <img src={draft.coverUrl} alt="Uploaded creation preview" /> : <GameCoverPlaceholder title={fields.title || "Your creation"} gameId={gameId} />}
+            <div className="draft-world-controls"><button className="world-button" disabled={!buildReady} onClick={() => { setTesting(!testing); setTestFailed(false); }}>{testing ? "Close test" : "Test creation"}<Icon name="play" /></button><button className="world-icon-button" aria-label="Expand" disabled={!buildReady} onClick={() => { setTesting(true); void viewport.current?.requestFullscreen().catch(() => setTestFailed(true)); }}><Icon name="fullscreen" /></button></div>
           </div>
-          <p className="draft-muted">Try your world before sharing it.</p>
-          {testFailed && <p className="draft-error">Fullscreen is unavailable. You can test the world in this preview.</p>}
+          <p className="draft-muted">Try your creation before sharing it.</p>
+          {testFailed && <p className="draft-error">Fullscreen is unavailable. You can test the creation in this preview.</p>}
           {draft.buildError && <p className="draft-error" role="alert">{draft.buildError}</p>}
         </section>
         <section className="draft-media" aria-label="Optional cover and video">
           <fieldset disabled={locked || conflict}>
-            <div className="draft-media-heading"><div><h2>Cover &amp; video <span className="draft-field-hint">Optional</span></h2><p>Add a cover image or video to showcase your world.</p></div><div className="draft-media-actions"><button type="button" className="world-button" onClick={() => coverInput.current?.click()}><Icon name="image" />{draft.coverUrl ? "Replace cover" : "Add cover"}</button><button type="button" className="world-button" onClick={() => videoInput.current?.click()}><Icon name="video" />{draft.video ? "Replace video" : "Add video"}</button></div></div>
+            <div className="draft-media-heading"><div><h2>Cover &amp; video <span className="draft-field-hint">Optional</span></h2><p>Add a cover image or video to showcase your creation.</p></div><div className="draft-media-actions"><button type="button" className="world-button" onClick={() => coverInput.current?.click()}><Icon name="image" />{draft.coverUrl ? "Replace cover" : "Add cover"}</button><button type="button" className="world-button" onClick={() => videoInput.current?.click()}><Icon name="video" />{draft.video ? "Replace video" : "Add video"}</button></div></div>
             <input ref={videoInput} className="draft-hidden" type="file" accept="video/mp4,video/webm" aria-label="Upload video preview" onChange={e => { void upload("video", e.target.files?.[0]); e.target.value = ""; }} />
             <input ref={coverInput} className="draft-hidden" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Upload cover image" onChange={e => { void upload("cover", e.target.files?.[0]); e.target.value = ""; }} />
             {(draft.video || draft.coverUrl) && <div className="draft-media-content">
               {draft.video && <div className="draft-video"><video ref={video} crossOrigin="anonymous" controls playsInline preload="metadata" src={draft.video.url} aria-label="Video preview" /><p>{draft.video.name} <span>{Math.round(draft.video.duration)}s</span></p><button type="button" className="draft-text-button" onClick={() => void chooseFrame()}>Use current frame as cover</button></div>}
-              {draft.coverUrl && <div className="draft-cover-row"><div><img src={draft.coverUrl} alt="World cover" /></div><span>Cover image</span></div>}
+              {draft.coverUrl && <div className="draft-cover-row"><div><img src={draft.coverUrl} alt="Creation cover" /></div><span>Cover image</span></div>}
             </div>}
           </fieldset>
         </section>
       </div>
-      <section className="draft-form draft-review-details" aria-label="World details and visibility">
+      <section className="draft-form draft-review-details" aria-label="Creation details and visibility">
         <div className="draft-review-details-heading"><span>Title <span className="draft-field-hint">Required</span></span>{!editing && <button className="world-button" disabled={locked} onClick={() => setEditing(true)}><Icon name="edit" />Edit details</button>}</div>
         {editing ? <form onSubmit={e => { e.preventDefault(); void finishEditing(); }}>
           <fieldset disabled={locked}>
-            <label className="sr-only" htmlFor="draft-title">World title</label><input id="draft-title" ref={titleInput} aria-label="World title" required maxLength={100} value={fields.title} onChange={e => updateFields({ ...fields, title: e.target.value })} placeholder="Give your world a title" /><small className="world-publish-character-count">{fields.title.length} / 100</small>
-            <label>Description <span className="draft-field-hint">Optional</span><textarea aria-label="Description" rows={5} maxLength={5000} value={fields.description} onChange={e => updateFields({ ...fields, description: e.target.value })} placeholder="Describe your world and what visitors can do." /><small className="world-publish-character-count">{fields.description.length} / 5,000</small></label>
+            <label className="sr-only" htmlFor="draft-title">Creation title</label><input id="draft-title" ref={titleInput} aria-label="Creation title" required maxLength={100} value={fields.title} onChange={e => updateFields({ ...fields, title: e.target.value })} placeholder="Give your creation a title" /><small className="world-publish-character-count">{fields.title.length} / 100</small>
+            <label>Description <span className="draft-field-hint">Optional</span><textarea aria-label="Description" rows={5} maxLength={5000} value={fields.description} onChange={e => updateFields({ ...fields, description: e.target.value })} placeholder="Describe your creation and what visitors can do." /><small className="world-publish-character-count">{fields.description.length} / 5,000</small></label>
             <button className="world-button" type="submit" disabled={conflict}>Done</button>
           </fieldset>
         </form> : <div className="draft-review-copy"><h2>{fields.title || "Add a title"}</h2><h3>Description <span className="draft-field-hint">Optional</span></h3><p>{fields.description || "No description added."}</p></div>}
@@ -164,6 +164,6 @@ export function WorldDraftPage() {
         </fieldset>
       </section>
     </div>
-    <footer className="draft-footer"><span><Icon name="lock" />{draft.isUpdate ? "Draft update · Only you can see these changes" : "Saved as draft · Only you can see this"}</span><div><button className="world-button" disabled={Boolean(busy)} onClick={() => void finish(false)}>Save and close</button><button className="world-button primary-world" disabled={!ready || Boolean(busy) || conflict} onClick={() => void finish(true)}>{busy === "Publishing…" ? busy : draft.isUpdate ? "Publish update" : "Publish world"}</button></div></footer>
+    <footer className="draft-footer"><span><Icon name="lock" />{draft.isUpdate ? "Draft update · Only you can see these changes" : "Saved as draft · Only you can see this"}</span><div><button className="world-button" disabled={Boolean(busy)} onClick={() => void finish(false)}>Save and close</button><button className="world-button primary-world" disabled={!ready || Boolean(busy) || conflict} onClick={() => void finish(true)}>{busy === "Publishing…" ? busy : draft.isUpdate ? "Publish update" : "Publish creation"}</button></div></footer>
   </div>;
 }

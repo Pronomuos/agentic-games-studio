@@ -2,7 +2,7 @@ import { Icon } from "../Icon";
 
 /** Small vector illustrations keep the publishing flow lightweight at every screen size. */
 export function PublishJourney() {
-  return <div className="publish-journey" aria-label="Copy instructions, send them to your AI assistant, and open your world">
+  return <div className="publish-journey" aria-label="Copy instructions, send them to your AI assistant, and open your creation">
     <div><svg viewBox="0 0 120 150" aria-hidden="true"><path d="M24 12h49l27 27v91a8 8 0 0 1-8 8H24a8 8 0 0 1-8-8V20a8 8 0 0 1 8-8Z" fill="#fff" stroke="#b9c5d2" strokeWidth="1.5"/><path d="M73 12v20a7 7 0 0 0 7 7h20" fill="#eef1f6" stroke="#b9c5d2" strokeWidth="1.5"/><path d="M35 39h10M35 57h46M35 74h46M35 91h46M35 108h35" stroke="#b6c3d3" strokeWidth="4" strokeLinecap="round"/></svg><span>Copy instructions</span></div>
     <Icon name="arrow" />
     <div><svg viewBox="0 0 150 150" aria-hidden="true"><path d="M20 95C10 39 42 16 76 19c33 2 43 23 44 51 1 17 20 9 20 26 0 22-36 29-65 29S26 119 20 95Z" fill="#fff" stroke="#b5c3d0" strokeWidth="1.5"/><path d="M25 82c-6-37 20-59 45-59" fill="none" stroke="#f0f3f6" strokeWidth="5" strokeLinecap="round"/><path d="M49 74q7-11 14 0M82 74q7-11 14 0" fill="none" stroke="#4c5867" strokeWidth="2.5" strokeLinecap="round"/><path d="M67 85q7 7 14 0" fill="none" stroke="#7e8992" strokeWidth="1.5" strokeLinecap="round"/><path d="M44 86h8M95 86h8" stroke="#f6c9c4" strokeWidth="4" strokeLinecap="round"/><path d="m129 13 3 8 8 3-8 3-3 8-3-8-8-3 8-3Zm-7 29 2 5 5 2-5 2-2 5-2-5-5-2 5-2Z" fill="var(--world-accent-soft)" stroke="var(--world-accent)" strokeWidth="1.3"/></svg><span>Your AI assistant<br />uploads a draft</span></div>
