@@ -70,7 +70,7 @@ export async function readPrivateAsset(key: string, range?: string) {
 
 /** Copy only immutable private revision files. Public pointers change later in a DB transaction. */
 export async function promoteDraft(id: string, d: WorldDraft) {
-  if (!d.artifactPrefix || !d.video) throw new DraftError("draft_incomplete");
+  if (!d.artifactPrefix) throw new DraftError("draft_incomplete");
   const targetPrefix = `games/${id}/${d.generation}`;
   const copy = async (source: string, target: string) => {
     if (env.releaseStorage === "r2") await storage().send(new CopyObjectCommand({ Bucket: env.releaseBucket, CopySource: `${env.uploadBucket}/${source.split("/").map(encodeURIComponent).join("/")}`, Key: target, CacheControl: "public, max-age=31536000, immutable", MetadataDirective: "COPY" }));
@@ -83,12 +83,15 @@ export async function promoteDraft(id: string, d: WorldDraft) {
       cursor = listed.IsTruncated ? listed.NextContinuationToken : undefined;
     } while (cursor);
   } else { await mkdir(join(env.localReleasesRoot, targetPrefix, ".."), { recursive: true }); await cp(join(env.localUploadsRoot, d.artifactPrefix), join(env.localReleasesRoot, targetPrefix), { recursive: true }); }
-  const videoKey = `previews/${id}/${d.generation}-${d.version}.${d.video.contentType === "video/webm" ? "webm" : "mp4"}`;
-  await copy(d.video.key, videoKey);
+  let videoKey: string | null = null;
+  if (d.video) {
+    videoKey = `previews/${id}/${d.generation}-${d.version}.${d.video.contentType === "video/webm" ? "webm" : "mp4"}`;
+    await copy(d.video.key, videoKey);
+  }
   let coverKey: string | null = null;
   if (d.coverKey) { coverKey = `thumbnails/${id}/${d.generation}-${d.version}.${d.coverKey.split(".").pop()}`; await copy(d.coverKey, coverKey); }
   const base = env.playBaseUrl.replace(/\/$/, "");
-  return { artifactPrefix: targetPrefix, artifactUrl: `${base}/${targetPrefix}/index.html`, previewVideoUrl: `${base}/${videoKey}`, ...(coverKey ? { thumbnailUrl: `${base}/${coverKey}` } : {}) };
+  return { artifactPrefix: targetPrefix, artifactUrl: `${base}/${targetPrefix}/index.html`, previewVideoUrl: videoKey ? `${base}/${videoKey}` : null, ...(coverKey ? { thumbnailUrl: `${base}/${coverKey}` } : {}) };
 }
 
 /** All publication transports commit only the exact reviewed revision. */
@@ -103,7 +106,8 @@ export async function publishReviewedDraft(db: PlatformDb, userId: string, gameI
       if (d.version !== version || d.generation !== game.publishGeneration) throw new DraftError("draft_conflict");
       const publicUrl = `${env.webPublicUrl}/worlds/${game.id}/${slugify(d.title)}`;
       if (d.published) return { gameId: game.id, publicUrl };
-      if (game.publishStatus !== "ready" || !d.artifactPrefix || !d.title.trim() || !d.video) throw new DraftError("draft_incomplete");
+      if (game.publishStatus !== "ready" || !d.artifactPrefix || !d.title.trim()) throw new DraftError("draft_incomplete");
+      if (!["public", "unlisted"].includes(d.visibility)) throw new DraftError("invalid_input", 400);
       if (d.title.length > 100 || d.description.length > 5000) throw new DraftError("invalid_input", 400);
       const promoted = await promoteDraft(game.id, d);
       const runtimeId = `srv_${game.id}_${d.generation}`;

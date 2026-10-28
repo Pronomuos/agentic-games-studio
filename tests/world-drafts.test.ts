@@ -15,13 +15,17 @@ test("private draft assets cannot be requested through public paths or escape a 
   assert.equal(safeDraftPath("assets/main.js"), "assets/main.js");
   for (const path of ["../secret", "%2e%2e/secret", "%252e%252e/secret", "assets\\secret", "/index.html", "assets//x", "x\0.html"]) assert.equal(safeDraftPath(path), null, path);
 });
-test("new uploaded world stays private and rejects publishing without video", async () => {
+test("new uploaded world stays private until explicit publication, including without video", async () => {
   const path = "/api/studio/games/world-cli-garden-draft/draft";
   const d = await request<MockDraft>(path);
   assert.ok(d.previewUrl); assert.equal(d.published, false);
   const feed = await request<{ items: { id: string }[] }>("/api/feed?tab=new");
   assert.ok(!feed.items.some(g => g.id === d.gameId));
-  await assert.rejects(request(path + "/publish", "POST", { version: d.version }), /draft_incomplete/);
+  assert.equal(d.video, null);
+  await request(path + "/publish", "POST", { version: d.version });
+  const live = await request<{ previewVideoUrl: string | null; visibility: string }>(`/api/games/${d.gameId}`);
+  assert.equal(live.previewVideoUrl, null);
+  assert.equal(live.visibility, "unlisted");
   await request("/api/auth/sign-out", "POST");
   await assert.rejects(request(path), /unauthorized/);
 });
@@ -59,7 +63,7 @@ test("a ready draft publishes with an empty description, but never with an empty
 test("draft metadata enforces the same title and description limits as uploads", async () => {
   const path = "/api/studio/games/world-ship-study/draft";
   const d = await request<MockDraft>(path);
-  for (const invalid of [{ title: "a".repeat(101) }, { description: "a".repeat(5001) }]) {
+  for (const invalid of [{ title: "a".repeat(101) }, { description: "a".repeat(5001) }, { visibility: "invalid" }]) {
     await assert.rejects(request(path, "PATCH", { version: d.version, ...invalid }), /invalid_input/);
   }
   const boundary = await request<MockDraft>(path, "PATCH", { version: d.version, title: "a".repeat(100), description: "a".repeat(5000) });

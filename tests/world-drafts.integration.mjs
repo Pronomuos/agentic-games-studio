@@ -73,7 +73,8 @@ test('real PostgreSQL, upload routes, SDK, build worker and draft publication', 
     await assert.rejects(runWithAuthToken(friendToken,()=>getWorldDraft(row.id)),/not_found/);
     await request(`/api/studio/games/${row.id}/draft`,{cookie:'friend-test-session',status:404});
     await request(`/api/studio/games/${row.id}/draft/publish`,{method:'POST',body:{version:d.version},cookie:null,headers:{Authorization:`Bearer ${token}`},status:401});
-    await request(`/api/studio/games/${row.id}/draft/publish`,{method:'POST',body:{version:d.version},status:409});
+    const empty=await request(`/api/studio/games/${row.id}/draft`,{method:'PATCH',body:{version:d.version,title:''}});
+    await request(`/api/studio/games/${row.id}/draft/publish`,{method:'POST',body:{version:empty.version},status:409});
   });
   await t.test('versioned metadata, server video validation, private media and publication',async()=>{
     const d=await asOwner(()=>getWorldDraft(uploaded.gameId));
@@ -117,5 +118,9 @@ test('real PostgreSQL, upload routes, SDK, build worker and draft publication', 
     assert.equal(uploaded.status,'draft');const draft=await asOwner(()=>getWorldDraft(uploaded.gameId));
     assert.match(await (await fetch(draft.previewUrl)).text(),/Source draft ready/);
     await request(`/api/games/${uploaded.gameId}`,{cookie:null,status:404});
+    assert.equal(draft.video,null);assert.equal(draft.coverUrl,null);
+    await request(`/api/studio/games/${uploaded.gameId}/draft/publish`,{method:'POST',body:{version:draft.version}});
+    const live=await request(`/api/games/${uploaded.gameId}`,{cookie:null});
+    assert.equal(live.previewVideoUrl,null);assert.equal(live.thumbnailUrl,null);
   });
 });
