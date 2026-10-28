@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { Icon } from "../../components/Icon";
 import { GameCoverPlaceholder } from "../../components/GameCoverPlaceholder";
 import { PublishSteps } from "../../components/worlds/PublishSteps";
+import { CreationViewport } from "../../components/worlds/CreationViewport";
 import { api, ApiError } from "../../lib/api";
 import type { WorldDraftDetails } from "../../lib/world-drafts";
 
@@ -130,7 +131,7 @@ export function WorldDraftPage() {
         <section className="draft-preview" aria-label="Uploaded creation">
           <div className="draft-panel-title"><strong>Uploaded creation</strong><span>{buildReady ? "✓ Ready to explore" : draft.buildStatus === "failed" ? "Build failed" : "Processing…"}</span></div>
           <div ref={viewport} className="draft-world-viewport">
-            {testing && draft.previewUrl ? <iframe key={draft.previewUrl} title="Test uploaded creation" src={draft.previewUrl} sandbox={`allow-scripts allow-pointer-lock${draft.previewIsolated ? " allow-same-origin" : ""}`} allow="fullscreen; autoplay" allowFullScreen /> : draft.coverUrl ? <img src={draft.coverUrl} alt="Uploaded creation preview" /> : <GameCoverPlaceholder title={fields.title || "Your creation"} gameId={gameId} />}
+            {testing && draft.previewUrl ? <CreationViewport key={draft.previewUrl} title="Test uploaded creation" src={draft.previewUrl} isolated={!!draft.previewIsolated} /> : draft.coverUrl ? <img src={draft.coverUrl} alt="Uploaded creation preview" /> : <GameCoverPlaceholder title={fields.title || "Your creation"} gameId={gameId} />}
             <div className="draft-world-controls"><button className="world-button" disabled={!buildReady} onClick={() => { setTesting(!testing); setTestFailed(false); }}>{testing ? "Close test" : "Test creation"}<Icon name="play" /></button><button className="world-icon-button" aria-label="Expand" disabled={!buildReady} onClick={() => { setTesting(true); void viewport.current?.requestFullscreen().catch(() => setTestFailed(true)); }}><Icon name="fullscreen" /></button></div>
           </div>
           <p className="draft-muted">Try your creation before sharing it.</p>
