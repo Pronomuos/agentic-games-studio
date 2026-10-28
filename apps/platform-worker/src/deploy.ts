@@ -112,6 +112,22 @@ export async function extractZipArchive(archive: string, root: string, options?:
   return extractArchive(archive, root, options);
 }
 
+/** Apache configuration is valid input, but never executable or served by Flumen. */
+export async function prepareWebBuild(root: string, engine: string) {
+  let omitted = 0;
+  async function visit(directory: string) {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) await visit(path);
+      else if (entry.name.toLowerCase() === ".htaccess") { await unlink(path); omitted++; }
+    }
+  }
+  await visit(root);
+  const warnings = await validateWebBuild(root, engine);
+  if (omitted) warnings.unshift(`unsupported_host_config: omitted ${omitted} .htaccess file(s); Flumen does not apply Apache rules. Check any required redirects, headers and access rules before publishing.`);
+  return warnings;
+}
+
 export async function validateWebBuild(root: string, engine: string) {
   let index: string;
   try { index = new TextDecoder("utf-8", { fatal: true }).decode(await readFile(join(root, "index.html"))); }
@@ -119,7 +135,8 @@ export async function validateWebBuild(root: string, engine: string) {
   // Read actual HTML attributes, never strings inside scripts or comments.
   const warnings: string[] = [];
   function external(value: string, kind: string) {
-    try { const url = new URL(value, "https://preview.invalid"); if (/^https?:$/.test(url.protocol) && url.origin !== "https://preview.invalid") warnings.push(`external_${kind}: ${url.origin}; bundle this dependency for the current preview policy`); } catch { /* Invalid URL remains a browser diagnostic. */ }
+    // HTTPS dependencies are supported; HTTP dependencies remain mixed content.
+    try { const url = new URL(value, "https://preview.invalid"); if (url.protocol === "http:") warnings.push(`insecure_external_${kind}: ${url.origin}; use HTTPS to avoid browser mixed-content blocking`); } catch { /* Invalid URL remains a browser diagnostic. */ }
   }
   function* references(document: DefaultTreeAdapterMap["node"]): Generator<string> {
     const stack = [document];
@@ -233,7 +250,7 @@ export async function processPublish(db: PlatformDb, gameId: string, generation:
     await stage("extract: checking archive paths and limits");
     await extractArchive(archive, root);
     await stage("validate: checking HTML resources");
-    progress.warnings = await validateWebBuild(root, engine);
+    progress.warnings = await prepareWebBuild(root, engine);
     for (const warning of progress.warnings) buildLog = truncateBuildLog(`${buildLog}\n[warning] ${warning}`);
     if (!await currentPublish(db, gameId, generation)) {
       await removeUpload(uploadKey, localUpload).catch(() => undefined);

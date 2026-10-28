@@ -69,7 +69,7 @@ def config(domain, fingerprint):
         Strict-Transport-Security "max-age=31536000; includeSubDomains"
         >X-Content-Type-Options nosniff
         >Referrer-Policy no-referrer
-        Content-Security-Policy "default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'; connect-src *; img-src * data: blob:; media-src * blob:; frame-ancestors https://games.flumen.tech"
+        Content-Security-Policy "default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'; script-src 'self' https: data: blob: 'unsafe-inline' 'unsafe-eval'; style-src 'self' https: data: blob: 'unsafe-inline'; font-src 'self' https: data: blob:; connect-src *; img-src * data: blob:; media-src * blob:; frame-ancestors https://games.flumen.tech"
     }}
     rewrite * /isolated-assets{{uri}}
     reverse_proxy platform-api:3200

@@ -12,6 +12,15 @@ def module(name, path):
 cdn = module('gcp_cdn', Path('infra/gcp/game_cdn.py'))
 dns = module('gcp_dns', Path('infra/gcp/regru_dns.py'))
 class CdnTests(unittest.TestCase):
+    def test_existing_bucket_policy_is_replaced_without_losing_other_headers(self):
+        before = ['X-Flumen-Delivery: google-cdn', "Content-Security-Policy: default-src 'self'", 'content-security-policy: another-old-policy', 'Referrer-Policy: no-referrer']
+        after = cdn.game_response_headers(before, ['Strict-Transport-Security: max-age=31536000'])
+        self.assertEqual([h for h in after if h.lower().startswith('content-security-policy:')], ['Content-Security-Policy: ' + cdn.GAME_CSP])
+        self.assertIn('X-Flumen-Delivery: google-cdn', after)
+        self.assertIn('Referrer-Policy: no-referrer', after)
+        self.assertIn('Strict-Transport-Security: max-age=31536000', after)
+        self.assertEqual(cdn.game_response_headers(after, ['Strict-Transport-Security: max-age=31536000']), after)
+
     def test_only_signed_asset_aliases_route_to_private_bucket(self):
         config=cdn.Google.url_map(None,'origin','private-bucket')
         self.assertEqual(config['defaultService'],'origin')

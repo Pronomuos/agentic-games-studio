@@ -14,8 +14,16 @@ Leave PLATFORM_GAME_PREVIEW_DOMAIN empty until wildcard DNS and TLS are provisio
 
 See `docs/game-origins-operations.md` for initial issuance, activation, renewal and rollback. Never activate PLATFORM_GAME_PREVIEW_DOMAIN before public HTTPS works. The helper validates wildcard DNS, the certificate chain and key, Caddy configuration and an HTTPS 404 probe before changing the API environment.
 
-Each immutable game generation has distinct draft (`g-...`) and published (`p-...`) origins. Published hosts require the current released artifact and public/unlisted visibility on each request. Old release pointers and linked games retain legacy URLs. A signed capability is exchanged for a host-only secure HttpOnly cookie and removed from the address. Root-relative assets resolve at that origin. Public control API CORS and the existing game CSP are not relaxed. Browser and security checks are required before enabling the wildcard configuration.
+Each immutable game generation has distinct draft (`g-...`) and published (`p-...`) origins. Published hosts require the current released artifact and public/unlisted visibility on each request. Old release pointers and linked games retain legacy URLs. A signed capability is exchanged for a host-only secure HttpOnly cookie and removed from the address. Root-relative assets resolve at that origin. Control API CORS, preview authorization and frame-ancestor restrictions are retained. Browser and security checks are required before enabling the wildcard configuration.
 
 ## Remaining work
 
-Automatic browser launch checks, dependency/result caching, broader project layout inference, automatic external-dependency packaging, initial certificate issuance and activation of isolated origins are separate follow-ups. External script/style/import-map origins are warnings; they are not silently rewritten. npm publication remains a manual release step.
+Automatic browser launch checks, dependency/result caching, broader project layout inference and automatic external-dependency packaging are separate follow-ups. npm publication remains a manual release step.
+
+## Apache configuration in imported projects
+
+CLI directory/source uploads, MCP inline files and ZIP ingestion accept `.htaccess` as project input. Flumen does not execute Apache configuration. The worker removes these files from the final browser artifact and returns an `unsupported_host_config` warning; the uploaded source and original project are retained unchanged. Required Apache redirects, headers or access rules must be reviewed before publishing. `.htpasswd`, credentials and other sensitive hidden files remain forbidden.
+
+## External browser dependencies
+
+Game pages allow HTTPS scripts (including analytics and import maps), styles and fonts. External HTTPS dependencies do not produce a warning requiring bundling or removal, and Flumen does not rewrite game HTML. HTTP executable dependencies still produce mixed-content warnings. This policy applies to origin delivery, generated wildcard Caddy configuration and CDN responses; control API authorization and game origin isolation are separate and remain enforced. Reapply the CDN edge configuration and regenerate/reload active wildcard Caddy configuration when deploying this change: existing response headers do not update from source changes alone.

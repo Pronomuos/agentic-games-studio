@@ -25,6 +25,23 @@ NAME = 'flumen-game-cdn'
 CERTIFICATE = NAME + '-managed'
 DOMAIN = 'share-games.flumen.tech'
 TLS = ssl.create_default_context(cafile='/etc/ssl/cert.pem' if Path('/etc/ssl/cert.pem').exists() else None)
+GAME_CSP = "default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'; script-src 'self' https: data: blob: 'unsafe-inline' 'unsafe-eval'; style-src 'self' https: data: blob: 'unsafe-inline'; font-src 'self' https: data: blob:; connect-src *; img-src * data: blob:; media-src * blob:; frame-ancestors https://games.flumen.tech"
+
+
+def game_response_headers(headers, extra_headers=()):
+    # Replace rather than append: browsers enforce all CSP headers together.
+    result = []
+    replaced = False
+    for header in headers:
+        if header.split(':', 1)[0].strip().lower() == 'content-security-policy':
+            if not replaced:
+                result.append('Content-Security-Policy: ' + GAME_CSP)
+                replaced = True
+        else:
+            result.append(header)
+    if not replaced:
+        result.append('Content-Security-Policy: ' + GAME_CSP)
+    return result + [header for header in extra_headers if header not in result]
 
 
 def private_json(name, value=None):
@@ -211,11 +228,13 @@ class Google:
             'cdnPolicy': {'cacheMode': 'CACHE_ALL_STATIC', 'signedUrlCacheMaxAgeSec': '600', 'negativeCaching': False, 'serveWhileStale': 0},
             'customResponseHeaders': ['X-Flumen-Delivery: google-cdn', 'Referrer-Policy: no-referrer',
                 'X-Content-Type-Options: nosniff', 'Service-Worker-Allowed: /',
-                "Content-Security-Policy: default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'; connect-src *; img-src * data: blob:; media-src * blob:; frame-ancestors https://games.flumen.tech"]})
+                'Content-Security-Policy: ' + GAME_CSP]})
         extra_headers = ['X-Flumen-Cache-Status: {cdn_cache_status}', 'Cross-Origin-Resource-Policy: same-origin', 'Strict-Transport-Security: max-age=31536000; includeSubDomains']
         headers = bucket.get('customResponseHeaders', [])
-        if any(header not in headers for header in extra_headers):
-            self.wait(self.call('PATCH', bucket['selfLink'], {'customResponseHeaders': headers + [header for header in extra_headers if header not in headers]}))
+        # ensure() retains an existing bucket; update its policy as well as new buckets.
+        headers = game_response_headers(headers, extra_headers)
+        if headers != bucket.get('customResponseHeaders', []):
+            self.wait(self.call('PATCH', bucket['selfLink'], {'customResponseHeaders': headers}))
         key = private_json('cdn-key.json')
         if not key:
             key = private_json('cdn-key.json', {'keyName': 'flumen-v1', 'keyValue': base64.urlsafe_b64encode(secrets.token_bytes(16)).decode()})

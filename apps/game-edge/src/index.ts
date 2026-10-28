@@ -7,7 +7,7 @@ export interface Env {
   UPLOADS: R2Bucket;
   RELEASES: R2Bucket;
 }
-const CSP = "default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'; connect-src *; img-src * data: blob:; media-src * blob:; frame-ancestors https://games.flumen.tech";
+const CSP = "default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'; script-src 'self' https: data: blob: 'unsafe-inline' 'unsafe-eval'; style-src 'self' https: data: blob: 'unsafe-inline'; font-src 'self' https: data: blob:; connect-src *; img-src * data: blob:; media-src * blob:; frame-ancestors https://games.flumen.tech";
 const CACHE_OBJECT_LIMIT = 8 * 1024 * 1024, CACHE_COPY_BUDGET = 32 * 1024 * 1024;
 const failure = (status: number) => new Response(status === 404 ? "Not found" : "Temporarily unavailable", {
   status, headers: { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", ...(status === 503 ? { "Retry-After": "2" } : {}) },
