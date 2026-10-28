@@ -34,8 +34,8 @@ export function AuthModal() {
   const [secondsLeft, setSecondsLeft] = useState(0);
   const enteringCode = mode === "verify" || mode === "reset-code";
   const creatingPassword = mode === "signup" || mode === "reset-code";
-  const title = mode === "signup" ? "Create your account" : mode === "reset" ? "Set or reset your password" : mode === "reset-code" ? "Choose a new password" : mode === "verify" ? "Check your email" : mode === "code" ? "Sign in with a code" : "Welcome back";
-  const description = mode === "reset" ? "Get a code by email to set a password for your existing account." : mode === "signup" ? "Create an account, then verify your email with a code." : mode === "verify" ? "We sent a 6-digit code to" : mode === "reset-code" ? "Verify your email and choose a new password." : mode === "code" ? "We'll email you a code. No password needed." : "Sign in to create, save and share worlds.";
+  const title = mode === "signup" ? "Create your account" : mode === "reset" ? "Set or reset your password" : mode === "reset-code" ? "Choose a new password" : mode === "verify" ? "Check your email" : mode === "code" ? "Sign in with a code" : "Sign in to Flumen";
+  const description = mode === "reset" ? "Get a code by email to set a password for your existing account." : mode === "signup" ? "Create an account, then verify your email with a code." : mode === "verify" ? "We sent a 6-digit code to" : mode === "reset-code" ? "Verify your email and choose a new password." : mode === "code" ? "We'll email you a code. No password needed." : "Create, play and share interactive worlds.";
 
   function authError(cause: unknown) {
     if (cause instanceof ApiError) {
