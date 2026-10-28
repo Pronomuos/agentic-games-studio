@@ -2,18 +2,20 @@
 .world-shell .game-cover-ph-mark .icon { width:46px; height:46px; stroke-width:1.2; }
 .world-shell .game-cover-ph--square .game-cover-ph-mark .icon { width:25px; height:25px; }
 .access-wordmark { display:block; font:700 27px/1 Inter,system-ui,sans-serif; letter-spacing:-1.3px; color:#222322; text-align:left; }
-.access-dialog { width:min(540px,calc(100% - 32px)); max-height:calc(100dvh - 36px); border:1px solid #e3e6e9; background:#fff; color:#222322; border-radius:14px; padding:28px 32px; overflow:auto; box-shadow:0 20px 90px #18242c1c; }
+.access-dialog { box-sizing:border-box; width:min(560px,calc(100% - 32px)); max-height:calc(100dvh - 36px); border:1px solid #e8e6ee; background:#fff; color:#17151d; border-radius:22px; padding:36px 44px 28px; overflow:auto; box-shadow:0 24px 100px #221b3d26; }
 .access-dialog::backdrop { background:#18232b45; backdrop-filter:blur(2px); }
-.access-dialog-top { display:flex; align-items:center; justify-content:space-between; gap:20px; }
-.access-dialog-top .world-icon-button { color:#89939b; }
-.access-dialog h1 { font:650 29px/1.25 Inter,system-ui,sans-serif; letter-spacing:-.8px; margin:38px 0 12px; }
-.access-dialog>p { margin:0 0 28px; color:#7b838b; font-size:15px; line-height:1.7; }
+.access-dialog-top { position:relative; display:flex; align-items:center; justify-content:center; min-height:44px; }
+.access-dialog-top .access-wordmark { font-size:42px; font-weight:750; letter-spacing:-2.2px; color:#111; }
+.access-dialog-top .world-icon-button { position:absolute; right:-22px; top:-14px; color:#92909b; }
+.access-dialog h1 { font:650 32px/1.25 Inter,system-ui,sans-serif; letter-spacing:-1px; margin:30px 0 12px; text-align:center; }
+.access-dialog>p { margin:0; color:#777382; font-size:14px; line-height:1.65; text-align:center; }
 .access-google { width:100%; display:flex; align-items:center; justify-content:center; gap:13px; padding:14px; min-height:50px; border:1px solid #d7dfe4; border-radius:8px; background:#fff; color:#222; font-size:15px; }
 .access-google:hover:enabled { background:#f8f9fa; }
 .access-google:disabled { opacity:.6; cursor:wait; }
 .access-code-option { margin-bottom:10px; }
-.access-mode-actions { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px 18px; margin-top:12px; }
-.access-mode-actions button { border:0; background:none; color:#315f4f; font:inherit; font-size:13px; padding:8px 0; text-align:left; cursor:pointer; }
+.access-mode-actions { display:flex; justify-content:center; margin-top:18px; text-align:center; }
+.access-mode-actions p { margin:0; font-size:13px; color:#777382; }
+.access-mode-actions button { border:0; background:none; color:#7950db; font:inherit; font-size:13px; padding:4px 0; cursor:pointer; }
 .access-mode-actions button:disabled { opacity:.6; cursor:not-allowed; }
 .access-little-world { display:flex; justify-content:center; align-items:flex-end; gap:16px; padding:42px 0 28px; color:#929eaa; }
 .access-little-world .icon:first-child { width:38px; height:38px; stroke-width:1.1; }
@@ -223,7 +225,7 @@
 @media(max-width:1150px) { .world-publish-page { padding:28px; }.world-publish-layout { gap:22px; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); }.world-publish-form,.world-publish-preview>section { padding:18px; }.world-publish-cover-small { width:110px; }.world-publish-preview footer { flex-wrap:wrap; } }
 @media(max-width:900px) { .world-publish-layout { grid-template-columns:1fr; }.world-publish-preview { max-width:650px; }.world-publish-page { max-width:800px; }.world-publish-preview section>p { max-height:none; } }
 @media(max-width:600px) {
- .access-page { padding:20px 16px 95px; }.access-card { padding:23px 20px; }.access-card h1 { font-size:25px; }.access-dialog { padding:24px; }.access-dialog h1 { font-size:25px; margin-top:30px; }.access-dialog>p { font-size:14px; }.access-permissions li { gap:12px; }.access-permissions strong { font-size:13px; }.access-permissions p { font-size:12px; }
+ .access-page { padding:20px 16px 95px; }.access-card { padding:23px 20px; }.access-card h1 { font-size:25px; }.access-dialog { padding:24px; }.access-dialog h1 { font-size:28px; margin-top:24px; }.access-dialog>p { font-size:14px; }.access-permissions li { gap:12px; }.access-permissions strong { font-size:13px; }.access-permissions p { font-size:12px; }
  .world-shell.is-search-page { --world-header:116px; }.world-shell.is-search-page .world-topbar { height:116px; grid-template-columns:1fr auto; grid-template-rows:38px 38px; gap:10px; padding:10px 16px; }.is-search-page .world-wordmark { grid-column:1; grid-row:1; }.is-search-page .world-top-actions { grid-column:2; grid-row:1; }.is-search-page .world-search { grid-column:1/-1; grid-row:2; max-width:none; height:38px; }.is-search-page .world-search input { font-size:16px; }
  .world-search-page { padding:23px 16px 95px; }.world-search-heading h1 { font-size:27px; letter-spacing:-.7px; }.world-search-tabs { gap:32px; margin-bottom:20px; }.world-search-tabs button { font-size:13px; }.world-search-people,.world-search-worlds { margin-top:24px; }.world-search-people h2,.world-search-worlds h2 { font-size:18px; margin-bottom:13px; }.world-search-person { padding:13px 11px; gap:10px; }.world-search-person-main { gap:10px; align-items:flex-start; }.world-search-person-main .world-person-avatar { width:36px; height:36px; }.world-search-person-main strong { font-size:14px; }.world-search-person-main small { font-size:11px; }.world-search-person-main p { font-size:12px; }.world-search-person>.world-button { padding:8px; font-size:10px; }
  .world-search-worlds .world-grid { grid-template-columns:1fr; gap:26px; }.world-search-worlds .world-art { aspect-ratio:1.77; }.world-search-worlds .world-card-title { font-size:15px; }.world-search-worlds .world-card-copy>p { font-size:13px; min-height:0; }.world-search-worlds .world-byline { font-size:11px; }.world-search-worlds .world-preview { width:calc(100% + 10px); left:-5px!important; right:auto!important; }
@@ -238,4 +240,58 @@
  .world-publish-steps li>span .icon { width:14px; height:14px; }
 }
 
-.access-email-form{display:grid;gap:10px;margin-top:22px}.access-email-form label{font-size:13px;font-weight:600}.access-email-form input{width:100%;box-sizing:border-box;min-height:48px;padding:12px 14px;border:1px solid #cbd5db;border-radius:8px;background:#fff;color:#222;font:inherit;font-size:16px}.access-email-form input:focus{outline:2px solid #7861de;outline-offset:2px}.access-email-form input[autocomplete=one-time-code]{letter-spacing:.35em;font-size:24px}.access-email-form small{font-size:12px;color:#6c757d;line-height:1.6}.access-email-form .access-wide{margin-top:6px;min-height:48px}.access-email-destination{font-size:14px;color:#667078;line-height:1.7;margin:0 0 6px;overflow-wrap:anywhere}.access-email-actions{display:flex;gap:16px;justify-content:space-between;margin-top:4px}.access-email-actions button{border:0;background:none;color:#315f4f;font:inherit;font-size:12px;padding:8px 0;cursor:pointer}.access-email-actions button:disabled{color:#91999e;cursor:not-allowed}.access-divider{display:flex;align-items:center;gap:12px;color:#8b939a;font-size:12px;margin:22px 0}.access-divider:before,.access-divider:after{content:"";flex:1;border-top:1px solid #e3e6e9}.access-dialog p.access-email-notice{font-size:13px;color:#315f4f;margin:14px 0 0}.access-email-form button:disabled{opacity:.6;cursor:not-allowed}
+/* Authentication controls share the existing dialog and flow. */
+.access-email-form { display:grid; gap:8px; margin-top:28px; }
+.access-email-form label { font-size:13px; font-weight:600; color:#292632; }
+.access-email-form>label:not(:first-child) { margin-top:12px; }
+.access-email-form input { width:100%; box-sizing:border-box; min-height:48px; padding:12px 14px; border:1px solid #d7d5df; border-radius:10px; background:#fff; color:#25222e; font:inherit; font-size:16px; transition:border-color .15s,box-shadow .15s; }
+.access-email-form input::placeholder { color:#92909e; }
+.access-email-form input:focus { outline:none; border-color:#7950db; box-shadow:0 0 0 3px #7950db16; }
+.access-email-form small { font-size:12px; color:#777382; line-height:1.6; }
+.access-email-form .access-wide { margin-top:14px; min-height:48px; border-radius:9px; font-size:15px; font-weight:550; }
+.access-text-button { width:fit-content; border:0; background:none; color:#7950db; padding:4px 0; font:inherit; font-size:13px; cursor:pointer; }
+.access-text-button:hover:enabled,.access-mode-actions button:hover:enabled { text-decoration:underline; text-underline-offset:3px; }
+.access-password-recovery { justify-self:end; margin-top:2px; }
+.access-password-control { position:relative; }
+.access-password-control input { padding-right:48px; }
+.access-password-toggle { position:absolute; right:4px; top:4px; width:40px; height:40px; display:grid; place-items:center; padding:0; border:0; border-radius:7px; background:transparent; color:#92909e; cursor:pointer; }
+.access-password-toggle:hover:enabled { color:#7950db; background:#f5f2fc; }
+.access-password-toggle .icon { width:19px; height:19px; }
+.access-email-destination { display:flex; flex-direction:column; align-items:center; gap:6px; color:#676473; font-size:14px; line-height:1.6; margin:-18px 0 16px; text-align:center; overflow-wrap:anywhere; min-width:0; }
+.access-email-destination strong { max-width:100%; overflow-wrap:anywhere; font-weight:600; }
+.access-email-actions { display:flex; flex-direction:column; align-items:center; gap:4px; margin-top:14px; text-align:center; }
+.access-email-actions button { border:0; background:none; color:#7950db; font:inherit; font-size:13px; padding:4px 0; cursor:pointer; }
+.access-email-actions button:disabled { color:#777382; cursor:not-allowed; }
+.access-email-actions button span { color:#7950db; font-variant-numeric:tabular-nums; }
+.access-divider { display:flex; align-items:center; gap:12px; color:#92909e; font-size:12px; margin:20px 0; }
+.access-divider:before,.access-divider:after { content:""; flex:1; border-top:1px solid #e5e3eb; }
+.access-dialog .access-google { min-height:48px; padding:12px; border-color:#d7d5df; border-radius:9px; font-size:14px; }
+.access-dialog .access-google .icon { width:21px; height:21px; }
+.access-dialog p.access-email-notice { font-size:12px; color:#777382; line-height:1.65; margin:14px 0 0; }
+.access-dialog p.access-error { margin-top:14px; }
+.access-dialog p.access-terms { margin-top:26px; color:#77717e; font-size:11px; line-height:1.8; }
+.access-dialog .access-terms a { color:#7950db; text-decoration:none; }
+.access-dialog .access-terms a:hover { text-decoration:underline; }
+.access-footer-links .legal-links { justify-content:center; gap:6px 12px; margin-top:10px; font-size:10px; }
+.access-footer-links .legal-links a { color:#77717e; }
+.access-footer-links .legal-links a:hover { color:#7950db; }
+.access-email-form button:disabled { opacity:.6; cursor:not-allowed; }
+.access-visually-hidden { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.access-otp-control { position:relative; min-width:0; }
+.access-otp-control input { position:absolute; inset:0; z-index:1; height:100%; min-height:0; margin:0; border:0; padding:0; color:transparent; -webkit-text-fill-color:transparent; caret-color:transparent; background:transparent; cursor:text; letter-spacing:0; }
+.access-otp-control input:focus { outline:none; border:0; box-shadow:none; }
+.access-otp-control input::selection { color:transparent; background:transparent; }
+.access-otp-slots { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:10px; }
+.access-otp-slots>span { height:62px; display:grid; place-items:center; min-width:0; box-sizing:border-box; border:1px solid #d7d5df; border-radius:12px; color:#25222e; font-size:28px; font-weight:400; font-variant-numeric:tabular-nums; transition:border-color .15s,box-shadow .15s; }
+.access-otp-slots>span.is-active { border-color:#7950db; box-shadow:0 0 0 2px #7950db12; }
+.access-otp-slots i { width:1.5px; height:27px; background:#7950db; }
+.access-otp-control:has(input[aria-invalid=true]) .access-otp-slots>span { border-color:#bd5145; }
+.access-otp-control:has(input:disabled) { opacity:.6; }
+@media(max-width:600px) {
+ .access-dialog-top .access-wordmark { font-size:38px; }
+ .access-dialog-top .world-icon-button { right:-8px; top:-6px; }
+ .access-email-form { margin-top:24px; }
+ .access-otp-slots { gap:7px; }
+ .access-otp-slots>span { height:52px; border-radius:10px; font-size:24px; }
+ .access-email-destination { margin-top:-14px; }
+}

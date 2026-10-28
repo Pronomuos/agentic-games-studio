@@ -25,14 +25,17 @@ export function AuthModal() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [sentTo, setSentTo] = useState("");
   const [code, setCode] = useState("");
+  const [codeFocused, setCodeFocused] = useState(false);
+  const [codeCaret, setCodeCaret] = useState(0);
   const [resendAt, setResendAt] = useState(0);
   const [secondsLeft, setSecondsLeft] = useState(0);
   const enteringCode = mode === "verify" || mode === "reset-code";
   const creatingPassword = mode === "signup" || mode === "reset-code";
-  const title = mode === "signup" ? "Create your account" : mode === "reset" ? "Set or reset your password" : mode === "reset-code" ? "Choose a new password" : mode === "verify" ? "Check your email" : "Sign in to Flumen";
-  const description = mode === "reset" ? "Get a code by email to set a password for your existing account." : mode === "signup" ? "Create an account, then verify your email with a code." : enteringCode ? "Use the latest email from Flumen." : mode === "code" ? "We'll email you a code. No password needed." : "Sign in to save worlds, comment and publish.";
+  const title = mode === "signup" ? "Create your account" : mode === "reset" ? "Set or reset your password" : mode === "reset-code" ? "Choose a new password" : mode === "verify" ? "Check your email" : mode === "code" ? "Sign in with a code" : "Welcome back";
+  const description = mode === "reset" ? "Get a code by email to set a password for your existing account." : mode === "signup" ? "Create an account, then verify your email with a code." : mode === "verify" ? "We sent a 6-digit code to" : mode === "reset-code" ? "Verify your email and choose a new password." : mode === "code" ? "We'll email you a code. No password needed." : "Sign in to create, save and share worlds.";
 
   function authError(cause: unknown) {
     if (cause instanceof ApiError) {
@@ -52,10 +55,12 @@ export function AuthModal() {
   }
   function switchMode(next: Mode) {
     operation.current++;
+    setShowPassword(false);
     setMode(next); setError(""); setNotice(""); setPassword(""); setConfirmation(""); setCode(""); setSentTo("");
   }
   function codeSent(destination: string, type: CodePurpose, resent = false) {
     setPurpose(type); setSentTo(destination); setEmail(destination); setCode(""); setConfirmation("");
+    setCodeCaret(0); setShowPassword(false);
     if (type !== "email-verification") setPassword("");
     setMode(type === "forget-password" ? "reset-code" : "verify");
     setResendAt(Date.now() + 60_000); setSecondsLeft(60);
@@ -76,7 +81,7 @@ export function AuthModal() {
     if (modalOpen) { if (enteringCode) codeInput.current?.focus(); else emailInput.current?.focus(); }
   }, [modalOpen, mode, enteringCode]);
   useEffect(() => {
-    if (!modalOpen) { setPassword(""); setConfirmation(""); setCode(""); return; }
+    if (!modalOpen) { setPassword(""); setConfirmation(""); setCode(""); setShowPassword(false); return; }
     operation.current++;
     setMode("password"); setError(""); setBusy(false); setEmail(""); setPassword(""); setConfirmation(""); setSentTo(""); setCode(""); setNotice("");
     const element = dialog.current; element?.showModal();
@@ -150,26 +155,29 @@ export function AuthModal() {
     <h1>{title}</h1><p>{description}</p>
     <form className="access-email-form" onSubmit={event => { event.preventDefault(); void submit(); }}>
       {enteringCode ? <>
-        <p className="access-email-destination">{purpose === "forget-password" ? "Account email: " : "Enter the six-digit code sent to "}<strong>{sentTo}</strong>.</p>
-        <label htmlFor="flumen-signin-code">Verification code</label>
-        <input ref={codeInput} id="flumen-signin-code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={event => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))} disabled={busy} required aria-describedby="flumen-code-help" />
-        <small id="flumen-code-help">The code expires in 10 minutes. Only the latest code works.</small>
+        <div className="access-email-destination"><strong>{sentTo}</strong><button className="access-text-button" type="button" aria-label="Use another email" disabled={busy} onClick={() => switchMode(purpose === "forget-password" ? "reset" : purpose === "email-verification" ? "password" : "code")}>Change email</button></div>
+        <label className="access-visually-hidden" htmlFor="flumen-signin-code">Verification code</label>
+        <div className="access-otp-control">
+          <input ref={codeInput} id="flumen-signin-code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={event => { const next = event.target.value.replace(/\D/g, "").slice(0, 6); setCode(next); setCodeCaret(Math.min(event.target.selectionStart ?? 0, next.length)); setError(""); }} onFocus={() => setCodeFocused(true)} onBlur={() => setCodeFocused(false)} onSelect={event => setCodeCaret(event.currentTarget.selectionStart ?? 0)} disabled={busy} required aria-describedby="flumen-code-help" aria-invalid={error ? true : undefined} />
+          <div className="access-otp-slots" aria-hidden="true">{Array.from({ length: 6 }, (_, index) => <span key={index} className={codeFocused && index === Math.min(codeCaret, 5) ? "is-active" : ""}>{code[index] || (codeFocused && index === Math.min(codeCaret, 5) ? <i /> : "")}</span>)}</div>
+        </div>
       </> : <>
         <label htmlFor="flumen-signin-email">Email</label>
         <input ref={emailInput} id="flumen-signin-email" type="email" autoComplete="email" maxLength={254} value={email} onChange={event => setEmail(event.target.value)} disabled={busy} required placeholder="you@example.com" />
       </>}
       {(mode === "password" || creatingPassword) && <>
         <label htmlFor="flumen-signin-password">{mode === "reset-code" ? "New password" : "Password"}</label>
-        <input id="flumen-signin-password" type="password" autoComplete={creatingPassword ? "new-password" : "current-password"} minLength={creatingPassword ? 12 : undefined} maxLength={128} value={password} onChange={event => setPassword(event.target.value)} disabled={busy} required aria-describedby={creatingPassword ? "flumen-password-help" : undefined} />
+        <div className="access-password-control"><input id="flumen-signin-password" type={showPassword ? "text" : "password"} autoComplete={creatingPassword ? "new-password" : "current-password"} minLength={creatingPassword ? 12 : undefined} maxLength={128} value={password} onChange={event => setPassword(event.target.value)} disabled={busy} required aria-describedby={creatingPassword ? "flumen-password-help" : undefined} /><button type="button" className="access-password-toggle" aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword} disabled={busy} onClick={() => setShowPassword(value => !value)}><Icon name="eye" /></button></div>
         {creatingPassword && <><small id="flumen-password-help">Use 12–128 characters. A long, unique passphrase works well.</small><label htmlFor="flumen-confirm-password">Confirm password</label><input id="flumen-confirm-password" type="password" autoComplete="new-password" minLength={12} maxLength={128} value={confirmation} onChange={event => setConfirmation(event.target.value)} disabled={busy} required /></>}
       </>}
+      {mode === "password" && <button className="access-text-button access-password-recovery" type="button" disabled={busy} onClick={() => switchMode("reset")}>Set or reset password</button>}
       <button className="world-button primary-world access-wide" type="submit" disabled={busy || (enteringCode ? code.length !== 6 : !email.trim())}>{busy ? "Please wait…" : mode === "password" ? "Sign in" : mode === "signup" ? "Create account" : mode === "reset-code" ? "Save password" : mode === "verify" ? "Verify and sign in" : "Send code"}</button>
-      {enteringCode && <div className="access-email-actions"><button type="button" disabled={busy || secondsLeft > 0} onClick={() => void resendCode()}>{secondsLeft > 0 ? `Resend in ${secondsLeft}s` : "Resend code"}</button><button type="button" disabled={busy} onClick={() => switchMode(purpose === "forget-password" ? "reset" : purpose === "email-verification" ? "password" : "code")}>Use another email</button></div>}
+      {enteringCode && <div className="access-email-actions"><button type="button" disabled={busy || secondsLeft > 0} onClick={() => void resendCode()}>{secondsLeft > 0 ? <>Resend in <span>{secondsLeft}s</span></> : "Resend code"}</button><small id="flumen-code-help">Your code expires in 10 minutes. Only the latest code works.</small></div>}
     </form>
     {notice && <p className="access-email-notice" role="status">{notice}</p>}
     {error && <p className="access-error" role="alert">{error}</p>}
     <div className="access-mode-actions">
-      {mode === "password" ? <><button type="button" disabled={busy} onClick={() => switchMode("reset")}>Set or reset password</button><button type="button" disabled={busy} onClick={() => switchMode("signup")}>Create an account</button></> : <button type="button" disabled={busy} onClick={() => switchMode("password")}>Back to password sign-in</button>}
+      {mode === "password" ? <p>New to Flumen? <button type="button" disabled={busy} onClick={() => switchMode("signup")}>Create an account</button></p> : <button type="button" disabled={busy} onClick={() => switchMode("password")}>Back to password sign-in</button>}
     </div>
     {!enteringCode && <>
       <div className="access-divider"><span>or</span></div>
@@ -177,6 +185,6 @@ export function AuthModal() {
       <button type="button" className="access-google" disabled={busy} onClick={() => void google()}><GoogleMark />Continue with Google</button>
     </>}
     <TermsNotice onNavigate={hideAuth} />
-    <div onClick={hideAuth}><LegalLinks /></div>
+    <div className="access-footer-links" onClick={hideAuth}><LegalLinks /></div>
   </dialog>;
 }

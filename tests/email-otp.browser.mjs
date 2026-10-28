@@ -39,6 +39,9 @@ test('email sign-in dialog handles send, errors, resend, account changes and rel
    failSend=false;await dialog.getByRole('button',{name:'Send code',exact:true}).click();
    const code=dialog.getByLabel('Verification code',{exact:true});await code.waitFor();assert.equal(sentTo,'owner@example.invalid');
    assert.equal(await code.getAttribute('autocomplete'),'one-time-code');assert.equal(await code.getAttribute('inputmode'),'numeric');
+   await code.fill('12a3');assert.equal(await code.inputValue(),'123');
+   await code.press('ArrowLeft');await code.press('9');assert.equal(await code.inputValue(),'1293');
+   await code.press('Backspace');assert.equal(await code.inputValue(),'123');await code.fill('');
    if(process.env.EMAIL_AUTH_SCREENSHOTS)await page.screenshot({path:process.env.EMAIL_AUTH_SCREENSHOTS+'/code-'+width+'.png'});
    const resend=dialog.getByRole('button',{name:/Resend in/});assert.equal(await resend.isDisabled(),true);
    await page.clock.fastForward(61_000);
@@ -101,7 +104,11 @@ test('password forms support login, verified registration, and mailbox-proven pa
    if(flow==='login'){
     assert.equal(await dialog.getByLabel('Password',{exact:true}).getAttribute('autocomplete'),'current-password');
     if(process.env.EMAIL_AUTH_SCREENSHOTS)await page.screenshot({path:process.env.EMAIL_AUTH_SCREENSHOTS+'/password-'+width+'.png'});
-    await dialog.getByLabel('Password',{exact:true}).fill('Wrong password 17');await dialog.getByRole('button',{name:'Sign in',exact:true}).click();
+    await dialog.getByLabel('Password',{exact:true}).fill('Wrong password 17');
+    await dialog.getByRole('button',{name:'Show password',exact:true}).click();assert.equal(await dialog.getByLabel('Password',{exact:true}).getAttribute('type'),'text');
+    assert.equal(await dialog.getByLabel('Password',{exact:true}).inputValue(),'Wrong password 17');
+    await dialog.getByRole('button',{name:'Hide password',exact:true}).click();assert.equal(await dialog.getByLabel('Password',{exact:true}).getAttribute('type'),'password');
+    await dialog.getByRole('button',{name:'Sign in',exact:true}).click();
     await dialog.getByRole('alert').filter({hasText:'incorrect'}).waitFor();assert.equal(signedIn,false);
     await dialog.getByLabel('Password',{exact:true}).fill('Unverified password 17');await dialog.getByRole('button',{name:'Sign in',exact:true}).click();
     await dialog.getByLabel('Verification code',{exact:true}).fill('123456');await dialog.getByRole('button',{name:'Verify and sign in',exact:true}).click();
