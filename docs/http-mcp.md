@@ -58,3 +58,7 @@ TEST_MCP_REDIS_URL=redis://127.0.0.1:16380 pnpm test:http-mcp
 The suite also tests metadata-only descriptors at 1 GiB, direct ZIPs above 10 MiB, signed Content-Length, retries, shared quota and checksum-failure preservation. It exercises DCR, PKCE, consent, token refresh, audience separation, inline/ZIP/source publication, retry recovery, expired inputs, supersession, failed replacements, revocation and a complete CLI REST upload. Reviewed-draft publication, version conflicts, live-content preservation, and private covers are tested alongside existing authorization and ingestion checks. ZIP download transport is supplied as a fixture in the integration suite; the production downloader separately enforces public address and TLS checks.
 
 The final acceptance step is a real ChatGPT connection: sign in, publish a test game, poll for ready and open its URL. This requires access to the user's ChatGPT browser session.
+
+### Tool name compatibility
+
+The deployed `upload_game`, `prepare_game_upload`, `complete_game_upload`, `get_game_draft`, `update_game_draft` and `publish_game_draft` tools also accept their earlier `world` names. `publish_game` remains an upload-only compatibility alias. Both names use identical input schemas, OAuth permissions and handlers. Public copy calls hosted projects creations; publication requires author approval of the reviewed version, and video is optional.

@@ -39,8 +39,21 @@ test("anonymous discovery advertises draft workflow tools, OAuth policies and co
   const handler = createMcpHandler(() => createFlumenMcpServer({}, async () => null));
   try {
     const { result } = await rpc(handler, "tools/list");
-    assert.deepEqual(result.tools.map(t => t.name), ["get_account", "list_games", "get_publish_status", "get_build_plan", "check_game_preview", "get_game_logs", "upload_world", "publish_game", "prepare_world_upload", "complete_world_upload", "get_world_draft", "update_world_draft", "publish_world_draft"]);
+    assert.deepEqual(result.tools.map(t => t.name), ["get_account", "list_games", "get_publish_status", "get_build_plan", "check_game_preview", "get_game_logs", "upload_game", "upload_world", "publish_game", "prepare_game_upload", "prepare_world_upload", "complete_game_upload", "complete_world_upload", "get_game_draft", "get_world_draft", "update_game_draft", "update_world_draft", "publish_game_draft", "publish_world_draft"]);
     for (const tool of result.tools) assert.equal(tool.securitySchemes[0].type, "oauth2");
+    for (const [canonical, aliases] of Object.entries({ upload_game: ["upload_world", "publish_game"], prepare_game_upload: ["prepare_world_upload"], complete_game_upload: ["complete_world_upload"], get_game_draft: ["get_world_draft"], update_game_draft: ["update_world_draft"], publish_game_draft: ["publish_world_draft"] })) {
+      const primary = result.tools.find(t => t.name === canonical);
+      for (const name of aliases) {
+        const alias = result.tools.find(t => t.name === name);
+        assert.deepEqual(alias.inputSchema, primary.inputSchema);
+        assert.deepEqual(alias.securitySchemes, primary.securitySchemes);
+        assert.deepEqual(alias.annotations, primary.annotations);
+        assert.deepEqual(alias._meta, primary._meta);
+      }
+    }
+    for (const name of ["publish_game_draft", "publish_world_draft"]) {
+      assert.match(result.tools.find(t => t.name === name).description, /video is optional/);
+    }
     const publish = result.tools.find(t => t.name === "publish_game");
     assert.deepEqual(publish._meta["openai/fileParams"], ["archive", "thumbnail"]);
     for (const name of ["archive", "thumbnail"]) {
@@ -51,7 +64,7 @@ test("anonymous discovery advertises draft workflow tools, OAuth policies and co
     const direct = result.tools.find(t => t.name === "prepare_world_upload");
     assert.equal(direct.inputSchema.properties.sizeBytes.maximum, 1024 ** 3);
     assert.equal(publish.inputSchema.properties.files.maxItems, 15_000);
-    assert.match(publish.inputSchema.properties.files.description, /10 MiB.*prepare_world_upload/);
+    assert.match(publish.inputSchema.properties.files.description, /10 MiB.*prepare_game_upload/);
     const call = await rpc(handler, "tools/call", { name: "get_account", arguments: {} });
     assert.equal(call.result.isError, true);
     assert.match(call.result._meta["mcp/www_authenticate"][0], /resource_metadata=.*oauth-protected-resource\/mcp/);
@@ -93,6 +106,11 @@ test("read-only token cannot publish", async () => {
     for (const [name, args] of [
       ["publish_game", { title: "Test", files: [{ path: "index.html", content: "ok" }] }],
       ["upload_world", { title: "Test", files: [{ path: "index.html", content: "ok" }] }],
+      ["upload_game", { title: "Test", files: [{ path: "index.html", content: "ok" }] }],
+      ["prepare_game_upload", { title: "Test", kind: "static", sha256: "a".repeat(64), sizeBytes: 12 * 1024 ** 2 }],
+      ["complete_game_upload", { gameId: "game_a", generation: 1 }],
+      ["update_game_draft", { gameId: "game_a", version: 1, description: "edit" }],
+      ["publish_game_draft", { gameId: "game_a", version: 1 }],
       ["prepare_world_upload", { title: "Test", kind: "static", sha256: "a".repeat(64), sizeBytes: 12 * 1024 ** 2 }],
       ["complete_world_upload", { gameId: "game_a", generation: 1 }],
       ["update_world_draft", { gameId: "game_a", version: 1, description: "edit" }],
