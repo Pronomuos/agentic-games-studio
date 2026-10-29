@@ -36,7 +36,7 @@ At a broken boundary diagnose before dependent steps; independent assets/logs re
 
 For build, HTTP, interaction, console/network, multiplayer, visitor access and logs report passed/failed/not_run/not_applicable with scope/evidence. Include actual controls/result, ID, source/ref, interface, revision/generation, observation times, playable/editor/public links and blockers. Short observations prove only their interval; unknown values stay unknown. Separate agent timeout from a later observed platform result.
 
-Keep bounded sanitized evidence; exclude credentials, cookies, signed storage URLs/preview-grant values, personal details and source/ZIP bytes. Intentionally share fresh playable links with the author; retain ID/editor for expiry recovery. Keep projects unless deletion was requested.
+Keep bounded sanitized evidence; exclude credentials, cookies, signed storage URLs/preview-grant values, personal details and source/ZIP bytes. Intentionally share fresh playable links with the author; retain ID/editor for expiry recovery. Keep projects unless deletion was explicitly approved for the exact title/ID. Requested cleanup uses `delete_game {gameId,confirm:true}` or CLI 3.1.2+ `games delete GAME_ID --yes` with games:publish. It deletes the whole game, including its published version, draft, comments and files; server shutdown/file cleanup are asynchronous. A lost response requires checking the owned list before retrying the same target.
 
 ## Independent-process benchmarks — only when requested
 

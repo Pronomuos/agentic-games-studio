@@ -4,6 +4,7 @@ export {
   disconnect,
   getCredentials,
   listGames,
+  deleteGame,
   updateGame,
   publishGameDraft,
   checkGamePreview,

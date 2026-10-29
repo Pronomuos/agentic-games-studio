@@ -1,6 +1,7 @@
 import { usesObjectStorage } from "@flumen/platform-publish";
 import { createBuildPlan, detectDeployKind, type BuildPlanSettings } from "@flumen/shared";
 import { readGameLogs } from "../services/game-logs.js";
+import { deleteGameForOwner } from "../services/delete-game.js";
 import { createHash } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -67,12 +68,12 @@ export function mcpRequestKey(input: z.infer<typeof PublishInput>) {
 
 export function createFlumenMcpServer(db: PlatformDb, authenticate: () => Promise<Principal | null>, publishing = service) {
   const service = publishing;
-  const server = new McpServer({ name: "flumen-games", version: "2.3.0" }, { maxToolInputElements: 100_000 });
+  const server = new McpServer({ name: "flumen-games", version: "2.4.0" }, { maxToolInputElements: 100_000 });
   const descriptors: Tool[] = [];
   function register(name: string, title: string, description: string, schema: z.ZodObject, scope: GamesUploadScope,
-    run: (args: Record<string, unknown>, principal: Principal) => Promise<unknown>, extra: Record<string, unknown> = {}) {
+    run: (args: Record<string, unknown>, principal: Principal) => Promise<unknown>, extra: Record<string, unknown> = {}, annotationOverrides: Partial<NonNullable<Tool["annotations"]>> = {}) {
     const securitySchemes = [{ type: "oauth2", scopes: [scope] }];
-    const annotations = { readOnlyHint: scope === "games:read", destructiveHint: scope !== "games:read", openWorldHint: scope !== "games:read", idempotentHint: name !== "update_game_draft" };
+    const annotations = { readOnlyHint: scope === "games:read", destructiveHint: scope !== "games:read", openWorldHint: scope !== "games:read", idempotentHint: name !== "update_game_draft", ...annotationOverrides };
     const meta = { securitySchemes, ...extra };
     const handler = async (args: Record<string, unknown>): Promise<CallToolResult> => {
       const principal = await authenticate();
@@ -209,6 +210,13 @@ export function createFlumenMcpServer(db: PlatformDb, authenticate: () => Promis
   }, { "openai/fileParams": ["video", "thumbnail"] });
   register("publish_game_draft", "Publish an approved draft", "Publish a browser game, interactive 3D model viewer or 3D visualization only after the author explicitly approves the exact version shown by get_game_draft, including final title, description, audience and any optional video. Upload/edit approval is not publication approval. Requires a ready build; video is optional. If version changes, re-read, review and obtain renewed approval; never silently fetch a newer version.", z.object({ gameId: gameIdSchema, version: z.number().int().positive() }).strict(), "games:publish",
     async (args, principal) => publishReviewedDraft(db, principal.device.userId, String(args.gameId), Number(args.version)));
+  register("delete_game", "Permanently delete an owned game", "Permanently delete one owned browser game or 3D project, including its published version, draft, comments and uploaded files. Stops its game server through the runtime reconciler; storage cleanup runs in the background. This cannot be undone. Resolve the exact game ID/title and obtain the user's explicit deletion approval before calling with confirm:true. Upload, publication or testing approval is not deletion approval. Never delete another account's game or infer bulk cleanup. A missing or already-deleted game returns not_found; after an uncertain response check list_games instead of deleting another target.",
+    z.object({ gameId: gameIdSchema, confirm: z.literal(true).describe("True only after the user explicitly approves permanent deletion of this exact game.") }).strict(), "games:publish",
+    async (args, principal) => {
+      const deleted = await deleteGameForOwner(db, principal.device.userId, String(args.gameId));
+      if (!deleted) throw new Error("not_found");
+      return { gameId: String(args.gameId), ...deleted };
+    }, {}, { destructiveHint: true, openWorldHint: false });
   // SDK v2 does not yet surface ChatGPT's top-level securitySchemes extension.
   server.server.setRequestHandler("tools/list", async () => ({ tools: descriptors }));
   return server;

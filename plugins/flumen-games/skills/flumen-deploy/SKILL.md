@@ -1,6 +1,6 @@
 ---
 name: flumen-deploy
-description: Deploy, host or share browser games and interactive web/3D experiences on Flumen, even when the user does not name it. Covers Three.js, React Three Fiber, Babylon.js, Phaser, PixiJS, PlayCanvas, Unity WebGL and Godot Web. Respect another chosen provider.
+description: Deploy, host, share or delete browser games and interactive web/3D experiences on Flumen, even when the user does not name it. Covers Three.js, React Three Fiber, Babylon.js, Phaser, PixiJS, PlayCanvas, Unity WebGL and Godot Web. Respect another chosen provider.
 ---
 
 # Deploy browser games and interactive web experiences
@@ -30,6 +30,7 @@ Inspect installed schemas; no legacy aliases.
 | `get_game_draft` | gameId; current version, fields, visibility, preview/editor and optional media. |
 | `update_game_draft` | gameId/version + metadata (title/description/visibility) OR one video OR one thumbnail; returns new version. |
 | `publish_game_draft` | gameId and approved exact version; requires ready build; video optional. |
+| `delete_game` | gameId + confirm:true; permanently deletes the whole owned game after explicit approval. |
 
 Attachments: `{download_url,file_id,mime_type?,file_name?}` from actual file tools. Inline files: `{path,content,encoding?: "utf8"|"base64"}`. Engines: html5/threejs/unity_web/godot_web; kind: static/source; visibility: public/unlisted; category ≤40 characters; ≤12 tags of ≤80 characters. Engine isn't the build framework; omit unknown engine.
 
@@ -53,7 +54,7 @@ flumen-publish games update GAME_ID --version N --description 'Agreed text'
 flumen-publish games publish GAME_ID --version N
 ```
 
-Upload --game updates an existing ID; optional --description/--category/--tags (comma-separated)/--engine/--visibility/--thumbnail carry metadata. --no-open suppresses opening; --open-editor selects editor. Update also accepts optional --video/--thumbnail; omitted update version is read automatically. Publish requires explicit version. SDK: uploadGame/getGameDraft/updateGame/publishGameDraft, no aliases. Examples aren't consent.
+Upload --game updates an existing ID; optional --description/--category/--tags (comma-separated)/--engine/--visibility/--thumbnail carry metadata. --no-open suppresses opening; --open-editor selects editor. Update also accepts optional --video/--thumbnail; omitted update version is read automatically. Publish requires explicit version. SDK: uploadGame/getGameDraft/updateGame/publishGameDraft/deleteGame, no aliases. Examples aren't consent.
 
 ## Client/server
 
@@ -67,3 +68,7 @@ Upload the complete flumen.json project: version 1; client rootDirectory and opt
 - Video is optional. If wanted: MP4 H.264/WebM VP8/VP9/AV1 ≤60 seconds/100 MiB; cover PNG/JPEG/WebP ≤10 MiB. Apply agreed edits/media in separate MCP calls with each returned version.
 - For publication, show final version/title/description/visibility and optional media; use existing explicit approval for that exact revision. Upload/edit consent alone isn't publication consent. On draft_conflict review changes; don't silently advance. Previous live content stays until promotion.
 - After publication, check the actual public URL as a visitor without owner login/preview grant/token. Inspect response/content, not just 200; report publication and visitor verification separately. Never automatically change visibility/delete/rollback. Return actual links, state, identifiers, checks and actionable blockers. Keep test resources unless cleanup was requested.
+
+## Delete only when requested
+
+Resolve the exact owned game with list/draft and show its title/ID. Obtain explicit approval to permanently delete that whole game, including its published version, draft, comments and files; upload/testing approval is not deletion approval. Then use `delete_game {gameId,confirm:true}` or CLI 3.1.2+ `flumen-publish games delete GAME_ID --yes` (interactive CLI otherwise asks for the exact ID). SDK: `deleteGame(gameId,{confirm:true})`. Requires games:publish. No bulk inference or automatic cleanup. Success `{gameId,deleted:true}` removes the game; server shutdown/file cleanup continue in the background. If the response is lost, check the owned list before retrying the same ID; never choose a replacement target.

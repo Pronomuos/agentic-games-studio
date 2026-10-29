@@ -14,10 +14,18 @@ import { enqueueArtifactCleanup, enqueuePublish } from "../queue.js";
 import { createPublishService, type PublishStartBody } from "@flumen/platform-publish";
 import { gameDto } from "../services/games.js";
 import { linkedWorldUrl, validBrowserPublication, validLinkedPublication } from "../services/browser-publication.js";
+import { deleteGameForOwner } from "../services/delete-game.js";
 
 const { resolvePublishGame, startPublishForGame, startPublishAfterUpload, completeUpload, storeGameThumbnail, parsePublishThumbnail, publishDto, localUploadPath } = createPublishService(env, enqueuePublish, enqueueArtifactCleanup);
 
 export function registerGamesUploadRoutes(app: FastifyInstance, db: PlatformDb, auth: PlatformAuth) {
+  app.delete<{ Params: { gameId: string }; Body: { confirm?: boolean } }>("/api/games-upload/games/:gameId", async (request, reply) => {
+    const actor = await gamesUploadClient(request, db, "games:publish");
+    if (!actor) return reply.code(401).send({ error: "unauthorized" });
+    if (request.body?.confirm !== true) return reply.code(400).send({ error: "confirmation_required" });
+    const deleted = await deleteGameForOwner(db, actor.userId, request.params.gameId);
+    return deleted ? { gameId: request.params.gameId, ...deleted } : reply.code(404).send({ error: "not_found" });
+  });
   app.post<{ Params: { gameId: string }; Body: { paths?: string[] } }>("/api/games-upload/games/:gameId/preview/check", {
     schema: { body: { type: "object", additionalProperties: false, properties: { paths: { type: "array", minItems: 1, maxItems: 12, items: { type: "string", maxLength: 1024 } } } } },
     config: { rateLimit: { max: 20, timeWindow: "1 minute" } },

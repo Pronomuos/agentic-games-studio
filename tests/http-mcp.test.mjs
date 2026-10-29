@@ -40,7 +40,7 @@ test("anonymous discovery advertises draft workflow tools, OAuth policies and co
   const handler = createMcpHandler(() => createFlumenMcpServer({}, async () => null));
   try {
     const { result } = await rpc(handler, "tools/list");
-    assert.deepEqual(result.tools.map(t => t.name), ["get_account", "list_games", "get_publish_status", "get_build_plan", "check_game_preview", "get_game_logs", "upload_game", "prepare_game_upload", "complete_game_upload", "get_game_draft", "update_game_draft", "publish_game_draft"]);
+    assert.deepEqual(result.tools.map(t => t.name), ["get_account", "list_games", "get_publish_status", "get_build_plan", "check_game_preview", "get_game_logs", "upload_game", "prepare_game_upload", "complete_game_upload", "get_game_draft", "update_game_draft", "publish_game_draft", "delete_game"]);
     for (const tool of result.tools) assert.equal(tool.securitySchemes[0].type, "oauth2");
     const publish = result.tools.find(t => t.name === "upload_game");
     assert.deepEqual(publish._meta["openai/fileParams"], ["archive", "thumbnail"]);

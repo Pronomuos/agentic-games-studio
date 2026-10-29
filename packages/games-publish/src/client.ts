@@ -17,6 +17,7 @@ export type CreatorGame = GameMetadata & {
 };
 
 const API_ERROR_MESSAGES: Record<string, string> = {
+  confirmation_required: "Permanent deletion requires explicit approval. Use games delete <id> --yes only after confirming the exact game.",
   use_versioned_draft_endpoint: "Upgrade to @flumen-publish/games@3 and edit the draft with games update <id>.",
   upload_draft_first: "Upload a new draft with games upload --game <id> before editing.",
   draft_conflict: "The draft changed. Read it again with games draft <id>, then retry with the current --version.",
@@ -109,6 +110,13 @@ export async function listGames(query?: string) {
   const rows = await requestJson<CreatorGame[]>("/api/games-upload/games", {}, await creatorAccessToken());
   const normalized = query?.trim().toLowerCase();
   return normalized ? rows.filter((game) => game.title?.toLowerCase().includes(normalized) || game.id === query) : rows;
+}
+export async function deleteGame(gameId: string, options: { confirm: true }): Promise<{ gameId: string; deleted: true }> {
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(gameId ?? "")) throw new Error("Provide one exact game ID from games list.");
+  if (options?.confirm !== true) throw new Error("Permanent deletion requires explicit approval of this exact game; pass confirm: true.");
+  return requestJson(`/api/games-upload/games/${encodeURIComponent(gameId)}`, {
+    method: "DELETE", body: JSON.stringify({ confirm: true }),
+  }, await creatorAccessToken());
 }
 export type DraftDetails = {
   gameId: string; version: number; title: string; description: string; visibility: "public" | "unlisted";

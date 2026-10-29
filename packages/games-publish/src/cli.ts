@@ -3,7 +3,8 @@ import { CLI_USER_AGENT } from "./constants.js";
 import { gameLogs } from "./client.js";
 import { inspectProject } from "./inspect.js";
 import open from "open";
-import { listGames, uploadGame, updateGame, getGameDraft, publishGameDraft, publishStatus, checkGamePreview } from "./index.js";
+import { createInterface } from "node:readline/promises";
+import { listGames, deleteGame, uploadGame, updateGame, getGameDraft, publishGameDraft, publishStatus, checkGamePreview } from "./index.js";
 import { loginWithDeviceGrant, logout } from "./login.js";
 import { whoami } from "./whoami.js";
 import { parseCliArgv } from "./cli-args.js";
@@ -26,6 +27,7 @@ Commands:
   ${CLI} games publish <id> --version <n>  Publish an approved draft revision
   ${CLI} games logs <id> [--type build|runtime]  Read your game logs
   ${CLI} games status <game-id>        Show the latest publish status
+  ${CLI} games delete <game-id> [--yes]  Permanently delete an owned game and its draft
   ${CLI} logout                        Remove the saved login
 
 Run \`${CLI} games upload --help\` for upload options.`;
@@ -120,6 +122,23 @@ async function main() {
       console.log(JSON.stringify(await inspectProject(gameArgs[0] ?? "."), null, 2));
     } else if (subcommand === "list") {
       console.log(JSON.stringify(await listGames(option(gameArgs, "--query")), null, 2));
+    } else if (subcommand === "delete") {
+      if (gameArgs.includes("--help") || gameArgs.includes("-h")) {
+        console.log(`${CLI} games delete <game-id> [--yes]\n\nPermanently deletes the entire game, published version, draft, comments and files; its server will be stopped. This cannot be undone. Without --yes an interactive terminal asks for the exact game ID. In scripts, pass --yes only after explicit approval of that target. Storage cleanup runs in the background.`);
+        return;
+      }
+      const gameId = gameArgs[0];
+      if (!gameId || !/^[a-zA-Z0-9_-]{1,128}$/.test(gameId) || gameArgs.slice(1).some(arg => arg !== "--yes")) throw new Error(`Usage: ${CLI} games delete <game-id> [--yes]. Provide one exact ID from games list.`);
+      if (!gameArgs.includes("--yes")) {
+        if (json || !process.stdin.isTTY || !process.stderr.isTTY) throw new Error("Permanent deletion needs confirmation. Pass --yes only after the user explicitly approves this exact game.");
+        const rl = createInterface({ input: process.stdin, output: process.stderr });
+        try {
+          const answer = await rl.question(`Delete ${gameId} forever, including its published version, draft, comments and files? Type the exact game ID to confirm: `);
+          if (answer.trim() !== gameId) { console.error("Deletion cancelled."); return; }
+        } finally { rl.close(); }
+      }
+      const result = await deleteGame(gameId, { confirm: true });
+      console.log(json ? JSON.stringify(result, null, 2) : `Deleted ${result.gameId}. Server shutdown and file cleanup continue in the background.`);
     } else if (subcommand === "publish") {
       if (gameArgs.includes("--help") || gameArgs.includes("-h")) {
         console.log(`Publish a reviewed draft after the author explicitly approves.\n\n${CLI} games publish <game-id> --version <reviewed-version>\n\nRead it first with games draft <game-id>. A changed revision must be reviewed again. Use games upload to upload files.`);
@@ -193,7 +212,7 @@ async function main() {
       if (!gameArgs[0]) throw new Error(`Usage: ${CLI} games status <game-id>`);
       console.log(JSON.stringify(await publishStatus(gameArgs[0]), null, 2));
     } else {
-      throw new Error(`Unknown games command: ${subcommand}. Try: list, upload, draft, update, publish, status, check`);
+      throw new Error(`Unknown games command: ${subcommand}. Try: list, upload, draft, update, publish, status, check, logs, delete`);
     }
   } else {
     console.log(GENERAL_HELP);

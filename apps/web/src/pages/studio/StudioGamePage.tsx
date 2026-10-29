@@ -11,6 +11,7 @@ import { WorkspaceNotes } from "../../components/worlds/WorkspaceNotes";
 import { WorkspaceChart } from "../../components/worlds/WorkspaceChart";
 import { ServerPanel } from "./ServerPanel";
 import { PublishWorldDialog } from "../../components/worlds/PublishWorldDialog";
+import { DeleteGameButton } from "../../components/worlds/DeleteGameButton";
 
 export function StudioGamePage() {
   const { gameId = "" } = useParams();
@@ -37,15 +38,10 @@ function WorldEditor({ initial }: { initial: WorkspaceDetail }) {
   const [saveError, setSaveError] = useState("");
   const [saveMessage, setSaveMessage] = useState("");
   const [publishing, setPublishing] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  const [deleteError, setDeleteError] = useState("");
   const mounted = useRef(true);
-  const deleteDialog = useRef<HTMLDialogElement>(null);
   const navigate = useNavigate();
   const { profile, session } = useAuth();
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  useEffect(() => { if (deleteOpen) deleteDialog.current?.showModal(); else deleteDialog.current?.close(); }, [deleteOpen]);
   const audience = visibilityLabels[world.visibility];
   const dirty = draft.title !== world.title || draft.description !== world.description || draft.visibility !== world.visibility;
   const rows = metricWindow(world.metrics ?? [], days);
@@ -63,11 +59,6 @@ function WorldEditor({ initial }: { initial: WorkspaceDetail }) {
       const next = { ...world, ...updated }; setWorld(next); setDraft({ title: next.title, description: next.description, visibility: next.visibility }); setSaveMessage("Details saved.");
     } catch (cause) { if (mounted.current) setSaveError(cause instanceof ApiError && cause.code === "game_not_ready" ? "Publish a build before making this creation available to others." : "Couldn't save your changes. Your text is safe — try again."); }
     finally { if (mounted.current) setSaving(false); }
-  }
-  async function remove() {
-    if (deleting) return; setDeleting(true); setDeleteError("");
-    try { await api(`/api/studio/games/${world.id}`, { method: "DELETE" }); if (mounted.current) navigate("/workspace", { replace: true }); }
-    catch { if (mounted.current) { setDeleteError("Couldn't delete this creation. Try again."); setDeleting(false); } }
   }
   return <div className="workspace-page workspace-detail-page">
     <nav className="workspace-breadcrumb" aria-label="Breadcrumb"><Link to="/workspace"><Icon name="back" />Workspace</Link><span>/</span><span>{world.title}</span></nav>
@@ -87,11 +78,11 @@ function WorldEditor({ initial }: { initial: WorkspaceDetail }) {
         {saveError && <p className="workspace-error" role="alert">{saveError}</p>}<div className="workspace-editor-save"><span role="status">{saveMessage || (dirty ? "You have unsaved changes" : "Your details are up to date")}</span><button type="submit" className="world-button primary-world" disabled={saving || !dirty || !draft.title.trim()}>{saving ? "Saving…" : "Save changes"}</button></div>
       </form><aside className="workspace-editor-preview"><section className="workspace-panel"><h2>How your creation will appear</h2><div className="workspace-preview-art">{previewArt(world.thumbnailUrl)}</div><small>{world.experienceType || "Creation"}</small><h3>{draft.title || "Your creation's name"}</h3><p>{draft.description || "Your creation description will appear here."}</p>{open && <Link className="world-button" to={worldPath(world)}>Open<Icon name="arrow" /></Link>}</section>{open && world.visibility !== "private" && <section className="workspace-panel workspace-world-link"><h2>Your creation link</h2><span>{window.location.host}{worldPath(world)}</span><button type="button" className="world-button" onClick={() => void copyLink(worldPath(world))}><Icon name="link" />Copy link</button></section>}</aside></div>
       <ServerPanel gameId={world.id} />
-      <section className="workspace-delete-section"><div><h2>Delete creation</h2><p>Permanently remove this creation and its comments.</p></div><button type="button" className="world-button workspace-delete-trigger" onClick={() => setDeleteOpen(true)}>Delete creation</button></section>
+      <section className="workspace-delete-section"><div><h2>Delete creation</h2><p>Permanently remove this creation and its comments.</p></div><DeleteGameButton gameId={world.id} title={world.title} onDeleted={() => navigate("/workspace", { replace: true })} /></section>
     </section>
     <section role="tabpanel" id="workspace-panel-comments" aria-labelledby="workspace-tab-comments" hidden={tab !== "comments"}>{tab === "comments" && <WorldComments key={world.id + world.visibility} worldId={world.id} ownerId={profile?.userId ?? session?.user.id ?? ""} initialCount={world.commentCount ?? 0} privateWorld={world.visibility === "private" || !world.publishedAt} />}</section>
     {publishing && <PublishWorldDialog world={world} onClose={() => setPublishing(false)} />}
-    <dialog className="world-dialog" ref={deleteDialog} aria-labelledby="workspace-delete-title" onCancel={(event) => { if (deleting) event.preventDefault(); else setDeleteOpen(false); }}><div className="world-dialog-heading"><h2 id="workspace-delete-title">Delete this creation forever?</h2><button type="button" className="world-icon-button" onClick={() => setDeleteOpen(false)} disabled={deleting} aria-label="Close delete dialog"><Icon name="close" /></button></div><p><strong>{world.title}</strong> and its comments will be permanently deleted. This can't be undone.</p>{deleteError && <p role="alert" className="workspace-error">{deleteError}</p>}<div className="world-dialog-actions"><button type="button" className="world-button" disabled={deleting} onClick={() => setDeleteOpen(false)}>Cancel</button><button type="button" className="world-button workspace-delete-confirm" disabled={deleting} onClick={() => void remove()}>{deleting ? "Deleting…" : "Delete forever"}</button></div></dialog>
+
   </div>;
 }
 

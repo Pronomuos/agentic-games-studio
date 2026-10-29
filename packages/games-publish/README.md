@@ -37,6 +37,10 @@ Version 3.1.1 renames the SDK world calls to game calls without aliases; update 
 
 SDK exports `uploadGame`, `getGameDraft`, `updateGame` and `publishGameDraft(gameId, reviewedVersion)`. There are no legacy SDK aliases; upload and publication use separate explicit names. In CLI 3, `games publish` publishes an existing reviewed draft; use `games upload` for files. Publication returns `{ gameId, publicUrl }`. This is a breaking change from version 2. Old uploads cannot bypass the draft workflow on the updated server; upgrade to version 3 for editor URLs, versioned edits and separate publication. Keep `gameId` for subsequent uploads so the game link, reactions and comments remain together.
 
+## Delete a game
+
+Version 3.1.2 adds `flumen-publish games delete GAME_ID`. It permanently deletes the whole owned game, including its published version, draft, comments and uploaded files. The interactive command asks you to type the exact game ID. For automation, use `flumen-publish --json games delete GAME_ID --yes` only after the owner explicitly approves that target. SDK: `deleteGame(gameId, { confirm: true })`; missing confirmation is rejected before authentication or network access. Requires `games:publish`. The response is `{ gameId, deleted: true }`; server shutdown and file cleanup continue in the background. If the response is lost, check the owned game list before retrying the same ID.
+
 ## Diagnostics
 
 `games status GAME_ID` returns current phase, phase timings, build plan and warnings. `games logs GAME_ID --type build --lines 200` reads the retained build log; `--type runtime` reads the active game server log. Both require ownership. Empty runtime logs do not prove successful gameplay. Global `--json` keeps machine-readable output; progress messages use stderr.

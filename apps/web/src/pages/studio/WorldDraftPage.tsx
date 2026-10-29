@@ -4,6 +4,7 @@ import { Icon } from "../../components/Icon";
 import { GameCoverPlaceholder } from "../../components/GameCoverPlaceholder";
 import { PublishSteps } from "../../components/worlds/PublishSteps";
 import { CreationViewport } from "../../components/worlds/CreationViewport";
+import { DeleteGameButton } from "../../components/worlds/DeleteGameButton";
 import { api, ApiError } from "../../lib/api";
 import type { WorldDraftDetails } from "../../lib/world-drafts";
 
@@ -122,6 +123,7 @@ export function WorldDraftPage() {
   return <div className="draft-page draft-review-page">
     <nav className="draft-breadcrumb"><Link to="/workspace?filter=drafts">Workspace</Link><span>/</span><span>Drafts</span></nav>
     <header className="draft-heading"><div><h1>{draft.isUpdate ? "Review your update" : "Review your creation"}</h1><span className="draft-badge">{draft.published ? "Published" : "Draft"}</span></div><span role="status">{busy || saved}</span></header>
+    <div className="draft-delete-action"><DeleteGameButton gameId={gameId} title={draft.title || fields.title || "Untitled creation"} disabled={Boolean(busy)} onDeleted={() => navigate("/workspace", { replace: true })} /></div>
     {!draft.published && <PublishSteps step={2} onStepChange={() => {}} firstEditableStep={2} labels={["Upload", "Review & publish"]} />}
     {draft.isUpdate && !draft.published && <p className="draft-muted">Your published creation stays available while you prepare this update.</p>}
     {draft.published && <p className="draft-muted">This revision has been published. Upload a new draft to prepare another update.</p>}

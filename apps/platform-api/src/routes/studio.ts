@@ -82,9 +82,11 @@ export function registerStudioRoutes(app: FastifyInstance, db: PlatformDb, auth:
     return gameDto(updated!);
   });
 
-  app.delete<{ Params: { gameId: string } }>("/api/studio/games/:gameId", async (request, reply) => {
+  app.delete<{ Params: { gameId: string }; Body: { confirm?: boolean } }>("/api/studio/games/:gameId", async (request, reply) => {
     const user = await requireUser(request, reply, db, auth);
     if (!user) return;
+    if (request.headers.origin !== new URL(env.webPublicUrl).origin) return reply.code(403).send({ error: "origin_not_allowed" });
+    if (request.body?.confirm !== true) return reply.code(400).send({ error: "confirmation_required" });
     const result = await deleteGameForOwner(db, user.id, request.params.gameId);
     if (!result) return reply.code(404).send({ error: "not_found" });
     return result;

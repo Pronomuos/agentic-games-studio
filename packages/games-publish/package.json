@@ -1,13 +1,13 @@
 {
   "name": "@flumen-publish/games",
-  "version": "3.1.1",
+  "version": "3.1.2",
   "description": "Deploy and host browser games, interactive web experiences and 3D visualizations with Flumen",
   "type": "module",
   "publishConfig": {
     "access": "public"
   },
   "bin": {
-    "flumen-publish": "./dist/cli.js"
+    "flumen-publish": "dist/cli.js"
   },
   "exports": {
     ".": "./dist/index.js"

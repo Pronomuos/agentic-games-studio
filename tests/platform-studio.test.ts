@@ -68,18 +68,19 @@ test("studio game detail patch and delete lifecycle", () => {
   assert.ok(analytics.plays >= 0);
   assert.equal(analytics.games, listBefore.length);
 
-  assert.deepEqual(request("/api/studio/games/mock-dream-draft", "DELETE"), { deleted: true });
+  expectThrows(() => request("/api/studio/games/mock-dream-draft", "DELETE"), /confirmation_required/);
+  assert.deepEqual(request("/api/studio/games/mock-dream-draft", "DELETE", { confirm: true }), { deleted: true });
   const listAfter = request<StudioListRow[]>("/api/studio/games")!;
   assert.equal(listAfter.length, listBefore.length - 1);
   assert.ok(!listAfter.some((game) => game.id === "mock-dream-draft"));
 
   expectThrows(() => request("/api/studio/games/mock-dream-draft"), /not_found/);
   expectThrows(() => request("/api/studio/games/mock-dream-draft", "PATCH", { title: "Nope" }), /not_found/);
-  expectThrows(() => request("/api/studio/games/mock-dream-draft", "DELETE"), /not_found/);
+  expectThrows(() => request("/api/studio/games/mock-dream-draft", "DELETE", { confirm: true }), /not_found/);
 });
 
 test("studio game routes reject unknown ids", () => {
   expectThrows(() => request("/api/studio/games/not-a-real-game"), /not_found/);
   expectThrows(() => request("/api/studio/games/not-a-real-game", "PATCH", { title: "X" }), /not_found/);
-  expectThrows(() => request("/api/studio/games/not-a-real-game", "DELETE"), /not_found/);
+  expectThrows(() => request("/api/studio/games/not-a-real-game", "DELETE", { confirm: true }), /not_found/);
 });

@@ -920,9 +920,12 @@ export function mockPlatformApi<T>(path: string, init?: RequestInit): T | undefi
   }
   if (studioGameMatch && method === "DELETE") {
     if (!mockSession) throw new Error("unauthorized");
+    if (JSON.parse(String(init?.body ?? "{}"))?.confirm !== true) throw new Error("confirmation_required");
     const index = studioGames.findIndex((g) => g.id === studioGameMatch[1]);
     if (index < 0) throw new Error("not_found");
-    studioGames.splice(index, 1);
+    const [deleted] = studioGames.splice(index, 1);
+    mockDrafts.delete(deleted!.id);
+    void persistDrafts();
     return { deleted: true } as T;
   }
 

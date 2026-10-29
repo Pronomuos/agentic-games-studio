@@ -26,10 +26,16 @@ async function rpc(method, params) {
 const initialized = await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "flumen-production-smoke", version: "1.0.0" } });
 assert.equal(initialized.serverInfo.name, "flumen-games");
 const { tools } = await rpc("tools/list", {});
-assert.deepEqual(tools.map(tool => tool.name).sort(), ["check_game_preview", "complete_game_upload", "get_account", "get_build_plan", "get_game_draft", "get_game_logs", "get_publish_status", "list_games", "prepare_game_upload", "publish_game_draft", "update_game_draft", "upload_game"]);
+assert.deepEqual(tools.map(tool => tool.name).sort(), ["check_game_preview", "complete_game_upload", "delete_game", "get_account", "get_build_plan", "get_game_draft", "get_game_logs", "get_publish_status", "list_games", "prepare_game_upload", "publish_game_draft", "update_game_draft", "upload_game"]);
 assert.ok(tools.find(tool => tool.name === "prepare_game_upload").inputSchema.properties.sizeBytes.maximum >= 1024 ** 3);
 assert.ok(tools.find(tool => tool.name === "upload_game").inputSchema.required.includes("title"));
 assert.ok(tools.find(tool => tool.name === "publish_game_draft").inputSchema.required.includes("version"));
+const deletion = tools.find(tool => tool.name === "delete_game");
+assert.ok(deletion.inputSchema.required.includes("confirm"));
+assert.equal(deletion.inputSchema.properties.confirm.type, "boolean");
+assert.equal(deletion.inputSchema.properties.confirm.const, true);
+assert.equal(deletion.annotations.readOnlyHint, false);
+assert.equal(deletion.annotations.destructiveHint, true);
 for (const tool of tools) assert.equal(tool.securitySchemes[0].type, "oauth2");
 const call = await rpc("tools/call", { name: "get_account", arguments: {} });
 assert.equal(call.isError, true); assert.match(call._meta["mcp/www_authenticate"][0], /oauth-protected-resource\/mcp/);

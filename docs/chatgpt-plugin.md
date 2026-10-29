@@ -10,7 +10,7 @@ The source package is `plugins/flumen-games/`. It contains three focused skills:
 | flumen-deploy | Agree upload parameters → upload the game directly → return its ready preview; publish separately when the author approves publication |
 | flumen-test | Authenticated HTTP checks, browser controls, multiplayer, build/server/browser diagnosis and honest coverage |
 
-Tool schemas and authorization stay on the server. Skills guide tool selection and sequence, file transfer, recovery and reporting. They support MCP and the existing official CLI without requiring a CLI installation for ordinary MCP use. The plugin's 0.1.1 version is independent of the npm CLI's version/name.
+Tool schemas and authorization stay on the server. Skills guide tool selection and sequence, file transfer, recovery and reporting. They support MCP and the existing official CLI without requiring a CLI installation for ordinary MCP use. The plugin's 0.1.2 version is independent of the npm CLI's version/name.
 
 Each skill is self-contained: its SKILL.md includes the commands, parameters, limits, authorization rules, checks and recovery needed for its own task. No supporting Markdown or another skill must be loaded to follow the workflow. The agents/openai.yaml files supply discovery/dependency metadata, not missing workflow instructions. Submission packaging and reviewer logistics stay in maintainer documentation outside the skills.
 
@@ -51,11 +51,11 @@ python3 -m unittest discover -s tests -p plugin_package_test.py -v
 python3 scripts/package-chatgpt-plugin.py
 ```
 
-The ZIP is `dist/plugins/flumen-games-0.1.1.zip`, with plugin.json at its root. The packager checks package boundaries, references, the endpoint-only MCP configuration, expected review tools against real server registrations, and review-case counts. It excludes the rest of the repository, rejects symlinks/unexpected paths and refuses reviewer credentials in manifest metadata. It is not a general-purpose secret scanner, full external schema validator, behavioral test, or review approval. Review newly added assets/instructions before packaging.
+The ZIP is `dist/plugins/flumen-games-0.1.2.zip`, with plugin.json at its root. The packager checks package boundaries, references, the endpoint-only MCP configuration, expected review tools against real server registrations, and review-case counts. It excludes the rest of the repository, rejects symlinks/unexpected paths and refuses reviewer credentials in manifest metadata. It is not a general-purpose secret scanner, full external schema validator, behavioral test, or review approval. Review newly added assets/instructions before packaging.
 
 The archive is reproducible; the command prints its SHA-256. `--output /absolute/path/package.zip` changes the destination. ZIPs remain outside the source package and are ignored under dist/. Instructions alone don't require a backend deployment; the accompanying contract changes below do.
 
-The game-named contract has 12 MCP tools with no legacy-name or publish-as-upload aliases. SDK names are uploadGame/getGameDraft/updateGame/publishGameDraft; CLI commands remain games upload/draft/update/publish. CLI 3.1.1 is the prepared release; publishing it to npm is a separate owner-run step. Video is optional in the API/editor. These changes need no database migration. Refresh MCP metadata and the installed plugin after deployment; see the release status below for actual rollout and verification status.
+The current contract has 13 MCP tools, including destructive delete_game, with no legacy aliases. SDK names include uploadGame/getGameDraft/updateGame/publishGameDraft/deleteGame. CLI 3.1.2 adds games delete GAME_ID [--yes]; publishing to npm is an owner-run step. Deletion requires explicit approval of the exact owned game and removes its published version, draft, comments and files; server shutdown and storage cleanup continue in the background. Video remains optional for publication. No migration is needed. Refresh MCP metadata and installed plugin skills after deployment. The historical release status below describes the preceding 3.1.1 rollout.
 
 ## Installed-plugin evaluation and submission
 
