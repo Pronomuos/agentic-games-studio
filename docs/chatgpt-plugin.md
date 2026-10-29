@@ -88,3 +88,23 @@ pnpm publish:games
 npm install -g @flumen-publish/games@3.1.1
 flumen-publish --version
 ```
+
+## Workspace marketplace and discovery experiment
+
+The repository marketplace is `.agents/plugins/marketplace.json`, named `flumen-games-marketplace`. Its single entry points to `./plugins/flumen-games` relative to the repository root. The personal local marketplace `flumen-local` is separate.
+
+Import with a workspace administrator account through **Admin → Plugins → Add → Import marketplace**:
+
+- Source: `https://github.com/Pronomuos/flumen-games`
+- Path: empty (repository root)
+- Branch: `codex/gcp-game-cdn` until the plugin and marketplace are merged into main
+- After import, set Installation policy to **Available**, not Installed/default
+- Each tester completes Flumen OAuth when prompted
+
+Workspace import ignores repository installation/authentication policies; verify the saved workspace policy. A Personal/Plus account alone does not provide this admin flow. Imported plugins with MCP URLs currently run only in desktop ChatGPT, including remote HTTPS endpoints.
+
+Verify import and the available/uninstalled state in the intended test account, then test whether normal agent plugin search returns Flumen by name and capability. Catalog availability is not proof of search indexing or automatic recommendation. Record an empty result as a discovery limitation, not a successful cold-install trial.
+
+Use a new conversation with no Flumen history and an account/environment without a preinstalled local or workspace Flumen copy. Do not name Flumen, its tools or skills in the trial request. Record search, the returned imported plugin ID, installation suggestion, user authorization and continuation of the original task. A run with preloaded Flumen skills measures installed-skill activation. Do not remove installations or change plans without the owner's instruction.
+
+Official workflow: https://learn.chatgpt.com/docs/enterprise/plugin-management

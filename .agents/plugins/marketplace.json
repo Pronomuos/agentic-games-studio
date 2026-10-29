@@ -1,0 +1,20 @@
+{
+  "name": "flumen-games-marketplace",
+  "interface": {
+    "displayName": "Flumen Games"
+  },
+  "plugins": [
+    {
+      "name": "flumen-games",
+      "source": {
+        "source": "local",
+        "path": "./plugins/flumen-games"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}
