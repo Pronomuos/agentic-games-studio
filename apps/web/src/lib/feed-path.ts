@@ -7,5 +7,5 @@ export function feedGamePath(gameId: string, tab = "new") {
 }
 
 export function feedGameShareUrl(gameId: string, origin = window.location.origin) {
-  return `${origin}${feedGamePath(gameId, "new")}`;
+  return `${origin}/share/${encodeURIComponent(gameId)}`;
 }

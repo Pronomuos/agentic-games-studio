@@ -17,6 +17,7 @@ import { registerGamesUploadRoutes } from "./routes/games-upload.js";
 import { registerPublicRoutes } from "./routes/public.js";
 import { registerSocialRoutes } from "./routes/social.js";
 import { registerStudioRoutes } from "./routes/studio.js";
+import { registerSharingRoutes } from "./routes/sharing.js";
 import { ensureFlumenCliOAuthClient } from "./ensure-flumen-cli-client.js";
 import { trustedProxy } from "./proxy-trust.js";
 import { installPrivacyErrorHandler, privacyLogger } from "./privacy-logger.js";
@@ -78,6 +79,7 @@ export async function createPlatformApp() {
   registerAssetRoutes(app, canReadPublicVersion, db);
   registerGameEdgeRoutes(app, canReadPublicVersion);
   registerPublicRoutes(app, db, auth);
+  registerSharingRoutes(app, db);
   registerSocialRoutes(app, db, auth);
   registerGamesUploadRoutes(app, db, auth);
   registerStudioRoutes(app, db, auth);
