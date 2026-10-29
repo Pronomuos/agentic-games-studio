@@ -144,7 +144,7 @@ export function registerRuntimeRoutes(app: FastifyInstance, db: PlatformDb, auth
       });
     }
     const versions = await db.query.runtimeVersions.findMany({ where: and(eq(runtimeVersions.nodeId, nodeId), inArray(runtimeVersions.desired, ["running", "stopped", "deleted"])) });
-    const objectStorage = createObjectStorageClient(env);
+    let objectStorage: ReturnType<typeof createObjectStorageClient> | undefined;
     const desired = [];
     for (const version of versions) {
       if (version.desired !== "running" || !version.bundleKey) continue;
@@ -152,7 +152,7 @@ export function registerRuntimeRoutes(app: FastifyInstance, db: PlatformDb, auth
       const game = await db.query.games.findFirst({ where: eq(games.id, version.gameId) });
       if (!game || !service || service.mode === "deleted") continue;
       desired.push({ id: version.id, gameId: version.gameId, sha256: version.bundleSha256, startCommand: version.startCommand, healthPath: version.healthPath,
-        bundleUrl: await getSignedUrl(objectStorage as unknown as Parameters<typeof getSignedUrl>[0], new GetObjectCommand({ Bucket: env.uploadBucket, Key: version.bundleKey }) as unknown as Parameters<typeof getSignedUrl>[1], { expiresIn: 300 }),
+        bundleUrl: await getSignedUrl((objectStorage ??= createObjectStorageClient(env)) as unknown as Parameters<typeof getSignedUrl>[0], new GetObjectCommand({ Bucket: env.uploadBucket, Key: version.bundleKey }) as unknown as Parameters<typeof getSignedUrl>[1], { expiresIn: 300 }),
         secrets: decryptRuntimeSecrets(version.gameId, service.encryptedSecrets), restartNonce: version.restartNonce,
         active: service.activeVersionId === version.id,
         serving: service.activeVersionId === version.id && service.mode === "auto" && game.visibility !== "private", wakeRequestedAt: version.wakeRequestedAt.getTime(),

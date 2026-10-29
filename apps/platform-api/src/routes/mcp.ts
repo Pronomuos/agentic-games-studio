@@ -86,8 +86,20 @@ export function createFlumenMcpServer(db: PlatformDb, authenticate: () => Promis
         return failure(code);
       }
     };
-    server.registerTool(name, { title, description, inputSchema: schema, annotations, _meta: meta }, handler);
-    descriptors.push({ name, title, description, inputSchema: z.toJSONSchema(schema) as Tool["inputSchema"], annotations, _meta: meta, securitySchemes } as Tool);
+    // Retain both the deployed game names and the earlier world names.
+    const aliases: Record<string, string[]> = {
+      upload_game: ["upload_world", "publish_game"],
+      prepare_game_upload: ["prepare_world_upload"],
+      complete_game_upload: ["complete_world_upload"],
+      get_game_draft: ["get_world_draft"],
+      update_game_draft: ["update_world_draft"],
+      publish_game_draft: ["publish_world_draft"],
+    };
+    for (const toolName of [name, ...(aliases[name] ?? [])]) {
+      const toolDescription = toolName === name ? description : `Compatibility alias for ${name}. ${description}`;
+      server.registerTool(toolName, { title, description: toolDescription, inputSchema: schema, annotations, _meta: meta }, handler);
+      descriptors.push({ name: toolName, title, description: toolDescription, inputSchema: z.toJSONSchema(schema) as Tool["inputSchema"], annotations, _meta: meta, securitySchemes } as Tool);
+    }
   }
   register("get_account", "Flumen account", "Get the connected Flumen account.", z.object({}).strict(), "games:read",
     async (_args, principal) => {
@@ -95,7 +107,7 @@ export function createFlumenMcpServer(db: PlatformDb, authenticate: () => Promis
       if (!account) throw new Error("account_not_found");
       return { ...account, id: account.userId, uploadLimits: uploadLimits() };
     }, { "openai/profile": true });
-  register("list_games", "Your Flumen projects", "List your hosted browser games, interactive 3D model viewers and browser-based 3D visualizations. All use gameId. Optionally filter by title or ID.", z.object({ query: z.string().max(200).optional() }).strict(), "games:read",
+  register("list_games", "Your Flumen creations", "List your hosted browser games, interactive 3D model viewers and browser-based 3D visualizations. All use gameId. Optionally filter by title or ID.", z.object({ query: z.string().max(200).optional() }).strict(), "games:read",
     async (args, principal) => ({ games: await service.listGames(db, principal.device.userId, args.query as string | undefined) }));
   register("get_publish_status", "Upload and build status", "Poll while uploading or processing. Ready means the draft build is ready for review, not published. On ready, returns previewUrl and previewExpiresAt so the game can be opened immediately, plus editorUrl. progress contains build phases and timings; get_game_draft is for author review and the current version.", z.object({ gameId: z.string().min(1).max(128) }).strict(), "games:read",
     async (args, principal) => {
@@ -142,7 +154,7 @@ export function createFlumenMcpServer(db: PlatformDb, authenticate: () => Promis
       return visible;
     };
   const uploadDescription = `Use when the user wants to publish, deploy, host or share a browser game or interactive web experience: Three.js, React Three Fiber, Babylon.js, Phaser, PixiJS, PlayCanvas, Unity WebGL/Godot Web exports, WebGL apps, interactive 3D models, visualizations, product configurators or architectural walkthroughs. Upload a browser project from a ZIP attachment or small inline text files as a private draft; this never publishes publicly. A raw model alone needs an HTML/JS viewer and its assets; this tool does not convert native 3D files. ZIP limit: ${env.archiveLimit} bytes; up to ${env.maxFiles} files. For a local ZIP or binary models/textures use prepare_game_upload and stream bytes directly, without file contents/base64 in model context. Inline: 10 MiB decoded total, 16 MiB JSON request. Supply exactly one of archive or files and an author-confirmed title (also for updates). Description is optional. gameId updates any of these project types while preserving its live version. flumen.json configures client/server builds. New drafts intend unlisted visibility; omission on updates preserves the audience. Poll get_publish_status, then get_game_draft for an interactive preview. Public publication separately requires a ready build and explicit approval of the exact version; video is optional.`;
-  register("upload_game", "Upload a browser game or 3D project", uploadDescription, PublishInput, "games:publish", upload, { "openai/fileParams": ["archive", "thumbnail"] });
+  register("upload_game", "Upload a creation draft", uploadDescription, PublishInput, "games:publish", upload, { "openai/fileParams": ["archive", "thumbnail"] });
   register("prepare_game_upload", "Upload a local ZIP directly to storage",
     `Use to upload a browser game or interactive web experience on local disk, including Three.js/React Three Fiber/Babylon.js games and scenes, Unity WebGL/Godot Web exports, WebGL apps, interactive 3D models and visualizations, especially binary assets or large projects. Include the browser viewer/client and its assets, not a raw model alone. For supported source projects use kind source: Flumen detects the package manager and reports its build plan; local compilation is unnecessary. Create a ZIP, calculate SHA-256 and exact byte size, then send metadata only. Maximum ZIP ${env.archiveLimit} bytes and ${env.maxFiles} files. Reserves a private draft and returns a short-lived PUT URL. Stream ZIP bytes with returned headers using a local file/network tool; never add Flumen Authorization, print the signed URL or inline binary/base64 in model context. Keep TLS verification enabled. Call complete_game_upload with gameId/generation only after PUT success, then poll get_publish_status. Identical preparation reuses its generation and refreshes its URL. Never publishes publicly; publication requires separate author approval. Title must be author-confirmed; description and video are optional.`,
     DirectUploadInput, "games:publish", async (args, principal) => {
@@ -179,9 +191,9 @@ export function createFlumenMcpServer(db: PlatformDb, authenticate: () => Promis
     if (!game?.draftRevision) throw new DraftError("not_found", 404);
     return game;
   }
-  register("get_game_draft", "Review a game draft", "Read the current draft version, title, description, audience, playable preview, cover, video and editor URL. Preview links expire. Show final fields and audience to the author before asking for publication approval.", z.object({ gameId: gameIdSchema }).strict(), "games:read",
+  register("get_game_draft", "Review a creation draft", "Read the current draft version, title, description, audience, playable preview, cover, video and editor URL. Preview links expire. Show final fields and audience to the author before asking for publication approval.", z.object({ gameId: gameIdSchema }).strict(), "games:read",
     async (args, principal) => draftDto(await ownedDraft(String(args.gameId), principal.device.userId)));
-  register("update_game_draft", "Edit a game draft", "Update agreed title, description or audience, or attach one video/thumbnail. Requires the exact current version; conflicts require re-reading and review. Video: MP4 H.264 or WebM, up to 60 seconds and 100 MiB. Cover: PNG/JPEG/WebP up to 10 MiB. Returns a new version. Never publishes. Send metadata and media in separate calls.", z.object({
+  register("update_game_draft", "Edit a creation draft", "Update agreed title, description or audience, or attach one video/thumbnail. Requires the exact current version; conflicts require re-reading and review. Video: MP4 H.264 or WebM, up to 60 seconds and 100 MiB. Cover: PNG/JPEG/WebP up to 10 MiB. Returns a new version. Never publishes. Send metadata and media in separate calls.", z.object({
     gameId: gameIdSchema, version: z.number().int().positive(), title: z.string().trim().min(1).max(100).optional(), description: z.string().max(5000).optional(),
     visibility: z.enum(["public", "unlisted"]).optional(), video: FileInput.optional(), thumbnail: FileInput.optional(),
   }).strict(), "games:publish", async (args, principal) => {

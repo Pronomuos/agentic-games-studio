@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { feedGameShareUrl } from "../../lib/feed-path";
-import { fetchGameDetail, recordPlay, saveGame, shareGame, toggleCreatorFollow, toggleGameLike } from "../../lib/game-social";
+import { fetchGameDetail, recordPlay, saveGame, toggleCreatorFollow, toggleGameLike } from "../../lib/game-social";
 import { useAuth } from "../../state/auth";
 import { gameThumbnailCoverStyle } from "../../lib/game-gradient";
 import type { Game, GameDetail } from "../../types";
@@ -23,6 +22,7 @@ export function useClipSlideCore({
   const [playing, setPlaying] = useState(false);
   const [paused, setPaused] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const slideRef = useRef<HTMLElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
@@ -47,6 +47,7 @@ export function useClipSlideCore({
       setPlaying(false);
       setPaused(false);
       setFullscreen(false);
+      setShareOpen(false);
       return;
     }
     if (!detail?.playUrl || playing) return;
@@ -116,7 +117,7 @@ export function useClipSlideCore({
   };
 
   const share = () => {
-    void shareGame(game.title, feedGameShareUrl(game.id));
+    setShareOpen(true);
   };
 
   const save = () => {
@@ -143,6 +144,8 @@ export function useClipSlideCore({
     like,
     follow,
     share,
+    shareOpen,
+    closeShare: () => setShareOpen(false),
     save,
     toggleFullscreen,
     togglePaused,

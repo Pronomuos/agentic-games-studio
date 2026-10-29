@@ -3,6 +3,7 @@ import { join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv, type Plugin } from "vite";
+import { renderGamePlayer } from "../platform-api/src/services/game-player";
 
 const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -107,6 +108,44 @@ function optionalMockData(enabled: boolean): Plugin {
   };
 }
 
+/** Use the production HTML player with the same fixtures as the mock feed. */
+function mockSharing(enabled: boolean): Plugin {
+  return {
+    name: "flumen-mock-sharing",
+    configureServer(server) {
+      if (!enabled) return;
+      server.middlewares.use(async (request, response, next) => {
+        const pathname = request.url?.split("?", 1)[0] ?? "";
+        const match = pathname.match(/^\/(share|embed)\/([^/]+)$/);
+        const playMatch = request.method === "POST" ? pathname.match(/^\/api\/games\/([^/]+)\/plays$/) : null;
+        if (!match && !playMatch) return next();
+        const { mockPlatformApi } = await import("../../packages/mock_data/src/platform/mock-api");
+        if (playMatch) {
+          response.setHeader("Content-Type", "application/json");
+          try { response.end(JSON.stringify(mockPlatformApi(pathname, { method: "POST", body: "{}" }))); }
+          catch { response.statusCode = 404; response.end('{"error":"not_found"}'); }
+          return;
+        }
+        type MockSharedGame = { id: string; title: string; description: string; thumbnailUrl: string | null; playUrl: string; visibility: string; publishedAt: string | null };
+        let game: MockSharedGame | undefined;
+        try { game = mockPlatformApi<MockSharedGame>(`/api/games/${match![2]}`); }
+        catch { /* Unknown or private fixtures return the same 404 as production. */ }
+        const webUrl = `http://${request.headers.host ?? "127.0.0.1:5175"}`;
+        const thumbnailUrl = game?.thumbnailUrl?.startsWith("file:")
+          ? `/@fs${fileURLToPath(game.thumbnailUrl)}` : game?.thumbnailUrl ?? null;
+        const result = game && renderGamePlayer({ ...game, thumbnailUrl, artifactUrl: game.playUrl }, {
+          webUrl, playBaseUrl: `${webUrl}/`, embedded: match![1] === "embed", playerCardsEnabled: true,
+        });
+        response.statusCode = result ? 200 : 404;
+        response.setHeader("Content-Type", "text/html; charset=utf-8");
+        response.setHeader("Cache-Control", "no-store");
+        if (result) response.setHeader("Content-Security-Policy", result.csp);
+        response.end(result?.html ?? "Game not found");
+      });
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   const mockDataEnabled = env.VITE_USE_MOCK_DATA === "true";
@@ -116,7 +155,7 @@ export default defineConfig(({ mode }) => {
   );
 
   return {
-    plugins: [optionalMockData(mockDataEnabled), localPlayPlugin(mockDataEnabled), react()],
+    plugins: [optionalMockData(mockDataEnabled), localPlayPlugin(mockDataEnabled), mockSharing(mockDataEnabled), react()],
     resolve: mockDataEnabled
       ? {
           alias: {
@@ -127,7 +166,7 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5175,
       strictPort: true,
-      proxy: { "/api": "http://127.0.0.1:3200", "/platform-assets": "http://127.0.0.1:3200" },
+      proxy: { "/api": "http://127.0.0.1:3200", "/platform-assets": "http://127.0.0.1:3200", ...(!mockDataEnabled ? { "/share": "http://127.0.0.1:3200", "/embed": "http://127.0.0.1:3200" } : {}) },
     },
   };
 });

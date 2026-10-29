@@ -30,7 +30,7 @@ Set `PLATFORM_GCP_CDN_HOSTS` to exact canary hosts first; use `*` only after che
 
 `X-Flumen-Delivery: google-cdn`, `X-Flumen-Cache-Status` and `Age` expose safe per-response diagnostics. API route-template logs retain no URLs, cookies, IPs or exception details. Raw load-balancer request logs are excluded from the default sink to preserve current privacy controls; aggregate Cloud Monitoring metrics remain available. These exclusions cover this CDN's URL maps only. They are not a replacement for any future sanitized CDN access-log pipeline.
 
-Checks: `pnpm test:gcp-cdn`; existing CLI/MCP/origin/privacy suites. Targeted live smoke: `node tests/gcp-cdn.live.mjs --game <smoke-game-id> [--address <edge-ip>]` with the official CLI already signed in. It checks actual TLS, grants, module/CSS imports, Range, HEAD, bad/missing signatures and hashes. It does **not** execute a browser or claim game launch readiness. Keep test worlds for manual play.
+Checks: `pnpm test:gcp-cdn`; existing CLI/MCP/origin/privacy suites. Targeted live smoke: `node tests/gcp-cdn.live.mjs --game <smoke-game-id> [--address <edge-ip>]` with the official CLI already signed in. It checks actual TLS, grants, module/CSS imports, Range, HEAD, bad/missing signatures and hashes. It does **not** execute a browser or claim game launch readiness. Keep test creations for manual play.
 
 ## Cost and rollback
 

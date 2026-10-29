@@ -38,7 +38,7 @@ export function SignInPage() {
               ? "Signed in. You can close this tab or continue in the app that sent you here."
               : "Use the sign-in dialog to continue."}
         </p>
-      {!session && <button type="button" className="world-button primary-world access-wide" onClick={() => showAuth()}>Continue with Google</button>}
+      {!session && <button type="button" className="world-button primary-world access-wide" onClick={() => showAuth()}>Sign in</button>}
       {!session && <TermsNotice />}
     </AccessCard>
   );

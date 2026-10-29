@@ -55,7 +55,7 @@ The ZIP is `dist/plugins/flumen-games-0.1.2.zip`, with plugin.json at its root. 
 
 The archive is reproducible; the command prints its SHA-256. `--output /absolute/path/package.zip` changes the destination. ZIPs remain outside the source package and are ignored under dist/. Instructions alone don't require a backend deployment; the accompanying contract changes below do.
 
-The current contract has 13 MCP tools, including destructive delete_game, with no legacy aliases. SDK names include uploadGame/getGameDraft/updateGame/publishGameDraft/deleteGame. CLI 3.1.2 adds games delete GAME_ID [--yes]; publishing to npm is an owner-run step. Deletion requires explicit approval of the exact owned game and removes its published version, draft, comments and files; server shutdown and storage cleanup continue in the background. Video remains optional for publication. No migration is needed. Refresh MCP metadata and installed plugin skills after deployment. The historical release status below describes the preceding 3.1.1 rollout.
+The current contract has 13 canonical MCP tools, including destructive delete_game. Main also retains seven MCP compatibility names; skills use canonical names. SDK names include uploadGame/getGameDraft/updateGame/publishGameDraft/deleteGame. CLI 3.1.2 adds games delete GAME_ID [--yes]; publishing to npm is an owner-run step. Deletion requires explicit approval of the exact owned game and removes its published version, draft, comments and files; server shutdown and storage cleanup continue in the background. Video remains optional for publication. No migration is needed. Refresh MCP metadata and installed plugin skills after deployment. The historical release status below describes the preceding 3.1.1 rollout.
 
 ## Installed-plugin evaluation and submission
 
@@ -108,3 +108,12 @@ Verify import and the available/uninstalled state in the intended test account, 
 Use a new conversation with no Flumen history and an account/environment without a preinstalled local or workspace Flumen copy. Do not name Flumen, its tools or skills in the trial request. Record search, the returned imported plugin ID, installation suggestion, user authorization and continuation of the original task. A run with preloaded Flumen skills measures installed-skill activation. Do not remove installations or change plans without the owner's instruction.
 
 Official workflow: https://learn.chatgpt.com/docs/enterprise/plugin-management
+
+
+## Deletion rollout — 2026-10-29
+
+CLI 3.1.2 and plugin 0.1.2 add explicit owned-game deletion. The API and web were updated on the existing VM with targeted source changes, preserving the deployed sign-in and sharing changes. Both containers are healthy. Public MCP discovery, destructive confirmation schema, anonymous authorization denial and CLI OAuth smoke checks pass. Production currently exposes 13 canonical tools plus seven compatibility names retained by main. No real game was deleted during verification. CLI 3.1.2 is prepared but has not been published to npm by this rollout.
+
+The local branch incorporates origin/main fe71b3d, including password/email-code sign-in and X player cards. Type checking, web build and the affected deletion/MCP/Studio/sharing tests pass. Database deletion is verified only against a disposable local PostgreSQL fixture; browser interaction checks remain not_run because local browser use is disabled in Work settings.
+
+Rollback source: /home/yauser/flumen-release-backups/delete-3.1.2-20261029T142540Z/source.tar.gz. Previous images: flumen-rollback-platform-api:delete-3.1.2 and flumen-rollback-platform-web:delete-3.1.2. Keep the existing environment/storage when rolling back. Refresh MCP tools and plugin skills to discover delete_game; the new archive is dist/plugins/flumen-games-0.1.2.zip.

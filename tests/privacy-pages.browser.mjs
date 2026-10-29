@@ -36,7 +36,7 @@ try {
   });
   const page=await context.newPage();
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  const headings={about:'Make a world. Share a link.',support:'How can we help?',privacy:'Privacy policy',terms:'Terms of use',cookies:'Cookie policy','acceptable-use':'Acceptable use',security:'Security & responsibilities',legal:'Legal & privacy'};
+  const headings={about:'Make a creation. Share a link.',support:'How can we help?',privacy:'Privacy policy',terms:'Terms of use',cookies:'Cookie policy','acceptable-use':'Acceptable use',security:'Security & responsibilities',legal:'Legal & privacy'};
   for(const [path,title] of Object.entries(headings)) {
     await page.goto(origin+'/'+path);
     await page.getByRole('heading',{level:1,name:title,exact:true}).waitFor();

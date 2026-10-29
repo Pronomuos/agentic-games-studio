@@ -26,7 +26,7 @@ async function rpc(method, params) {
 const initialized = await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "flumen-production-smoke", version: "1.0.0" } });
 assert.equal(initialized.serverInfo.name, "flumen-games");
 const { tools } = await rpc("tools/list", {});
-assert.deepEqual(tools.map(tool => tool.name).sort(), ["check_game_preview", "complete_game_upload", "delete_game", "get_account", "get_build_plan", "get_game_draft", "get_game_logs", "get_publish_status", "list_games", "prepare_game_upload", "publish_game_draft", "update_game_draft", "upload_game"]);
+assert.deepEqual(tools.map(tool => tool.name).sort(), ["check_game_preview", "complete_game_upload", "complete_world_upload", "delete_game", "get_account", "get_build_plan", "get_game_draft", "get_game_logs", "get_publish_status", "get_world_draft", "list_games", "prepare_game_upload", "prepare_world_upload", "publish_game", "publish_game_draft", "publish_world_draft", "update_game_draft", "update_world_draft", "upload_game", "upload_world"]);
 assert.ok(tools.find(tool => tool.name === "prepare_game_upload").inputSchema.properties.sizeBytes.maximum >= 1024 ** 3);
 assert.ok(tools.find(tool => tool.name === "upload_game").inputSchema.required.includes("title"));
 assert.ok(tools.find(tool => tool.name === "publish_game_draft").inputSchema.required.includes("version"));

@@ -38,6 +38,7 @@ export const env = {
   gameEdgeToken: process.env.PLATFORM_GAME_EDGE_TOKEN ?? "",
   gamePreviewDomain: optional("PLATFORM_GAME_PREVIEW_DOMAIN", "").toLowerCase(),
   playBaseUrl: optional("PLATFORM_PLAY_BASE_URL", "http://localhost:3200/platform-assets"),
+  xPlayerCardsEnabled: optional("PLATFORM_X_PLAYER_CARDS_ENABLED", "true") === "true",
   authSecret: optional("PLATFORM_AUTH_SECRET", "development-only-platform-secret-change-me"),
   visitorSecret: optional("PLATFORM_VISITOR_SECRET", "development-only-visitor-secret-change-me"),
   googleClientId: process.env.GOOGLE_CLIENT_ID ?? "",

@@ -23,5 +23,5 @@ export function CookieChoices() {
     finally { setBusy(false); }
   }
   if (!show || pathname === "/settings/privacy") return null;
-  return <aside className="cookie-choices" aria-label="Cookie choices"><div><strong>Your cookie choices</strong><p>Essential cookies keep sign-in working. Allow optional launch counting to help world authors understand usage. <Link to="/cookies">Cookie policy</Link></p>{error && <p role="alert">{error}</p>}</div><div className="cookie-choice-actions"><button className="world-button" disabled={busy} onClick={() => void choose(false)}>Essential only</button><button className="world-button" disabled={busy} onClick={() => void choose(true)}>Allow launch counting</button></div></aside>;
+  return <aside className="cookie-choices" aria-label="Cookie choices"><div><strong>Your cookie choices</strong><p>Essential cookies keep sign-in working. Allow optional launch counting to help creation authors understand usage. <Link to="/cookies">Cookie policy</Link></p>{error && <p role="alert">{error}</p>}</div><div className="cookie-choice-actions"><button className="world-button" disabled={busy} onClick={() => void choose(false)}>Essential only</button><button className="world-button" disabled={busy} onClick={() => void choose(true)}>Allow launch counting</button></div></aside>;
 }

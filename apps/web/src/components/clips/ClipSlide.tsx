@@ -1,5 +1,6 @@
 import { GameCoverPlaceholder } from "../GameCoverPlaceholder";
 import { Icon } from "../Icon";
+import { ShareGameDialog } from "../ShareGameDialog";
 import { ClipSlideOuterWrap, ClipSlideSocialChrome } from "./ClipSlideChrome";
 import { FeedAboutSheet } from "./FeedGameDetailsPanel";
 import { FeedPlayerControlsStrip, type PlayerControlProps } from "./FeedPlayerControls";
@@ -142,6 +143,7 @@ export function ClipSlide({
         </section>
       </ClipSlideOuterWrap>
       <FeedAboutSheet game={game} core={core} open={!wideLayout && detailsOpen} onClose={onCloseDetails} />
+      {active && core.shareOpen && <ShareGameDialog gameId={game.id} title={game.title} onClose={core.closeShare} />}
     </>
   );
 }

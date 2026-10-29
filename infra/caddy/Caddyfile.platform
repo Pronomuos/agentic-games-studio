@@ -8,6 +8,8 @@
     Referrer-Policy strict-origin-when-cross-origin
   }
   handle /api/* { reverse_proxy platform-api:3200 }
+  @sharing path /share/* /embed/*
+  handle @sharing { reverse_proxy platform-api:3200 }
   handle { reverse_proxy platform-web:8080 }
 }
 {$FLUMEN_PLAY_DOMAIN:play.flumen.games} {
@@ -16,7 +18,7 @@
     X-Content-Type-Options nosniff
     Referrer-Policy no-referrer
     Cross-Origin-Resource-Policy cross-origin
-    Content-Security-Policy "default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'; script-src 'self' https: data: blob: 'unsafe-inline' 'unsafe-eval'; style-src 'self' https: data: blob: 'unsafe-inline'; font-src 'self' https: data: blob:; connect-src *; img-src * data: blob:; media-src * blob:; frame-ancestors https://{$FLUMEN_DOMAIN:flumen.games}"
+    Content-Security-Policy "default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'; script-src 'self' https: data: blob: 'unsafe-inline' 'unsafe-eval'; style-src 'self' https: data: blob: 'unsafe-inline'; font-src 'self' https: data: blob:; connect-src *; img-src * data: blob:; media-src * blob:; frame-ancestors https://{$FLUMEN_DOMAIN:flumen.games} https://x.com https://twitter.com https://cards-frame.x.com https://cards-frame.twitter.com https://platform.x.com https://platform.twitter.com https://syndication.twitter.com"
   }
   @game_assets path /games/* /releases/* /thumbnails/* /previews/* /draft-preview/*
   handle @game_assets {

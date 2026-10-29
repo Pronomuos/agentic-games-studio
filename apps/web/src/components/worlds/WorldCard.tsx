@@ -3,12 +3,14 @@ import { Link } from "react-router-dom";
 import type { Game } from "../../types";
 import { Icon } from "../Icon";
 import { WorldPreviewMedia } from "./WorldPreviewMedia";
-import { copyLink, visibilityLabels, worldPath, worldSummary } from "../../lib/worlds";
+import { visibilityLabels, worldPath, worldSummary } from "../../lib/worlds";
 import { useWorldLibrary } from "../../state/world-library";
 import { WorldReactions } from "./WorldReactions";
+import { ShareGameDialog } from "../ShareGameDialog";
 
 export function WorldCard({ world, showAuthor = false }: { world: Game; showAuthor?: boolean }) {
   const [expanded, setExpanded] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [restingHeight, setRestingHeight] = useState<number | undefined>();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -58,9 +60,10 @@ export function WorldCard({ world, showAuthor = false }: { world: Game; showAuth
         {showAuthor ? <Link className="world-byline" to={`/@${world.creator.handle}`}><span className="world-avatar tiny">{world.creator.avatarUrl ? <img src={world.creator.avatarUrl} alt="" /> : world.creator.displayName.slice(0, 1)}</span>{world.creator.displayName}</Link> : <span className="world-audience"><Icon name={audience.icon} />{audience.label}</span>}
         <p>{worldSummary(world)}</p>
         <WorldReactions world={world} share={false} save={!active} />
-        {active && <div className="world-preview-actions"><Link className="world-button primary-world" to={path}>Open<Icon name="arrow" /></Link><button type="button" className="world-icon-button" aria-label={`${saved ? "Unsave" : "Save"} ${world.title}`} aria-pressed={saved} onClick={() => library.toggle(world)}><Icon name="bookmark" /></button><button type="button" className="world-icon-button" aria-label={`Share ${world.title}`} disabled={world.visibility === "private"} onClick={() => void copyLink(path)}><Icon name="share" /></button></div>}
+        {active && <div className="world-preview-actions"><Link className="world-button primary-world" to={path}>Open<Icon name="arrow" /></Link><button type="button" className="world-icon-button" aria-label={`${saved ? "Unsave" : "Save"} ${world.title}`} aria-pressed={saved} onClick={() => library.toggle(world)}><Icon name="bookmark" /></button><button type="button" className="world-icon-button" aria-label={`Share ${world.title}`} disabled={world.visibility === "private"} onClick={() => setShareOpen(true)}><Icon name="share" /></button></div>}
       </div>
     </div>
+    {shareOpen && <ShareGameDialog gameId={world.id} title={world.title} onClose={() => setShareOpen(false)} />}
   </article>;
 }
 

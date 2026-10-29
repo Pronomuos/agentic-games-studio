@@ -1,0 +1,11 @@
+.share-game-dialog{border:3px solid #191919;background:#fffaf0;color:#191919;padding:0;box-shadow:6px 6px 0 #191919;width:min(480px,calc(100vw - 32px));max-width:none}
+.share-game-dialog::backdrop{background:#181818b8}
+.share-game-content{position:relative;padding:28px}
+.share-game-content h2{font-size:25px;margin:0 36px 8px 0}
+.share-game-content p{font-size:16px;color:#68645b;margin:0 0 24px}
+.share-game-x{display:block;text-align:center;background:#ffdd36;border:2px solid #191919;box-shadow:3px 3px 0 #191919;padding:13px 16px;font-weight:800;text-decoration:none;color:#191919}
+.share-game-link{display:flex;gap:8px;margin-top:20px}
+.share-game-link input{min-width:0;flex:1;border:2px solid #191919;padding:10px;background:#fff;font:inherit;font-size:14px}
+.share-game-link button{flex-shrink:0;border:2px solid #191919;background:#fffaf0;padding:10px 12px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.share-game-dialog a:focus-visible,.share-game-dialog button:focus-visible,.share-game-dialog input:focus-visible{outline:3px solid #7752df;outline-offset:3px}
+@media(max-width:480px){.share-game-content{padding:24px 18px}.share-game-link{flex-wrap:wrap}.share-game-link input{width:100%;flex-basis:100%}.share-game-link button{width:100%}}

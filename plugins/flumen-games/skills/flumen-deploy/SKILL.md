@@ -16,7 +16,7 @@ Host browser games, interactive 3D model viewers, visualizations, configurators 
 
 ## MCP contract
 
-Inspect installed schemas; no legacy aliases.
+Inspect installed schemas and use the canonical game-named tools below.
 
 | Tool | Inputs / result |
 | --- | --- |
