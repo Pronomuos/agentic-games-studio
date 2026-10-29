@@ -9,7 +9,7 @@ Flumen gives personal interactive creations a home and a stable link to share wi
 - `/explore`: YouTube-inspired three-column discovery grid with type filters and creator bylines.
 - `/@demo-player`: the mock owner's profile, with a banner, editable name/bio, creation collection, and curated collections.
 - `/saved`: browser-local bookmarks, persisted across reloads. Private creations are shown only for their owner.
-- `/worlds/:gameId/:slug?`: direct creation entry, with a landscape 16:9 viewport, an icon-only fullscreen control, and description and comments below it. Fullscreen fills the display by resizing the same iframe, preserving the running game document; games adapt their canvas, camera and UI to the new viewport.
+- `/worlds/:gameId/:slug?`: direct creation entry, with a landscape 16:9 viewport, an icon-only fullscreen control, the description above the player and comments below it. Fullscreen fills the display by resizing the same iframe, preserving the running game document; games adapt their canvas, camera and UI to the new viewport.
 - `/games/:gameId/:slug?`: compatible entry for existing links.
 - `/play`: legacy links redirect to the unified creation page or Explore/Saved.
 
@@ -86,7 +86,7 @@ Avatar prompt:
 
 ## Comments below the creation
 
-The third comments concept is implemented on both `/worlds/:gameId/:slug?` and the compatible `/games/:gameId/:slug?` route. A compact author/title header sits above a wide creation viewport. The description and a normal document-flow comments section are below it. The creation can expand to fullscreen independently of the conversation.
+The third comments concept is implemented on both `/worlds/:gameId/:slug?` and the compatible `/games/:gameId/:slug?` route. A compact author/title header sits above a wide creation viewport. The description appears before the viewport; reactions and a normal document-flow comments section are below it. The creation can expand to fullscreen independently of the conversation.
 
 Comments use the existing API: a multiline composer above the discussion, newest/top sorting, threaded replies, comment likes, editing and soft deletion of one's own comments, and a subtle Author badge. Signed-out visitors can read and sign in to participate. Private creations show an explanatory state instead of calling comment endpoints that do not support private discussion. Failed loads have a retry action, failed sends retain the draft and use a stable request ID to avoid duplicate submissions.
 

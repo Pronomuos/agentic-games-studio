@@ -36,8 +36,10 @@ export function WorldPage() {
   const avatar = <span className="world-place-avatar">{world.creator.avatarUrl ? <img src={world.creator.avatarUrl} alt="" /> : world.creator.displayName.slice(0, 1)}</span>;
   return <div className="world-entry-page world-place-page">
     <header className="world-place-header">
-      <Link className="world-place-identity" to={`/@${world.creator.handle}`}>{avatar}<span><small>{world.creator.displayName}</small><h1>{world.title}</h1></span></Link>
+      <Link className="world-place-identity" to={`/@${world.creator.handle}`}>{avatar}<span><small>{world.creator.displayName}</small></span></Link>
+      <h1>{world.title}</h1>
     </header>
+    {world.description.trim() && <div className="world-place-description"><p>{world.description}</p></div>}
     <div className={`world-entry-stage${started ? " is-started" : ""}`} ref={stage}>
       {started ?
         <CreationViewport src={world.playUrl} title={world.title} isolated={!!world.playIsolated} allowForms />
@@ -56,7 +58,6 @@ function WorldDiscussion({ world }: { world: GameDetail }) {
   const engagement = useWorldEngagement(world);
   return <>
     <div className="world-detail-reactions"><WorldReactions world={world} /></div>
-    <div className="world-place-description"><p>{world.description}</p></div>
     <WorldComments worldId={world.id} ownerId={world.creator.id} initialCount={engagement.commentCount} privateWorld={world.visibility === "private"} onCountChange={engagement.setCommentCount} />
   </>;
 }
