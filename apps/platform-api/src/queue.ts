@@ -8,9 +8,9 @@ export const publishQueue = new Queue<{ gameId: string; generation: number }>("g
   defaultJobOptions: { attempts: 5, backoff: { type: "exponential", delay: 2_000 }, removeOnComplete: 500 },
 });
 
-export const emailQueue = new Queue<{ to: string; subject: string; text: string }>("email", {
+export const emailQueue = new Queue<{ to: string; subject: string; text: string; expiresAt?: number }>("email", {
   ...queueOptions,
-  defaultJobOptions: { attempts: 5, backoff: { type: "exponential", delay: 5_000 }, removeOnComplete: 500 },
+  defaultJobOptions: { attempts: 5, backoff: { type: "exponential", delay: 5_000 }, removeOnComplete: true, removeOnFail: { age: 86_400, count: 200 } },
 });
 
 export function gamePublishJobId(gameId: string, generation: number) {

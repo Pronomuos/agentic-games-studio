@@ -1,5 +1,6 @@
+import { readUploadArchiveHead } from "@flumen/platform-publish";
 import { existsSync, statSync } from "node:fs";
-import { HeadObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { S3Client } from "@aws-sdk/client-s3";
 import { advancePublishAfterUpload, games, type PlatformDb } from "@flumen/platform-db";
 import { eq } from "drizzle-orm";
 import { localPublishUploadPath, publishUploadKey } from "./deploy.js";
@@ -12,10 +13,8 @@ function uploadArchiveReady(
 ) {
   if (!game.publishKind) return false;
   if (objectStorage) {
-    return objectStorage.send(new HeadObjectCommand({
-      Bucket: env.uploadBucket,
-      Key: publishUploadKey(game.id, game.publishGeneration, game.publishKind),
-    })).then((head) => Boolean(head.ContentLength && head.ContentLength <= env.maxArchiveBytes)).catch(() => false);
+    return readUploadArchiveHead(env, objectStorage, publishUploadKey(game.id, game.publishGeneration, game.publishKind))
+      .then(({ head }) => Boolean(head.ContentLength && head.ContentLength <= env.maxArchiveBytes)).catch(() => false);
   }
   const path = localPublishUploadPath(game.id, game.publishGeneration, game.publishKind);
   return Promise.resolve(existsSync(path) && statSync(path).size <= env.maxArchiveBytes);

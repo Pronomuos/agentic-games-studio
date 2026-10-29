@@ -1,4 +1,5 @@
-import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { createObjectStorageClient } from "@flumen/platform-publish";
+import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -129,10 +130,13 @@ export function registerRuntimeRoutes(app: FastifyInstance, db: PlatformDb, auth
       if (!report || typeof report.id !== "string" || !states.has(report.state)) continue;
       const version = await db.query.runtimeVersions.findFirst({ where: and(eq(runtimeVersions.id, report.id), eq(runtimeVersions.nodeId, nodeId)) });
       if (!version) continue;
-      const service = await db.query.runtimeServices.findFirst({ where: eq(runtimeServices.gameId, version.gameId) });
-      const secrets = service?.encryptedSecrets ? decryptRuntimeSecrets(version.gameId, service.encryptedSecrets) : {};
       await db.transaction(async tx => {
         await runtimeLock(tx);
+        const service = await tx.query.runtimeServices.findFirst({ where: eq(runtimeServices.gameId, version.gameId) });
+        // Deleted servers can still report until their five-minute control lease expires.
+        // Ignore their payload; secrets were erased and can no longer be used for redaction.
+        if (!service || service.mode === "deleted") return;
+        const secrets = service.encryptedSecrets ? decryptRuntimeSecrets(version.gameId, service.encryptedSecrets) : {};
         await tx.update(runtimeVersions).set({ state: report.state, serving: Boolean(report.serving) && service?.activeVersionId === version.id && version.desired === "running", error: typeof report.error === "string" ? redactRuntimeLog(report.error.slice(0, 1000), secrets) : null, logs: redactRuntimeLog(typeof report.logs === "string" ? report.logs : "", secrets), metrics: report.metrics ?? {}, reportedAt: new Date() }).where(eq(runtimeVersions.id, version.id));
         if (report.idle && service?.activeVersionId === version.id && service.mode === "auto" && Number.isFinite(report.lastActivity)) {
           await tx.update(runtimeVersions).set({ desired: "stopped", serving: false }).where(and(eq(runtimeVersions.id, version.id), sql`${runtimeVersions.wakeRequestedAt} <= ${new Date(report.lastActivity!)}`));
@@ -140,7 +144,7 @@ export function registerRuntimeRoutes(app: FastifyInstance, db: PlatformDb, auth
       });
     }
     const versions = await db.query.runtimeVersions.findMany({ where: and(eq(runtimeVersions.nodeId, nodeId), inArray(runtimeVersions.desired, ["running", "stopped", "deleted"])) });
-    const objectStorage = new S3Client({ region: "auto", endpoint: `https://${env.r2AccountId}.r2.cloudflarestorage.com`, credentials: { accessKeyId: env.r2AccessKeyId, secretAccessKey: env.r2SecretAccessKey } });
+    let objectStorage: ReturnType<typeof createObjectStorageClient> | undefined;
     const desired = [];
     for (const version of versions) {
       if (version.desired !== "running" || !version.bundleKey) continue;
@@ -148,7 +152,7 @@ export function registerRuntimeRoutes(app: FastifyInstance, db: PlatformDb, auth
       const game = await db.query.games.findFirst({ where: eq(games.id, version.gameId) });
       if (!game || !service || service.mode === "deleted") continue;
       desired.push({ id: version.id, gameId: version.gameId, sha256: version.bundleSha256, startCommand: version.startCommand, healthPath: version.healthPath,
-        bundleUrl: await getSignedUrl(objectStorage as unknown as Parameters<typeof getSignedUrl>[0], new GetObjectCommand({ Bucket: env.uploadBucket, Key: version.bundleKey }) as unknown as Parameters<typeof getSignedUrl>[1], { expiresIn: 300 }),
+        bundleUrl: await getSignedUrl((objectStorage ??= createObjectStorageClient(env)) as unknown as Parameters<typeof getSignedUrl>[0], new GetObjectCommand({ Bucket: env.uploadBucket, Key: version.bundleKey }) as unknown as Parameters<typeof getSignedUrl>[1], { expiresIn: 300 }),
         secrets: decryptRuntimeSecrets(version.gameId, service.encryptedSecrets), restartNonce: version.restartNonce,
         active: service.activeVersionId === version.id,
         serving: service.activeVersionId === version.id && service.mode === "auto" && game.visibility !== "private", wakeRequestedAt: version.wakeRequestedAt.getTime(),

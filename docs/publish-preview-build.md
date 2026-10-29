@@ -14,8 +14,28 @@ Leave PLATFORM_GAME_PREVIEW_DOMAIN empty until wildcard DNS and TLS are provisio
 
 See `docs/game-origins-operations.md` for initial issuance, activation, renewal and rollback. Never activate PLATFORM_GAME_PREVIEW_DOMAIN before public HTTPS works. The helper validates wildcard DNS, the certificate chain and key, Caddy configuration and an HTTPS 404 probe before changing the API environment.
 
-Each immutable game generation has distinct draft (`g-...`) and published (`p-...`) origins. Published hosts require the current released artifact and public/unlisted visibility on each request. Old release pointers and linked games retain legacy URLs. A signed capability is exchanged for a host-only secure HttpOnly cookie and removed from the address. Root-relative assets resolve at that origin. Public control API CORS and the existing game CSP are not relaxed. Browser and security checks are required before enabling the wildcard configuration.
+Each immutable game generation has distinct draft (`g-...`) and published (`p-...`) origins. Published hosts require the current released artifact and public/unlisted visibility on each request. Old release pointers and linked games retain legacy URLs. A signed capability is exchanged for a host-only secure HttpOnly cookie and removed from the address. Root-relative assets resolve at that origin. Control API CORS, preview authorization and frame-ancestor restrictions are retained. Browser and security checks are required before enabling the wildcard configuration.
 
 ## Remaining work
 
-Automatic browser launch checks, dependency/result caching, broader project layout inference, automatic external-dependency packaging, initial certificate issuance and activation of isolated origins are separate follow-ups. External script/style/import-map origins are warnings; they are not silently rewritten. npm publication remains a manual release step.
+Automatic browser launch checks, dependency/result caching, broader project layout inference and automatic external-dependency packaging are separate follow-ups. npm publication remains a manual release step.
+
+## Apache configuration in imported projects
+
+CLI directory/source uploads, MCP inline files and ZIP ingestion accept `.htaccess` as project input. Flumen does not execute Apache configuration. The worker removes these files from the final browser artifact and returns an `unsupported_host_config` warning; the uploaded source and original project are retained unchanged. Required Apache redirects, headers or access rules must be reviewed before publishing. `.htpasswd`, credentials and other sensitive hidden files remain forbidden.
+
+## External browser dependencies
+
+Game pages allow HTTPS scripts (including analytics and import maps), styles and fonts. External HTTPS dependencies do not produce a warning requiring bundling or removal, and Flumen does not rewrite game HTML. HTTP executable dependencies still produce mixed-content warnings. This policy applies to origin delivery, generated wildcard Caddy configuration and CDN responses; control API authorization and game origin isolation are separate and remain enforced. Reapply the CDN edge configuration and regenerate/reload active wildcard Caddy configuration when deploying this change: existing response headers do not update from source changes alone.
+
+## Shared project and framework detection
+
+Directory inspection, CLI virtual files/ZIPs, MCP ZIP ingestion and `get_build_plan` use the same metadata rules. A package.json beside index.html is static when it declares neither a build script nor a recognized framework. Source inference considers dependencies, build scripts and config filenames. Specific frameworks take precedence over their underlying bundler. Known presets: Vite, Astro, Next.js static export, Nuxt static generation, SvelteKit static adapter, Gatsby, Create React App, Vue CLI, Parcel and Webpack. Package scripts are retained; a known preset supplies a local-binary command when no build script exists. Unknown custom source builds require a build command. Static exports can be detected in dist/build/out/public; multiple candidates require explicit selection. Explicit kind and flumen.json client settings take precedence. Browser-only hosting still requires a static export for frameworks that can render on a server.
+
+ZIP package metadata is bounded to 64 KiB before parsing. A single GitHub wrapper is supported. The standalone CLI ships generated copies of the canonical detection code; build regenerates them. Explicit static selection does not parse an irrelevant package.json.
+
+## Authenticated HTTP preview check
+
+`flumen-publish games check <id>` and MCP `check_game_preview` use the same owner-authorized server operation (`POST /api/games-upload/games/:gameId/preview/check`, games:read). The operation obtains a fresh preview capability, follows only same-origin/scoped redirects, keeps the preview cookie in memory and never forwards Flumen access tokens to assets. Default coverage is HTML plus up to 12 same-origin resources directly referenced by HTML. Optional paths select specific resource paths; external URLs are not accepted. HTML is bounded to 2 MiB; the total check has a 30-second deadline. Output contains only paths, HTTP statuses, MIME diagnostics and an explicit browserGameplay=not_run, without cookies or signed URLs. Missing files and an HTML fallback returned as JavaScript/CSS are failures. Failed checks do not change the draft or its published version.
+
+Root-relative resources are validated against the artifact root when isolated game origins are enabled. Legacy shared-path deployments retain a clear diagnostic requiring isolated origins. Normal navigation links are not mistaken for required artifact files. The worker receives PLATFORM_GAME_PREVIEW_DOMAIN alongside the API.

@@ -1,4 +1,5 @@
-import { createBuildPlan } from "@flumen/shared";
+import { usesObjectStorage } from "@flumen/platform-publish";
+import { createBuildPlan, detectDeployKind, type BuildPlanSettings } from "@flumen/shared";
 import { readGameLogs } from "../services/game-logs.js";
 import { createHash } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -102,14 +103,19 @@ export function createFlumenMcpServer(db: PlatformDb, authenticate: () => Promis
       return visible;
     });
   register("get_build_plan", "Inspect a source project without uploading", "Inspect root filenames and package.json metadata. Returns static/source and the same package-manager/build plan used by the worker. Send metadata only, not file contents or an entire project tree. For flumen.json send its client settings and the client's package.json. Does not create a game.",
-    z.object({ rootFiles: z.array(z.string().max(256)).max(200), packageJson: z.string().max(65536).optional(), settings: z.object({ rootDirectory: z.string().max(512).optional(), installCommand: z.string().max(2048).optional(), buildCommand: z.string().max(2048).optional(), outputDirectory: z.string().max(512).optional() }).strict().optional() }).strict(), "games:read",
+    z.object({ rootFiles: z.array(z.string().max(256)).max(200), packageJson: z.string().max(65536).optional(), settings: z.object({ framework: z.string().max(80).optional(), rootDirectory: z.string().max(512).optional(), installCommand: z.string().max(2048).optional(), buildCommand: z.string().max(2048).optional(), outputDirectory: z.string().max(512).optional() }).strict().optional() }).strict(), "games:read",
     async args => {
       let pkg: { scripts?: { build?: string } } | undefined;
       try { if (args.packageJson) pkg = JSON.parse(String(args.packageJson)); } catch { throw new Error("invalid_package_json"); }
       const files = args.rootFiles as string[];
-      const kind = files.includes("flumen.json") || pkg?.scripts?.build || !files.includes("index.html") ? "source" : "static";
-      return { kind, buildPlan: kind === "source" ? createBuildPlan(files, pkg, args.settings ?? {}) : null };
+      const settings = (args.settings ?? {}) as BuildPlanSettings;
+      const kind = detectDeployKind(files, settings.buildCommand || settings.framework && !["auto", "other", "custom"].includes(settings.framework) ? "source" : undefined, pkg);
+      const buildPlan = kind === "source" ? createBuildPlan(files, pkg, settings) : null;
+      return { kind, framework: buildPlan?.framework ?? "static-html", buildPlan };
     });
+  register("check_game_preview", "Check an authenticated game preview", "Check your ready draft's HTML and up to 12 same-origin resources over HTTP. Automatically uses a fresh preview grant, retains its session across redirects and handles CDN redirects. Use this instead of manually fetching previewUrl: plain requests may return 302/404 without the preview session. Optional paths select resource paths such as /assets/main.js. Returns HTTP status and errors without tokens or cookies. Does not execute JavaScript or verify gameplay.",
+    z.object({ gameId: z.string().min(1).max(128), paths: z.array(z.string().min(1).max(1024)).min(1).max(12).optional() }).strict(), "games:read",
+    async (args, principal) => service.checkGamePreview(db, principal.device.userId, String(args.gameId), args.paths as string[] | undefined));
   register("get_game_logs", "Read game build or server logs", "Read the retained, redacted tail of your game's build or active-server log. This does not operate the server. Build logs include progress and timings; empty logs are not proof of a successful browser launch.",
     z.object({ gameId: z.string().min(1).max(128), type: z.enum(["build", "runtime"]).default("build"), lines: z.number().int().min(1).max(1000).default(200) }).strict(), "games:read",
     async (args, principal) => readGameLogs(db, principal.device.userId, String(args.gameId), args.type as "build" | "runtime", Number(args.lines)));
@@ -140,7 +146,7 @@ export function createFlumenMcpServer(db: PlatformDb, authenticate: () => Promis
     `Preferred for projects on local disk, binary assets and large games. For supported source projects use kind source: Flumen detects the package manager and reports its build plan; local compilation is not necessary. Create a ZIP locally, compute its SHA-256 and byte size, then call this tool with metadata only. Maximum ZIP ${env.archiveLimit} bytes and ${env.maxFiles} files. It reserves a private draft and returns a short-lived PUT URL. With a local file/network tool, stream the ZIP bytes to that URL with the returned headers; never add a Flumen Authorization header, print the signed URL or include file/base64 contents in model context. Use an uploader with a working system TLS trust store (for example curl or Node HTTPS); never disable TLS verification. Call complete_world_upload only after PUT succeeds. Then call complete_world_upload with gameId and generation, and poll get_publish_status. Repeating the same request reuses its generation and refreshes its upload URL. Never publishes; author review and video are separate. Supply an author-confirmed title; Description is optional; omit it when the author did not provide one.`,
     DirectUploadInput, "games:publish", async (args, principal) => {
       const input = DirectUploadInput.parse(args);
-      if (env.releaseStorage !== "r2") throw new Error("direct_upload_unavailable");
+      if (!usesObjectStorage(env.releaseStorage)) throw new Error("direct_upload_unavailable");
       const game = await service.resolvePublishGame(db, principal.device.userId, principal.device.id, input);
       if (!game) throw new Error("game_not_found");
       const started = await service.startPublishForGame(db, game.id, principal.device.userId, {

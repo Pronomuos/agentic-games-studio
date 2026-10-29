@@ -1,0 +1,9 @@
+[Unit]
+Description=Verified Flumen Platform database backup
+Requires=docker.service
+After=docker.service
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/flumen-games
+ExecStart=/bin/bash /opt/flumen-games/scripts/backup-platform.sh
+UMask=0077

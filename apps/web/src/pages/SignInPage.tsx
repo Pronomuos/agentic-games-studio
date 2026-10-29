@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { extractOAuthQuery, continueOAuthAfterLogin, followOAuthRedirect } from "../lib/oauth-flow";
 import { useAuth } from "../state/auth";
 import { AccessCard } from "../components/AccessCard";
+import { TermsNotice } from "../components/TermsNotice";
 
 /** OAuth loginPage target — opens auth modal, then resumes authorize/consent via oauth2/continue. */
 export function SignInPage() {
@@ -37,7 +38,8 @@ export function SignInPage() {
               ? "Signed in. You can close this tab or continue in the app that sent you here."
               : "Use the sign-in dialog to continue."}
         </p>
-      {!session && <button type="button" className="world-button primary-world access-wide" onClick={() => showAuth()}>Continue with Google</button>}
+      {!session && <button type="button" className="world-button primary-world access-wide" onClick={() => showAuth()}>Sign in</button>}
+      {!session && <TermsNotice />}
     </AccessCard>
   );
 }

@@ -1,3 +1,4 @@
+import { createObjectStorageClient, usesObjectStorage } from "@flumen/platform-publish";
 import { randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { cp, mkdir, stat } from "node:fs/promises";
@@ -9,13 +10,14 @@ import { and, eq, sql } from "drizzle-orm";
 import { activateRuntimeVersion, creatorFollows, games, notifications, runtimeLock, runtimeVersions, type PlatformDb, type WorldDraft } from "@flumen/platform-db";
 import { signPreviewToken, verifyPreviewToken, previewExpiry, previewLink } from "@flumen/platform-publish";
 import { byteRange } from "../byte-range.js";
+import { releaseContentHeaders } from "@flumen/shared";
 import { env } from "../env.js";
 import { readStoredAsset } from "./asset-storage.js";
 import { id, slugify } from "../ids.js";
 
 export class DraftError extends Error { constructor(public code: string, public status = 409) { super(code); } }
 let client: S3Client;
-const storage = () => client ??= new S3Client({ region: "auto", endpoint: `https://${env.r2AccountId}.r2.cloudflarestorage.com`, credentials: { accessKeyId: env.r2AccessKeyId, secretAccessKey: env.r2SecretAccessKey } });
+const storage = () => client ??= createObjectStorageClient(env);
 export const editorUrl = (id: string) => `${env.webPublicUrl.replace(/\/$/, "")}/workspace/worlds/${encodeURIComponent(id)}/draft`;
 
 export async function changeDraft(db: PlatformDb, ownerId: string, id: string, version: number, change: (draft: WorldDraft) => WorldDraft) {
@@ -53,12 +55,12 @@ export function draftDto(game: typeof games.$inferSelect) {
 }
 export async function storeDraftMedia(id: string, path: string, extension: string, contentType: string) {
   const key = `drafts/${id}/media/${randomUUID()}.${extension}`;
-  if (env.releaseStorage === "r2") await storage().send(new PutObjectCommand({ Bucket: env.uploadBucket, Key: key, Body: createReadStream(path), ContentType: contentType, CacheControl: "private, no-store" }));
+  if (usesObjectStorage(env.releaseStorage)) await storage().send(new PutObjectCommand({ Bucket: env.uploadBucket, Key: key, Body: createReadStream(path), ContentType: contentType, CacheControl: "private, no-store" }));
   else { const target = join(env.localUploadsRoot, key); await mkdir(join(target, ".."), { recursive: true }); await cp(path, target); }
   return key;
 }
 export async function readPrivateAsset(key: string, range?: string) {
-  if (env.releaseStorage === "r2") {
+  if (usesObjectStorage(env.releaseStorage)) {
     return readStoredAsset(env.uploadBucket, key, range);
   }
   const file = join(env.localUploadsRoot, key); const info = await stat(file);
@@ -73,10 +75,13 @@ export async function promoteDraft(id: string, d: WorldDraft) {
   if (!d.artifactPrefix) throw new DraftError("draft_incomplete");
   const targetPrefix = `games/${id}/${d.generation}`;
   const copy = async (source: string, target: string) => {
-    if (env.releaseStorage === "r2") await storage().send(new CopyObjectCommand({ Bucket: env.releaseBucket, CopySource: `${env.uploadBucket}/${source.split("/").map(encodeURIComponent).join("/")}`, Key: target, CacheControl: "public, max-age=31536000, immutable", MetadataDirective: "COPY" }));
+    if (usesObjectStorage(env.releaseStorage)) {
+      const headers = releaseContentHeaders(target);
+      await storage().send(new CopyObjectCommand({ Bucket: env.releaseBucket, CopySource: `${env.uploadBucket}/${source.split("/").map(encodeURIComponent).join("/")}`, Key: target, CacheControl: env.releaseStorage === "gcs" && headers.contentEncoding ? "private, no-store, no-transform" : "private, no-store", MetadataDirective: "REPLACE", ContentType: headers.contentType, ...(headers.contentEncoding ? { ContentEncoding: headers.contentEncoding } : {}) }));
+    }
     else { await mkdir(join(env.localReleasesRoot, target, ".."), { recursive: true }); await cp(join(env.localUploadsRoot, source), join(env.localReleasesRoot, target)); }
   };
-  if (env.releaseStorage === "r2") {
+  if (usesObjectStorage(env.releaseStorage)) {
     let cursor: string | undefined;
     do { const listed = await storage().send(new ListObjectsV2Command({ Bucket: env.uploadBucket, Prefix: `${d.artifactPrefix}/`, ContinuationToken: cursor }));
       for (const o of listed.Contents ?? []) if (o.Key) await copy(o.Key, `${targetPrefix}/${o.Key.slice(d.artifactPrefix.length + 1)}`);

@@ -28,11 +28,13 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const contentType = response.headers.get("content-type") ?? "";
   if (response.status !== 204 && !contentType.includes("application/json")) throw new ApiError(502, "invalid_api_response");
   const data = response.status === 204 ? null : await response.json();
-  if (!response.ok) throw new ApiError(response.status, data?.error ?? `http_${response.status}`);
+  if (!response.ok) throw new ApiError(response.status, data?.code ?? data?.error ?? `http_${response.status}`);
   return data as T;
 }
 
 export const authApi = {
+  requestSignInCode: (email: string) => api<{ success: boolean }>("/api/auth/email-otp/send-verification-otp", { method: "POST", body: JSON.stringify({ email, type: "sign-in" }) }),
+  signInCode: (email: string, otp: string) => api("/api/auth/sign-in/email-otp", { method: "POST", body: JSON.stringify({ email, otp }) }),
   session: () => api<Session>("/api/auth/get-session"),
   profile: () => api<ViewerProfile>("/api/studio/profile"),
   signIn: (email: string, password: string, oauthQuery?: string) => api("/api/auth/sign-in/email", {
@@ -47,11 +49,12 @@ export const authApi = {
     method: "POST",
     body: JSON.stringify({ email, type, ...(oauthQuery ? { oauth_query: oauthQuery } : {}) }),
   }),
-  verifyEmail: (email: string, otp: string, oauthQuery?: string) => api("/api/auth/email-otp/verify-email", {
+  verifyEmail: (email: string, otp: string, password: string, oauthQuery?: string) => api("/api/auth/email-otp/verify-email", {
     method: "POST",
-    body: JSON.stringify({ email, otp, ...(oauthQuery ? { oauth_query: oauthQuery } : {}) }),
+    body: JSON.stringify({ email, otp, password, ...(oauthQuery ? { oauth_query: oauthQuery } : {}) }),
   }),
   resetPassword: (email: string, otp: string, password: string) => api("/api/auth/email-otp/reset-password", { method: "POST", body: JSON.stringify({ email, otp, password }) }),
+  requestPasswordReset: (email: string) => api("/api/auth/email-otp/request-password-reset", { method: "POST", body: JSON.stringify({ email }) }),
   google: () => api<{ url?: string }>("/api/auth/sign-in/social", { method: "POST", body: JSON.stringify({ provider: "google", callbackURL: window.location.href }) }),
   signOut: () => api("/api/auth/sign-out", { method: "POST", body: "{}" }),
 };

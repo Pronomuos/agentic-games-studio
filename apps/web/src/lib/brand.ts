@@ -6,3 +6,6 @@ export const PRODUCT_WORDMARK = "flumen";
 export const PRODUCT_MARK = "f";
 /** Home “Publish” action — reuse in Studio empty state, connect, etc. */
 export const PUBLISH_PITCH = "Publish creations directly from your coding agent.";
+
+/** Verified individual publisher selected in OpenAI Platform. */
+export const PUBLISHER_NAME = "ROMAN RESHETNIKOV";

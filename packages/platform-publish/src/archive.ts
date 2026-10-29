@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import { pipeline } from "node:stream/promises";
-import { detectDeployKind, forbiddenCreatorArtifactSegment, DEFAULT_GAME_FILE_COUNT, DEFAULT_GAME_EXTRACTED_BYTES } from "@flumen/shared";
+import { creatorArchivePrefix, detectDeployKind, forbiddenCreatorArtifactSegment, DEFAULT_GAME_FILE_COUNT, DEFAULT_GAME_EXTRACTED_BYTES } from "@flumen/shared";
+import { readZipPackageJson } from "./zip-project.js";
 import type { McpVirtualFile } from "@flumen/platform-db";
 import yauzl from "yauzl";
 import yazl from "yazl";
@@ -57,7 +58,9 @@ export async function inspectPublishArchive(archive: string, explicitKind?: "sou
       zip.readEntry();
     });
   });
-  const kind = detectDeployKind(names, explicitKind);
+  const metadataPath = creatorArchivePrefix(names) + "package.json";
+  const pkg = !explicitKind && names.includes(metadataPath) ? await readZipPackageJson(archive, metadataPath) : undefined;
+  const kind = detectDeployKind(names, explicitKind, pkg);
   const engine = names.some(name => name.endsWith(".loader.js")) ? "unity_web" as const : names.some(name => name.endsWith(".pck")) ? "godot_web" as const : "html5" as const;
   const hash = createHash("sha256");
   for await (const chunk of createReadStream(archive)) hash.update(chunk);

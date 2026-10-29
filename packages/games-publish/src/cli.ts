@@ -3,7 +3,7 @@ import { CLI_USER_AGENT } from "./constants.js";
 import { gameLogs } from "./client.js";
 import { inspectProject } from "./inspect.js";
 import open from "open";
-import { listGames, uploadWorld, updateGame, getWorldDraft, publishWorldDraft, publishStatus } from "./index.js";
+import { listGames, uploadWorld, updateGame, getWorldDraft, publishWorldDraft, publishStatus, checkGamePreview } from "./index.js";
 import { loginWithDeviceGrant, logout } from "./login.js";
 import { whoami } from "./whoami.js";
 import { parseCliArgv } from "./cli-args.js";
@@ -17,6 +17,7 @@ Commands:
   ${CLI} login                         Sign in through the browser
   ${CLI} whoami                        Show the current account
   ${CLI} games inspect [folder]        Show detected project and build plan
+  ${CLI} games check <game-id>         Check a private preview and its resources over HTTP
   ${CLI} games list                    List your worlds
   ${CLI} games upload [options]        Upload a private draft and open the playable preview
   ${CLI} games draft <id>              Read a draft and its current version
@@ -172,11 +173,19 @@ async function main() {
         videoPath: option(gameArgs, "--video"), thumbnailPath: option(gameArgs, "--thumbnail"),
       });
       console.log(JSON.stringify(result, null, 2));
+    } else if (subcommand === "check") {
+      if (gameArgs.includes("--help") || gameArgs.includes("-h")) { console.log(`${CLI} games check <game-id> [--path /assets/main.js] [--path /style.css]\n\nChecks HTML and resources using fresh preview authorization. No browser/gameplay check.`); return; }
+      if (!gameArgs[0] || gameArgs[0].startsWith("--")) throw new Error(`Usage: ${CLI} games check <game-id>`);
+      const paths = gameArgs.flatMap((arg, i) => arg === "--path" ? [gameArgs[i + 1] ?? ""] : []);
+      if (paths.some(path => !path.startsWith("/") || path.startsWith("//")) || paths.length > 12) throw new Error("Provide up to 12 paths beginning with /.");
+      const result = await checkGamePreview(gameArgs[0], paths.length ? paths : undefined);
+      console.log(JSON.stringify(result, null, 2));
+      if (!result.passed) process.exitCode = 1;
     } else if (subcommand === "status") {
       if (!gameArgs[0]) throw new Error(`Usage: ${CLI} games status <game-id>`);
       console.log(JSON.stringify(await publishStatus(gameArgs[0]), null, 2));
     } else {
-      throw new Error(`Unknown games command: ${subcommand}. Try: list, upload, draft, update, publish, status`);
+      throw new Error(`Unknown games command: ${subcommand}. Try: list, upload, draft, update, publish, status, check`);
     }
   } else {
     console.log(GENERAL_HELP);

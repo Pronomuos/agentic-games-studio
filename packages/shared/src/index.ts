@@ -19,3 +19,5 @@ export * from "./deploy-kind.js";
 export * from "./publish-limits.js";
 
 export * from "./build-plan.js";
+export * from "./game-origin.js";
+export * from "./byte-range.js";

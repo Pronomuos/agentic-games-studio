@@ -12,6 +12,8 @@ const ALLOWED_DOT_SEGMENTS = new Set([
   ".prettierignore",
   ".eslintignore",
   ".npmignore",
+  // Accepted as project input; the worker omits Apache configuration from web artifacts.
+  ".htaccess",
 ]);
 
 /** Returns true when a single path segment must not appear in creator uploads. */

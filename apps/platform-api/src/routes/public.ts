@@ -162,13 +162,14 @@ export function registerPublicRoutes(app: FastifyInstance, db: PlatformDb, auth:
   });
 
   app.post<{ Params: { gameId: string } }>("/api/games/:gameId/plays", async (request, reply) => {
+    if (request.cookies.flumen_measurement !== "allow" || request.cookies.flumen_measurement_optout === "1") return { counted: false };
     const game = await db.query.games.findFirst({ where: eq(games.id, request.params.gameId) });
     if (!game || game.visibility === "private" || !game.artifactUrl) return reply.code(404).send({ error: "not_found" });
     const current = await productUser(request, db, auth);
     let visitor = request.cookies.flumen_visitor;
     if (!current && !visitor) {
       visitor = token(24);
-      reply.setCookie("flumen_visitor", visitor, { httpOnly: true, secure: env.nodeEnv === "production", sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 365 });
+      reply.setCookie("flumen_visitor", visitor, { httpOnly: true, secure: env.nodeEnv === "production", sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 30 });
     }
     const viewerKeyHash = digest(`${env.visitorSecret}:${current ? `user:${current.id}` : `visitor:${visitor}`}`);
     const windowMs = 30 * 60 * 1000;

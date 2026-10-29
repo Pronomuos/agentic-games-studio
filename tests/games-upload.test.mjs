@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createServer } from "node:http";
 import { promisify } from "node:util";
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -108,7 +108,7 @@ test("missing assets and root-relative paths return actionable failures", async 
     await writeFile(join(root, "index.html"), '<script src="missing.js"></script>');
     await assert.rejects(validateWebBuild(root, "html5"), /Missing asset/);
     await writeFile(join(root, "index.html"), '<script src="/main.js"></script>');
-    await assert.rejects(validateWebBuild(root, "html5"), /Root-relative asset/);
+    await assert.rejects(validateWebBuild(root, "html5", { rootRelativeAssets: false }), /Root-relative assets/);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
@@ -122,8 +122,11 @@ test("default Vite source builds produce working assets below a versioned game p
     await writeFile(join(source, "index.html"), '<script type="module" src="/main.js"></script>');
     await writeFile(join(source, "main.js"), "document.body.textContent='Vite fixture ready';");
     packaged = await packageSourceDir(source);
-    const modules = new URL("../apps/web/node_modules", import.meta.url).pathname;
-    const built = await buildSourceArchive(packaged.archive, build, { installCommand: `ln -s '${modules.replaceAll("'", "'\\''")}' node_modules` });
+    // Reuse the real Vite package, not pnpm's non-relocatable .bin shell shim.
+    const vite = await realpath(new URL("../apps/web/node_modules/vite", import.meta.url));
+    const quote = value => "'" + value.replaceAll("'", "'\\''") + "'";
+    const install = `import {mkdirSync,symlinkSync} from 'node:fs'; mkdirSync('node_modules/.bin',{recursive:true}); symlinkSync(${JSON.stringify(vite)},'node_modules/vite'); symlinkSync(${JSON.stringify(join(vite,'bin/vite.js'))},'node_modules/.bin/vite');`;
+    const built = await buildSourceArchive(packaged.archive, build, { installCommand: `${quote(process.execPath)} --input-type=module -e ${quote(install)}` });
     await extractArchive(built.artifactPath, output);
     await validateWebBuild(output, "html5");
     assert.match(await readFile(join(output, "index.html"), "utf8"), /src="\.\/assets\//);

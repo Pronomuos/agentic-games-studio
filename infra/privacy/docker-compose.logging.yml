@@ -1,0 +1,13 @@
+# Optional override, only after host journald retention has been configured.
+# docker compose --env-file .env -f infra/docker-compose.platform-prod.yml -f infra/privacy/docker-compose.logging.yml up -d
+services:
+  platform-api:
+    logging:
+      driver: journald
+      options:
+        tag: flumen-platform-api
+  platform-worker:
+    logging:
+      driver: journald
+      options:
+        tag: flumen-platform-worker

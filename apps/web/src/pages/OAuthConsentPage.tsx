@@ -4,6 +4,7 @@ import { AccessCard, AccessPermissions } from "../components/AccessCard";
 import { Icon } from "../components/Icon";
 import { extractOAuthQuery, followOAuthRedirect, submitOAuthConsent } from "../lib/oauth-flow";
 import { useAuth } from "../state/auth";
+import { TermsNotice } from "../components/TermsNotice";
 export function OAuthConsentPage() {
   const [params] = useSearchParams();
   const oauthQuery = extractOAuthQuery(params);
@@ -27,5 +28,6 @@ export function OAuthConsentPage() {
     {!oauthQuery && <p className="access-error" role="alert">This connection link has expired or is incomplete. Start a new connection in your publishing tool.</p>}
     {error && <p className="access-error" role="alert">{error}</p>}
     {!session ? <button type="button" className="world-button primary-world access-wide" onClick={() => showAuth()}>Sign in to continue</button> : <div className="access-actions"><button type="button" className="world-button primary-world" disabled={busy || !oauthQuery} onClick={() => void respond(true)}>{busy ? "Saving…" : "Allow access"}</button><button type="button" className="world-button" disabled={busy || !oauthQuery} onClick={() => void respond(false)}>Cancel</button></div>}
+    {session && oauthQuery && <TermsNotice connection />}
   </AccessCard>;
 }
