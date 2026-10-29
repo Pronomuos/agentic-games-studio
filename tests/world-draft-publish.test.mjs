@@ -83,9 +83,37 @@ test('CLI rejects absent publish permission, invalid versions, changed revisions
     assert.equal(f.row().draftRevision.published, false);
     assert.equal(f.row().title, 'Live title');
   }
-  const f = fixture(); f.row().draftRevision.video = null; t.after(() => f.app.close());
-  const result = await f.app.inject({ method: 'POST', url: cliPath, headers, payload: { version: 4 } });
-  assert.equal(result.statusCode, 409); assert.equal(result.json().error, 'draft_incomplete');
+  for (const patch of [{ artifactPrefix: null }, { title: '   ' }]) {
+    const f = fixture(); Object.assign(f.row().draftRevision, patch); t.after(() => f.app.close());
+    const result = await f.app.inject({ method: 'POST', url: cliPath, headers, payload: { version: 4 } });
+    assert.equal(result.statusCode, 409); assert.equal(result.json().error, 'draft_incomplete');
+  }
+});
+
+test('CLI and browser publish ready new and updated worlds without video, including a cover-only draft', async t => {
+  const prefix = 'drafts/game_abc/3/build';
+  await mkdir(join(root, 'uploads', prefix), { recursive: true });
+  await writeFile(join(root, 'uploads', prefix, 'index.html'), '<h1>No video needed</h1>');
+  const coverKey = 'drafts/game_abc/media/cover.png';
+  await mkdir(join(root, 'uploads/drafts/game_abc/media'), { recursive: true });
+  await writeFile(join(root, 'uploads', coverKey), 'already validated cover');
+  for (const [url, authHeaders, publishedAt] of [
+    [cliPath, headers, null],
+    [browserPath, { cookie: 'owner-session', origin: 'https://example.test' }, new Date()],
+  ]) {
+    const f = fixture({ publishGeneration: 3, publishedAt, previewVideoUrl: 'https://play.example.test/old.mp4' });
+    Object.assign(f.row().draftRevision, { generation: 3, artifactPrefix: prefix, video: null, coverKey });
+    t.after(() => f.app.close());
+    const publish = () => f.app.inject({ method: 'POST', url, headers: authHeaders, payload: { version: 4 } });
+    const result = await publish();
+    assert.equal(result.statusCode, 200, result.body);
+    assert.equal(f.row().draftRevision.published, true);
+    assert.equal(f.row().previewVideoUrl, null);
+    assert.equal(f.row().thumbnailUrl, 'https://play.example.test/thumbnails/game_abc/3-4.png');
+    assert.equal(await readFile(join(root, 'releases/games/game_abc/3/index.html'), 'utf8'), '<h1>No video needed</h1>');
+    assert.equal(await readFile(join(root, 'releases/thumbnails/game_abc/3-4.png'), 'utf8'), 'already validated cover');
+    assert.deepEqual((await publish()).json(), result.json());
+  }
 });
 
 test('browser publication keeps its session/origin protection and requires a reviewed version', async t => {

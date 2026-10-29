@@ -1,0 +1,11 @@
+interface:
+  display_name: "Upload to Flumen"
+  short_description: "Host browser games and interactive web experiences"
+  default_prompt: "Use $flumen-deploy to host my browser game or interactive web experience and check its preview."
+dependencies:
+  tools:
+    - type: "mcp"
+      value: "flumen-games"
+      description: "Flumen hosting for browser games, interactive 3D models and 3D visualizations"
+      transport: "streamable_http"
+      url: "https://games.flumen.tech/mcp"

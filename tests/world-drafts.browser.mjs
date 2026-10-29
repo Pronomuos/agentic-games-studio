@@ -16,7 +16,8 @@ test('draft editor: autosave, conflict recovery, media, publication, update isol
     await page.goto(origin+path);await page.getByRole('heading',{name:'Finish your world',exact:true}).waitFor();
     assert.equal(await page.getByText('Tags',{exact:true}).count(),0);
     await page.getByRole('button',{name:'Next: Visibility',exact:true}).click();
-    assert.equal(await page.getByRole('button',{name:'Publish world',exact:true}).isEnabled(),false);
+    assert.equal(await page.getByRole('button',{name:'Publish world',exact:true}).isEnabled(),true);
+    assert.ok(await page.getByText('Optional · not added',{exact:true}).isVisible());
     await page.getByRole('button',{name:'Go to Details',exact:true}).click();
     await page.getByLabel('World title',{exact:true}).fill('My garden, shared with friends');
     await page.waitForTimeout(1200);await page.reload();await page.getByLabel('World title',{exact:true}).waitFor();

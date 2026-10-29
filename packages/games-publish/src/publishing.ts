@@ -196,7 +196,7 @@ async function packageInput(input: PublishGameInput): Promise<PackagedArchive> {
   throw new Error("Provide buildDir, sourceDir, archivePath, or files.");
 }
 
-export async function uploadWorld(input: PublishGameInput): Promise<{ gameId: string; editorUrl: string; previewUrl: string | null; previewExpiresAt: string | null; progress: PublishStatus["progress"]; readiness?: PublishStatus["readiness"]; status: "draft" }> {
+export async function uploadGame(input: PublishGameInput): Promise<{ gameId: string; editorUrl: string; previewUrl: string | null; previewExpiresAt: string | null; progress: PublishStatus["progress"]; readiness?: PublishStatus["readiness"]; status: "draft" }> {
   if (typeof input.title !== "string" || !input.title.trim() || input.title.trim().length > 100) throw new Error("Provide a title with 1–100 characters. Ask the author to confirm the title before uploading.");
   if (input.description !== undefined && (typeof input.description !== "string" || input.description.length > 5000)) throw new Error("Description is optional and must be at most 5,000 characters.");
   const packaged = await packageInput(input);
@@ -226,6 +226,3 @@ export async function uploadWorld(input: PublishGameInput): Promise<{ gameId: st
     if (packaged.materializedRoot) await rm(packaged.materializedRoot, { recursive: true, force: true });
   }
 }
-
-/** Compatibility name: uploading never publishes the world. */
-export const publishGame = uploadWorld;

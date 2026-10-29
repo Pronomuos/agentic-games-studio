@@ -7,7 +7,7 @@ import {signPreviewToken,verifyPreviewToken,previewLink} from '../packages/platf
 import {createBuildPlan} from '../packages/shared/src/build-plan.ts';
 import {createPublishService} from '../packages/platform-publish/src/index.ts';
 import {inspectProject} from '../packages/games-publish/src/inspect.js';
-import {uploadWorld} from '../packages/games-publish/src/publishing.js';
+import {uploadGame} from '../packages/games-publish/src/publishing.js';
 import {runWithAuthToken} from '../packages/games-publish/src/auth-context.js';
 const secret='a'.repeat(32),prefix='drafts/game_abcdef/4/build/';
 test('preview links are signed, expire, and cannot be altered or verified with another secret',()=>{
@@ -36,5 +36,5 @@ test('folder inspection distinguishes an already built export with package.json 
 test('CLI library returns the preview from the completed upload without a second authenticated lookup',async()=>{
  const original=globalThis.fetch;let calls=0;const expires=new Date(Date.now()+100000).toISOString();
  globalThis.fetch=async()=>{calls++;return Response.json({gameId:'game_abc',status:'ready',editorUrl:'https://app.example/editor',previewUrl:'https://play.example/private-preview',previewExpiresAt:expires});};
- try {const result=await runWithAuthToken('fixture',()=>uploadWorld({title:'Fixture',files:[{path:'index.html',content:'original'}]}));assert.equal(result.previewUrl,'https://play.example/private-preview');assert.equal(result.previewExpiresAt,expires);assert.equal(calls,1);}finally{globalThis.fetch=original;}
+ try {const result=await runWithAuthToken('fixture',()=>uploadGame({title:'Fixture',files:[{path:'index.html',content:'original'}]}));assert.equal(result.previewUrl,'https://play.example/private-preview');assert.equal(result.previewExpiresAt,expires);assert.equal(calls,1);}finally{globalThis.fetch=original;}
 });

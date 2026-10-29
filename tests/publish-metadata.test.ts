@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { validBrowserPublication } from "../apps/platform-api/src/services/browser-publication.js";
-import { uploadWorld } from "../packages/games-publish/src/publishing.js";
+import { uploadGame } from "../packages/games-publish/src/publishing.js";
 import { publishInstructions } from "../apps/web/src/lib/publish-archive.js";
 import { draftInstructions } from "../apps/web/src/lib/world-drafts.js";
 
@@ -22,9 +22,9 @@ test("uploads require a title even for an existing world, and description is opt
 
 test("SDK rejects missing or invalid upload metadata before accessing files or the network", async () => {
   for (const title of [undefined, "", "   ", "a".repeat(101)]) {
-    await assert.rejects(uploadWorld({ title: title as string, gameId: "game_existing", buildDir: "/missing-build" }), /title with 1–100 characters/);
+    await assert.rejects(uploadGame({ title: title as string, gameId: "game_existing", buildDir: "/missing-build" }), /title with 1–100 characters/);
   }
-  await assert.rejects(uploadWorld({ title: "A garden", description: "a".repeat(5001), buildDir: "/missing-build" }), /5,000 characters/);
+  await assert.rejects(uploadGame({ title: "A garden", description: "a".repeat(5001), buildDir: "/missing-build" }), /5,000 characters/);
 });
 
 test("CLI never substitutes a folder name when --title is missing or blank", () => {
@@ -36,7 +36,7 @@ test("CLI never substitutes a folder name when --title is missing or blank", () 
   }
 });
 
-test("agent prompts require an explicit answer before writing metadata, including prefilled values", () => {
+test("agent prompts require missing consent and keep publication separate from upload", () => {
   for (const prompt of [publishInstructions(), publishInstructions({ title: "Prefilled", description: "", category: "other", visibility: "unlisted" }), draftInstructions("game_existing")]) {
     assert.match(prompt, /must ask and wait for my explicit answer/);
     assert.match(prompt, /optional, up to 5,000 characters/);

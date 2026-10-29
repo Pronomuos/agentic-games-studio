@@ -1,3 +1,5 @@
+import { gameLoginInstructions, gameMetadataInstructions, gamePublicationInstructions, quoteGameArgument } from "./game-agent-instructions.js";
+
 export const MAX_BROWSER_ARCHIVE = 250 * 1024 * 1024;
 
 /** Read filenames without inflating the build. The worker performs final archive validation. */
@@ -8,7 +10,7 @@ export function inspectWorldArchive(buffer: ArrayBuffer) {
   for (let offset = buffer.byteLength - 22; offset >= Math.max(0, buffer.byteLength - 65_557); offset--) {
     if (view.getUint32(offset, true) === 0x06054b50 && offset + 22 + view.getUint16(offset + 20, true) === buffer.byteLength) { end = offset; break; }
   }
-  if (end < 0) throw new Error("This file isn't a readable ZIP archive. Choose a ZIP of your finished world.");
+  if (end < 0) throw new Error("This file isn't a readable ZIP archive. Choose a ZIP of your finished game.");
   const entries = view.getUint16(end + 10, true);
   const start = view.getUint32(end + 16, true);
   if (entries === 0xffff || start === 0xffffffff || view.getUint16(end + 4, true) || view.getUint16(end + 6, true)) throw new Error("Use a standard single-file ZIP, or publish this build through your AI assistant.");
@@ -16,24 +18,35 @@ export function inspectWorldArchive(buffer: ArrayBuffer) {
   let offset = start;
   let index = false;
   for (let i = 0; i < entries; i++) {
-    if (offset + 46 > end || view.getUint32(offset, true) !== 0x02014b50) throw new Error("This ZIP archive is damaged. Export your world again.");
+    if (offset + 46 > end || view.getUint32(offset, true) !== 0x02014b50) throw new Error("This ZIP archive is damaged. Export your game again.");
     const length = view.getUint16(offset + 28, true);
     const next = offset + 46 + length + view.getUint16(offset + 30, true) + view.getUint16(offset + 32, true);
-    if (next > end || !length) throw new Error("This ZIP archive is damaged. Export your world again.");
+    if (next > end || !length) throw new Error("This ZIP archive is damaged. Export your game again.");
     const name = new TextDecoder().decode(new Uint8Array(buffer, offset + 46, length));
-    if (name.includes("\0") || name.includes("\\") || name.startsWith("/") || /^[a-z]:/i.test(name) || name.split("/").includes("..")) throw new Error("This archive contains unsupported file paths. Export only your world's build folder.");
+    if (name.includes("\0") || name.includes("\\") || name.startsWith("/") || /^[a-z]:/i.test(name) || name.split("/").includes("..")) throw new Error("This archive contains unsupported file paths. Export only your game's build folder.");
     if (view.getUint16(offset + 8, true) & 1) throw new Error("Choose a ZIP that isn't password protected.");
     if (name === "index.html" || name === "./index.html") index = true;
     offset = next;
   }
-  if (!index) throw new Error("Your world needs index.html at the top level of the ZIP. Zip the contents of the finished build folder, or use your AI assistant.");
+  if (!index) throw new Error("Your game needs index.html at the top level of the ZIP. Zip the contents of the finished build folder, or use your AI assistant.");
   return { entries };
 }
 
 export function fileSize(size: number) { return size >= 1024 * 1024 ? `${(size / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(size / 1024))} KB`; }
 
 export function publishInstructions(metadata?: { title: string; description: string; category: string; visibility: string; gameId?: string }) {
-  const quote = (value: string) => "'" + value.replaceAll("'", "'\\''") + "'";
-  const details = metadata ? `${metadata.gameId ? ` --game ${quote(metadata.gameId)}` : ""} --title ${quote(metadata.title)} --description ${quote(metadata.description)} --category ${quote(metadata.category)} --visibility ${metadata.visibility === "public" ? "public" : "unlisted"}` : ' --title "<world title>" --visibility unlisted';
-  return `Upload my interactive world to Flumen as a draft.\n\n1. Ask me to confirm the exact title (required, 1–100 characters) and whether to include a description (optional, up to 5,000 characters). You may suggest both, but you must ask and wait for my explicit answer before uploading or changing them, even if values are already filled in. If I skip the description, omit --description or send an empty string.\n2. Find the finished browser build containing index.html. Build the project if needed.\n3. Run npx @flumen-publish/games@3 login and let me approve the connection in my browser.\n4. Pass the confirmed title and description directly in this upload command; a separate games update is not required. Include --description "<description>" if I chose to add one. You can also pass --category, --tags (comma-separated), --engine, --thumbnail and --visibility when provided; omit optional flags without values. Run npx @flumen-publish/games@3 games upload --dir <build-directory>${details}\n5. Wait until the draft is ready. Prepare or use a video preview (MP4 H.264 or WebM, up to 60 seconds and 100 MB). Read npx @flumen-publish/games@3 games draft <world-id>, then upload it with npx @flumen-publish/games@3 games update <world-id> --version <current-version> --video <video-path>. You can also add a cover with --thumbnail <image-path>.\n6. Set the audience I choose with games update <world-id> --version <current-version> --visibility <public-or-unlisted> if it needs changing. Show me the editor URL and the final title, description, video and intended visibility. I can review Details, choose Visibility, and return to Details. Before publishing, ask for my explicit approval to publish this exact draft and wait for my answer. Approval of the title, description or upload is not permission to publish.\n7. Only after I approve publication, run npx @flumen-publish/games@3 games publish <world-id> --version <reviewed-version> and give me the public URL. If I do not approve, keep the draft. If the version changes, show me the changes and ask again. I can also publish myself in the editor. Never publish automatically.\n\nUse the same world ID for future updates so its link and comments stay together.`;
+  const quote = quoteGameArgument;
+  const details = metadata ? `${metadata.gameId ? ` --game ${quote(metadata.gameId)}` : ""} --title ${quote(metadata.title)} --description ${quote(metadata.description)} --category ${quote(metadata.category)} --visibility ${metadata.visibility === "public" ? "public" : "unlisted"}` : ' --title "<game title>" --visibility unlisted';
+  return `Upload my game to Flumen as a private draft.
+
+1. ${gameMetadataInstructions}
+2. ${gameLoginInstructions}
+3. Inspect the actual project root with npx @flumen-publish/games@3 games inspect <project-directory>. Let Flumen build supported source projects; no local production build is required. For an intentional prebuilt export use --dir, for source use --source, or use a ZIP with --archive. Respect flumen.json client/server settings.
+4. Verify the connected account and intended game before updating. Pass agreed metadata directly: npx @flumen-publish/games@3 games upload <project-directory> --no-open${details}. Edit the supplied values if our agreement differs. A separate games update is unnecessary unless details change or optional media is added.
+5. Keep the returned game ID, source ref/digest, generation and revision where available. Poll games status <game-id> while processing; a timeout is not permission to upload again. Diagnose deterministic errors before retrying. For transient requests use backoff and at most two automatic retries unless new evidence justifies more.
+6. Once ready, run npx @flumen-publish/games@3 games check <game-id>. Return the playable preview and editor URL with actual check results. Test controls and relevant browser/server logs when available and requested; HTTP success alone is not gameplay verification. Mark unavailable checks not_run. No editor visit or manual author test is required to receive the preview.
+7. Video is optional for upload and publication. Do not create or require one unless I want it. If requested, read games draft <game-id> and use games update <game-id> --version <current-version> --video <video-path> for MP4 H.264 or WebM up to 60 seconds and 100 MB. A cover is optional via --thumbnail <image-path>. Read the latest version before edits; preserve the ID and agreed audience. This completes upload; leave it unpublished unless I request publication.
+8. ${gamePublicationInstructions("<game-id>")}
+
+Server secrets and server controls belong to authenticated Studio settings; do not invent CLI commands or upload .env files. Keep test resources unless I ask to delete them.`;
 }

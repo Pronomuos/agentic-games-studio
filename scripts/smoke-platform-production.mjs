@@ -67,9 +67,9 @@ if (slashAuthorize.status === 302) {
 console.log("Platform production smoke checks passed (Games Upload CLI OAuth).");
 
 if (process.argv.includes("--publish")) {
-  const { publishGame, publishStatus } = await import("../packages/games-publish/dist/index.js");
+  const { uploadGame, publishStatus } = await import("../packages/games-publish/dist/index.js");
   const title = "Flumen Publish Smoke";
-  const staticResult = await publishGame({
+  const staticResult = await uploadGame({
     title,
     visibility: "unlisted",
     files: [
@@ -80,7 +80,7 @@ if (process.argv.includes("--publish")) {
     throw new Error("static publish leaked an internal deployment, release, generation, or requestKey identifier");
   }
 
-  const sourceResult = await publishGame({
+  const sourceResult = await uploadGame({
     gameId: staticResult.gameId,
     visibility: "unlisted",
     kind: "source",
@@ -98,7 +98,7 @@ if (process.argv.includes("--publish")) {
 
   let failure = "";
   try {
-    await publishGame({
+    await uploadGame({
       gameId: staticResult.gameId,
       visibility: "unlisted",
       kind: "source",

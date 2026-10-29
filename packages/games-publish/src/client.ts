@@ -21,7 +21,7 @@ const API_ERROR_MESSAGES: Record<string, string> = {
   upload_draft_first: "Upload a new draft with games upload --game <id> before editing.",
   draft_conflict: "The draft changed. Read it again with games draft <id>, then retry with the current --version.",
   invalid_video: "Video must be MP4 (H.264) or WebM, up to 60 seconds and 100 MB.",
-  draft_already_published: "Upload a new draft before editing this world.",
+  draft_already_published: "Upload a new draft before editing this game.",
   unauthorized: "Your Flumen login is missing or expired. Run `flumen-publish login`, then try again.",
   missing_scope: "Your login does not allow publishing games. Run `flumen-publish logout`, then `flumen-publish login` to grant the required permissions.",
   not_found: "The requested game no longer exists, or belongs to another account. Run `flumen-publish games list` and retry with a valid ID.",
@@ -114,7 +114,7 @@ export type DraftDetails = {
   gameId: string; version: number; title: string; description: string; visibility: "public" | "unlisted";
   editorUrl: string; published: boolean; video: { name: string; duration: number; url: string } | null;
 };
-export async function getWorldDraft(gameId: string) {
+export async function getGameDraft(gameId: string) {
   return requestJson<DraftDetails>(`/api/games-upload/games/${encodeURIComponent(gameId)}/draft`, {}, await creatorAccessToken());
 }
 export async function checkGamePreview(gameId: string, paths?: string[]) {
@@ -127,7 +127,7 @@ export async function updateGame(gameId: string, metadata: GameMetadata & { vers
   if (metadata.visibility !== undefined && !["public", "unlisted"].includes(metadata.visibility)) throw new Error("Visibility must be public or unlisted.");
   const token = await creatorAccessToken();
   const base = `/api/games-upload/games/${encodeURIComponent(gameId)}/draft`;
-  const current = await getWorldDraft(gameId);
+  const current = await getGameDraft(gameId);
   let draft = await requestJson<DraftDetails>(base, { method: "PATCH", body: JSON.stringify({ version: metadata.version ?? current.version, title: metadata.title?.trim(), description: metadata.description, visibility: metadata.visibility }) }, token);
   async function media(kind: "video" | "cover", bytes: Buffer, contentType: string, name: string) {
     const response = await fetch(`${apiUrl}${base}/${kind}`, { method: "PUT", headers: { Authorization: `Bearer ${token}`, Resource: gamesUploadResourceUrl(), "Content-Type": contentType, "X-Draft-Version": String(draft.version), "X-File-Name": encodeURIComponent(name) }, body: bytes });
@@ -156,7 +156,7 @@ export async function updateGame(gameId: string, metadata: GameMetadata & { vers
 
 
 /** Publish only the revision the author has approved; never fetch a newer version implicitly. */
-export async function publishWorldDraft(gameId: string, version: number): Promise<{ gameId: string; publicUrl: string }> {
+export async function publishGameDraft(gameId: string, version: number): Promise<{ gameId: string; publicUrl: string }> {
   if (!gameId || !Number.isSafeInteger(version) || version < 1) throw new Error("Provide the reviewed draft version with --version <positive integer>. Publish only after the author's explicit approval.");
   return requestJson(`/api/games-upload/games/${encodeURIComponent(gameId)}/draft/publish`, {
     method: "POST", body: JSON.stringify({ version }),

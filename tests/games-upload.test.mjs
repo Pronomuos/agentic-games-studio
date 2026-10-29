@@ -6,7 +6,7 @@ import { mkdtemp, mkdir, readFile, realpath, rm, symlink, writeFile } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { packageBuild, packageSourceDir, publishGame } from "../packages/games-publish/src/index.js";
+import { packageBuild, packageSourceDir, uploadGame } from "../packages/games-publish/src/index.js";
 import { packageFromVirtualFiles } from "../packages/games-publish/src/archive.js";
 import { packageArchiveFile } from "../packages/games-publish/src/archive.js";
 import { runWithAuthToken } from "../packages/games-publish/src/auth-context.js";
@@ -18,6 +18,12 @@ import { inspectPublishArchive } from "../packages/platform-publish/src/archive.
 import yazl from "../apps/platform-worker/node_modules/yazl/index.js";
 import { createWriteStream } from "node:fs";
 import { pipeline } from "node:stream/promises";
+import * as gamesSdk from "../packages/games-publish/src/index.js";
+
+test("SDK exposes only explicit game upload and draft publication names", () => {
+  for (const name of ["uploadGame", "getGameDraft", "publishGameDraft"]) assert.equal(typeof gamesSdk[name], "function");
+  for (const name of ["uploadWorld", "getWorldDraft", "publishWorldDraft", "publishGame"]) assert.equal(name in gamesSdk, false);
+});
 
 async function fixtureZip(path, files) {
   const zip = new yazl.ZipFile();
@@ -53,7 +59,7 @@ test("draft help works before authentication and never treats --help as a world 
       const { stdout } = await promisify(execFile)(process.execPath, ["packages/games-publish/dist/cli.js", "games", subcommand, "--help"], {
         env: { ...process.env, XDG_CONFIG_HOME: root, FLUMEN_API_URL: "http://127.0.0.1:1" },
       });
-      assert.match(stdout, new RegExp(`games ${subcommand} <world-id>`));
+      assert.match(stdout, new RegExp(`games ${subcommand} <game-id>`));
     }
   } finally { await rm(root, { recursive: true, force: true }); }
 });
@@ -190,7 +196,7 @@ test("identical ready publication returns the current game without another uploa
     return Response.json({ error: "unexpected_request" }, { status: 500 });
   };
   try {
-    const result = await runWithAuthToken("mcp-test-token", () => publishGame({
+    const result = await runWithAuthToken("mcp-test-token", () => uploadGame({
       gameId: "game_existing",
       title: "Existing world",
       kind: "static",
@@ -230,7 +236,7 @@ test("publish sends thumbnail fields in POST /publish body", async () => {
     return Response.json({ error: "unexpected_request" }, { status: 500 });
   };
   try {
-    await runWithAuthToken("mcp-test-token", () => publishGame({
+    await runWithAuthToken("mcp-test-token", () => uploadGame({
       title: "With Cover",
       buildDir: root,
       thumbnailPath: thumbPath,
@@ -256,7 +262,7 @@ test("upload world creates, uploads, validates, and returns a private draft", as
     return Response.json({ error: "unexpected_request" }, { status: 500 });
   };
   try {
-    const result = await runWithAuthToken("mcp-test-token", () => publishGame({ title: "One Call", files: [{ path: "index.html", content: "<h1>Ready</h1>" }] }));
+    const result = await runWithAuthToken("mcp-test-token", () => uploadGame({ title: "One Call", files: [{ path: "index.html", content: "<h1>Ready</h1>" }] }));
     assert.equal(result.gameId, "game_created");
     assert.equal(result.editorUrl, "https://games.flumen.tech/workspace/worlds/game_created/draft");
     assert.equal("publicUrl" in result, false);
@@ -277,7 +283,7 @@ test("failed publication returns a cause, corrective action, and build log", asy
     return Response.json({ error: "unexpected_request" }, { status: 500 });
   };
   try {
-    await assert.rejects(runWithAuthToken("mcp-test-token", () => publishGame({
+    await assert.rejects(runWithAuthToken("mcp-test-token", () => uploadGame({
       gameId: "game_existing",
       title: "Existing world",
       files: [{ path: "index.html", content: "<h1>Published</h1>" }],

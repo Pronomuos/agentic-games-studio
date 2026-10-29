@@ -1,3 +1,5 @@
+import { gameLoginInstructions, gameMetadataInstructions, gamePublicationInstructions, quoteGameArgument } from "./game-agent-instructions.js";
+
 export type WorldDraftDetails = {
   gameId: string; version: number; generation: number; title: string; description: string;
   visibility: "public" | "unlisted"; published: boolean; isUpdate: boolean;
@@ -6,6 +8,16 @@ export type WorldDraftDetails = {
   video: { name: string; duration: number; contentType: string; url: string } | null;
 };
 export function draftInstructions(id: string) {
-  const q = JSON.stringify(id);
-  return `Help me finish my existing Flumen world draft ${q}.\n\n1. Run npx @flumen-publish/games@3 login if needed.\n2. Read the draft: npx @flumen-publish/games@3 games draft ${q}. Keep this world ID.\n3. Ask me to confirm the exact title (required, 1–100 characters) and whether I want a description (optional, up to 5,000 characters). You may suggest both, but you must ask and wait for my explicit answer before changing them, even if the draft already has text. I may leave the description empty; omit --description to preserve it or use --description "" to clear it. After confirmation, update with: npx @flumen-publish/games@3 games update ${q} --version <current-version> --title "<title>" --description "<description>".\n4. Prepare a short video preview (MP4 H.264 or WebM, up to 60 seconds and 100 MB). Upload the finished file with: npx @flumen-publish/games@3 games update ${q} --version <current-version> --video <video-path>. You can also upload a cover with --thumbnail <image-path>.\n5. Read the latest version before each update. If there is a conflict, show me the changes before retrying.\n6. Set the audience I choose with games update <world-id> --version <current-version> --visibility <public-or-unlisted> if it needs changing. Show me the editor URL and the final title, description, video and intended visibility. I can review Details, choose Visibility, and return to Details. Before publishing, ask for my explicit approval to publish this exact draft and wait for my answer. Approval of the title, description or upload is not permission to publish.\n7. Only after I approve publication, run npx @flumen-publish/games@3 games publish ${q} --version <reviewed-version> and give me the public URL. If I do not approve, keep the draft. If the version changes, show me the changes and ask again. I can also publish myself in the editor. Never publish automatically.`;
+  const q = quoteGameArgument(id);
+  return `Help me finish my existing Flumen game draft ${q}.
+
+1. ${gameLoginInstructions}
+2. Read npx @flumen-publish/games@3 games draft ${q}. Verify the account and exact game match my request; keep this ID.
+3. ${gameMetadataInstructions} If I request an agreed change, use npx @flumen-publish/games@3 games update ${q} --version <current-version> with only the changed fields. Omit --description to preserve it or use --description "" to clear it.
+4. Video is optional: do not require or create one unless I want it. If requested, use npx @flumen-publish/games@3 games update ${q} --version <current-version> --video <video-path> for MP4 H.264 or WebM up to 60 seconds and 100 MB. An optional image uses --thumbnail <image-path>.
+5. Read the current version before edits. A conflict requires re-reading and review of changes; never silently overwrite a changed revision. A timeout requires inspecting this game's status, not creating another game.
+6. Check readiness with games status ${q} and HTTP delivery with games check ${q}. Return fresh preview/editor URLs and actual results. For requested gameplay tests, check the player action through requests, server/shared state and visible result; verify reload persistence only if the game promises it. Mark unavailable checks not_run.
+7. ${gamePublicationInstructions(id)}
+
+Reuse this game ID for future updates. Server secrets/settings must use authenticated Studio controls; never upload .env files or invent CLI operations.`;
 }

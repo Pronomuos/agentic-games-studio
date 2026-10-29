@@ -1,7 +1,7 @@
 {
   "name": "@flumen-publish/games",
   "version": "3.1.0",
-  "description": "Upload interactive worlds as drafts to Flumen",
+  "description": "Deploy and host browser games, interactive web experiences and 3D visualizations with Flumen",
   "type": "module",
   "publishConfig": {
     "access": "public"

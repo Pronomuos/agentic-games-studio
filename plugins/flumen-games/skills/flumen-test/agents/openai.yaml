@@ -1,0 +1,11 @@
+interface:
+  display_name: "Test a Flumen browser project"
+  short_description: "Test games, 3D viewers, scene controls and logs"
+  default_prompt: "Use $flumen-test to verify my browser game or 3D viewer, its interactions, assets and logs."
+dependencies:
+  tools:
+    - type: "mcp"
+      value: "flumen-games"
+      description: "Authenticated previews, status and logs for browser games and 3D projects"
+      transport: "streamable_http"
+      url: "https://games.flumen.tech/mcp"

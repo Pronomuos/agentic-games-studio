@@ -1,0 +1,11 @@
+interface:
+  display_name: "Connect Flumen"
+  short_description: "Connect an account and check Flumen access"
+  default_prompt: "Use $flumen-setup to connect my Flumen account and check the current upload limits."
+dependencies:
+  tools:
+    - type: "mcp"
+      value: "flumen-games"
+      description: "Flumen account and hosting tools for browser games and interactive 3D projects"
+      transport: "streamable_http"
+      url: "https://games.flumen.tech/mcp"

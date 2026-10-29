@@ -222,10 +222,10 @@ async function mockDraftAction(match: RegExpMatchArray, method: string, init?: R
   if (d.version !== version) throw new Error("draft_conflict");
   if (action === "publish" && method === "POST") {
     if (!d.published) {
-      if (!d.title.trim() || !d.video || !d.previewUrl) throw new Error("draft_incomplete");
+      if (!d.title.trim() || !d.previewUrl) throw new Error("draft_incomplete");
       if (d.title.length > 100 || d.description.length > 5000) throw new Error("invalid_input");
       Object.assign(world, { title: d.title.trim(), description: d.description.trim(), summary: undefined, slug: slugify(d.title),
-        thumbnailUrl: d.coverUrl, previewVideoUrl: d.video.url, visibility: d.visibility, publishedAt: world.publishedAt ?? new Date().toISOString(),
+        thumbnailUrl: d.coverUrl, previewVideoUrl: d.video?.url, visibility: d.visibility, publishedAt: world.publishedAt ?? new Date().toISOString(),
         artifactUrl: d.previewUrl, updatedAt: new Date().toISOString() });
       d.published = true;
       await persistDrafts();
