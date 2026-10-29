@@ -70,7 +70,8 @@ test("CLI hides deployments and returns only the current game", async () => {
   const cli = await readFile(join(root, "packages/games-publish/src/cli.ts"), "utf8");
   const index = await readFile(join(root, "packages/games-publish/src/index.ts"), "utf8");
   assert.equal(pkg.name, "@flumen-publish/games");
-  assert.equal(pkg.version, "3.1.0");
+  const { CLI_USER_AGENT } = await import("../packages/games-publish/src/constants.js");
+  assert.equal(CLI_USER_AGENT, `${pkg.name}/${pkg.version}`);
   assert.doesNotMatch(cli, /deploymentStatus|deployPreview|publishDeployment/);
   assert.doesNotMatch(index, /deploymentStatus|deployPreview|publishDeployment/);
 });

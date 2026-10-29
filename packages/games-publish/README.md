@@ -33,6 +33,8 @@ The upload result includes `{ gameId, editorUrl, previewUrl, previewExpiresAt, p
 
 Video is optional for both uploads and publication. If supplied: MP4 with H.264 or WebM (VP8/VP9/AV1), up to 60 seconds and 100 MB; the server checks the actual file. A failed video replacement keeps the previous video. PNG/JPEG/WebP covers are optional; the editor can use a video frame as the cover. `games draft` returns the current version; updates use that version to reject conflicts instead of overwriting newer work.
 
+Version 3.1.1 renames the SDK world calls to game calls without aliases; update imports before upgrading.
+
 SDK exports `uploadGame`, `getGameDraft`, `updateGame` and `publishGameDraft(gameId, reviewedVersion)`. There are no legacy SDK aliases; upload and publication use separate explicit names. In CLI 3, `games publish` publishes an existing reviewed draft; use `games upload` for files. Publication returns `{ gameId, publicUrl }`. This is a breaking change from version 2. Old uploads cannot bypass the draft workflow on the updated server; upgrade to version 3 for editor URLs, versioned edits and separate publication. Keep `gameId` for subsequent uploads so the game link, reactions and comments remain together.
 
 ## Diagnostics

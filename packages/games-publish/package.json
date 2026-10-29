@@ -1,6 +1,6 @@
 {
   "name": "@flumen-publish/games",
-  "version": "3.1.0",
+  "version": "3.1.1",
   "description": "Deploy and host browser games, interactive web experiences and 3D visualizations with Flumen",
   "type": "module",
   "publishConfig": {
