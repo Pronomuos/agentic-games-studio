@@ -112,6 +112,7 @@ export async function publishReviewedDraft(db: PlatformDb, userId: string, gameI
       const publicUrl = `${env.webPublicUrl}/worlds/${game.id}/${slugify(d.title)}`;
       if (d.published) return { gameId: game.id, publicUrl };
       if (game.publishStatus !== "ready" || !d.artifactPrefix || !d.title.trim()) throw new DraftError("draft_incomplete");
+      if (!["public", "unlisted"].includes(d.visibility)) throw new DraftError("invalid_input", 400);
       if (d.title.length > 100 || d.description.length > 5000) throw new DraftError("invalid_input", 400);
       const promoted = await promoteDraft(game.id, d);
       const runtimeId = `srv_${game.id}_${d.generation}`;

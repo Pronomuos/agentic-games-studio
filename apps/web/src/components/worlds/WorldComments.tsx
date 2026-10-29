@@ -92,7 +92,7 @@ export function WorldComments({ worldId, ownerId, initialCount, privateWorld = f
       </form>);
   return <section id={compact ? undefined : "comments"} className={`world-comments${compact ? " world-comments-compact" : ""}`} aria-labelledby={`world-comments-heading-${worldId}`}>
     <header className="world-comments-heading"><h2 id={`world-comments-heading-${worldId}`}>Comments{!privateWorld && <span>{count}</span>}</h2>{compact && conversationHref ? <Link className="world-conversation-link" to={conversationHref}>View conversation<Icon name="arrow" /></Link> : !privateWorld && <label className="world-comments-sort"><span className="world-sr-only">Sort comments</span><select aria-label="Sort comments" value={sort} onChange={(event) => setSort(event.target.value)}><option value="new">Newest</option><option value="top">Top comments</option></select></label>}</header>
-    {privateWorld ? <div className="world-comments-private"><Icon name="lock" /><p>This world is just for you. Comments will be available when you share it.</p></div> : <>
+    {privateWorld ? <div className="world-comments-private"><Icon name="lock" /><p>This creation is just for you. Comments will be available when you share it.</p></div> : <>
       {!compact && composer}
       {sendError && <p className="world-comments-error" role="alert">{sendError}</p>}
       <div className="world-comments-list" aria-busy={loading}>

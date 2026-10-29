@@ -11,7 +11,7 @@ import { copyLink } from "../../lib/worlds";
 import { fileSize, inspectWorldArchive, MAX_BROWSER_ARCHIVE, publishInstructions } from "../../lib/publish-archive";
 import { publishBrowserWorld, publishLinkedWorld, worldLink, type Publication } from "../../lib/browser-publish";
 
-const kinds = { other: "Interactive world", places: "Place to explore", nature: "Garden & nature", objects: "Object or model", science: "Education", experiment: "Experiment", arcade: "Game" };
+const kinds = { other: "Creation", places: "Place to explore", nature: "Garden & nature", objects: "Object or model", science: "Education", experiment: "Experiment", arcade: "Game" };
 export function ConnectPage() {
   const [params] = useSearchParams();
   const code = params.get("user_code") ?? params.get("userCode") ?? params.get("code");
@@ -102,7 +102,7 @@ export function ConnectPage() {
   function continueLink(event: FormEvent) {
     event.preventDefault();
     const link = worldLink(url);
-    if (!link) { setError("Enter a valid HTTPS link to your world."); return; }
+    if (!link) { setError("Enter a valid HTTPS link to your creation."); return; }
     setUrl(link);
     changed(); setMethod("link"); setStep(2);
   }
@@ -124,29 +124,29 @@ export function ConnectPage() {
         progress: (value) => { if (alive.current) setProgress(value); }, started: (id) => { attempt.current.gameId = id; } });
       if (alive.current) { setReady(result); setStep(3); }
     } catch (cause) {
-      if (alive.current && !abort.signal.aborted) setError(cause instanceof ApiError ? cause.status === 401 || cause.status === 403 ? "Sign in again to publish your world. Your details are still here." : "Couldn't publish your world. Your details are safe — try again." : cause instanceof Error ? cause.message : "Couldn't publish your world. Please try again.");
+      if (alive.current && !abort.signal.aborted) setError(cause instanceof ApiError ? cause.status === 401 || cause.status === 403 ? "Sign in again to publish your creation. Your details are still here." : "Couldn't publish your creation. Your details are safe — try again." : cause instanceof Error ? cause.message : "Couldn't publish your creation. Please try again.");
     } finally { if (alive.current) { setBusy(false); setProgress(""); } }
   }
   if (code) return <Navigate to={`/device?user_code=${encodeURIComponent(code)}`} replace />;
-  if (editingId && (authLoading || loadingWorld)) return <div className="world-page world-empty" role="status"><p>Loading your world…</p></div>;
-  if (editingId && !session) return <div className="world-page world-empty"><h1>Sign in to update your world.</h1><button type="button" className="world-button primary-world" onClick={() => showAuth()}>Sign in</button></div>;
-  if (worldLoadError) return <div className="world-page world-empty"><h1>Couldn't load this world.</h1><button type="button" className="world-button" onClick={() => setWorldRetry(worldRetry + 1)}>Try again</button></div>;
-  const art = cover || existingCover ? <img src={cover?.url ?? existingCover!} alt="" /> : <GameCoverPlaceholder title={title || "Your world"} />;
+  if (editingId && (authLoading || loadingWorld)) return <div className="world-page world-empty" role="status"><p>Loading your creation…</p></div>;
+  if (editingId && !session) return <div className="world-page world-empty"><h1>Sign in to update your creation.</h1><button type="button" className="world-button primary-world" onClick={() => showAuth()}>Sign in</button></div>;
+  if (worldLoadError) return <div className="world-page world-empty"><h1>Couldn't load this creation.</h1><button type="button" className="world-button" onClick={() => setWorldRetry(worldRetry + 1)}>Try again</button></div>;
+  const art = cover || existingCover ? <img src={cover?.url ?? existingCover!} alt="" /> : <GameCoverPlaceholder title={title || "Your creation"} />;
   const instructions = publishInstructions(step >= 2 || editingId ? { title, description, category, visibility, gameId: attempt.current.gameId } : undefined);
   const avatar = profile?.avatarUrl ?? session?.user.image;
   return <div className="world-publish-page">
-    <header className="world-publish-heading"><h1>{ready ? editingId ? "Your update is live." : "Your world is live." : editingId ? "Publish an update" : "Publish a world"}</h1><p>{ready ? "Open your world or copy the link to share it." : "Upload your build, add details and choose who can access it."}</p></header>
+    <header className="world-publish-heading"><h1>{ready ? editingId ? "Your update is live." : "Your creation is live." : editingId ? "Publish an update" : "Publish a creation"}</h1><p>{ready ? "Open your creation or copy the link to share it." : "Upload your build, add details and choose who can access it."}</p></header>
     {!ready && <PublishSteps step={step} onStepChange={setStep} disabled={busy || checking || coverBusy} />}
-    {ready ? <section className="world-publish-success"><div className="world-publish-success-cover">{art}</div><h2>{title}</h2><p><Icon name={visibility === "public" ? "globe" : "link"} />{visibility === "public" ? "Public · also appears in Explore" : "Anyone with the link"}</p><div className="world-publish-success-link">{new URL(ready.publicUrl!, window.location.origin).href}</div><div className="world-publish-success-actions"><button type="button" className="world-button primary-world" onClick={() => void copyLink(ready.publicUrl!)}><Icon name="share" />Copy world link</button><Link className="world-button" to={new URL(ready.publicUrl!, window.location.origin).pathname}>Open world<Icon name="arrow" /></Link><Link className="world-button" to={`/workspace/worlds/${encodeURIComponent(ready.gameId)}`}>View in Workspace</Link></div><small>Your world gets one link. Updates keep that same link.</small></section> :
+    {ready ? <section className="world-publish-success"><div className="world-publish-success-cover">{art}</div><h2>{title}</h2><p><Icon name={visibility === "public" ? "globe" : "link"} />{visibility === "public" ? "Public · also appears in Explore" : "Anyone with the link"}</p><div className="world-publish-success-link">{new URL(ready.publicUrl!, window.location.origin).href}</div><div className="world-publish-success-actions"><button type="button" className="world-button primary-world" onClick={() => void copyLink(ready.publicUrl!)}><Icon name="share" />Copy creation link</button><Link className="world-button" to={new URL(ready.publicUrl!, window.location.origin).pathname}>Open<Icon name="arrow" /></Link><Link className="world-button" to={`/workspace/worlds/${encodeURIComponent(ready.gameId)}`}>View in Workspace</Link></div><small>Your creation gets one link. Updates keep that same link.</small></section> :
     <div className={`world-publish-layout${step === 1 ? " is-method-selection" : ""}`}>
-    <section className="world-publish-form" aria-label={step === 1 ? "Publishing methods" : step === 2 ? "World details" : "World visibility"}>
+    <section className="world-publish-form" aria-label={step === 1 ? "Publishing methods" : step === 2 ? "Creation details" : "Creation visibility"}>
       <input ref={archiveInput} type="file" accept=".zip,application/zip" className="world-file-input" aria-label="Choose ZIP archive" onChange={(event) => { void chooseArchive(event.target.files?.[0]); event.target.value = ""; }} disabled={busy || checking} />
       <input ref={coverInput} type="file" accept="image/png,image/jpeg,image/webp" className="world-file-input" aria-label="Choose cover image" onChange={(event) => { void chooseCover(event.target.files?.[0]); event.target.value = ""; }} disabled={busy || coverBusy} />
       {step === 1 ? <>
         <section className="world-publish-agent-hero" aria-labelledby="publish-agent-title">
           <div className="world-publish-agent-copy">
             <span className="world-publish-recommended"><Icon name="spark" />Recommended</span>
-            <h2 id="publish-agent-title">Use your AI assistant</h2><p>Ask your AI assistant to upload your world using the Flumen Publish CLI. Review the draft before publishing.</p>
+            <h2 id="publish-agent-title">Use your AI assistant</h2><p>Ask your AI assistant to upload your creation using the Flumen Publish CLI. Review the draft before publishing.</p>
             <button type="button" className="world-button primary-world" onClick={() => void copyInstructions()}><Icon name={copied ? "check" : "copy"} />{copied ? "Instructions copied" : "Copy instructions for AI"}</button>
             <button type="button" className="world-publish-view-instructions" aria-expanded={instructionsOpen} aria-controls="publish-full-instructions" onClick={() => setInstructionsOpen(!instructionsOpen)}>View instructions<Icon name="arrow" /></button>
           </div>
@@ -162,9 +162,9 @@ export function ConnectPage() {
           </section>
           <form className="world-publish-source-card" onSubmit={continueLink} aria-labelledby="publish-link-title">
             <header><span><Icon name="link" /></span><h2 id="publish-link-title">Paste a link</h2></header>
-            <p>Already online? Add the link to your world.</p>
-            <div className="world-publish-link-input"><input aria-label="World link" type="url" required value={url} onChange={(event) => { setUrl(event.target.value); changed(); }} placeholder="https://your-world.vercel.app" /><button className="world-button" type="submit" disabled={checking}>Continue</button></div>
-            <small>Your world stays hosted at this address.</small>
+            <p>Already online? Add the link to your creation.</p>
+            <div className="world-publish-link-input"><input aria-label="Creation link" type="url" required value={url} onChange={(event) => { setUrl(event.target.value); changed(); }} placeholder="https://your-world.vercel.app" /><button className="world-button" type="submit" disabled={checking}>Continue</button></div>
+            <small>Your creation stays hosted at this address.</small>
           </form>
         </div>
         <p className="world-publish-next-note"><Icon name="info" />You can add a title, cover and sharing settings in the next steps.</p>
@@ -173,21 +173,21 @@ export function ConnectPage() {
           {step === 2 ? <>
             <div className="world-publish-source"><Icon name={method === "link" ? "link" : "file"} /><span><strong>{method === "link" ? url : archive?.name}</strong><small>{method === "link" ? "Hosted at this address" : `Ready to publish · ${archive && fileSize(archive.size)}`}</small></span><button type="button" onClick={() => method === "link" ? setStep(1) : archiveInput.current?.click()}>Change</button></div>
             <p className="world-publish-ai-link">Publishing with an AI assistant? <button type="button" onClick={() => void copyInstructions()}>{copied ? "Copied" : "Copy instructions"}<Icon name="arrow" /></button></p>
-            <label>Title (required)<input required maxLength={100} value={title} onChange={(event) => { setTitle(event.target.value); changed(); }} placeholder="A title for your world" /><small className="world-publish-character-count">{title.length} / 100</small></label>
-            <label>Description <span>(optional)</span><textarea rows={4} maxLength={5000} value={description} onChange={(event) => { setDescription(event.target.value); changed(); }} placeholder="Describe your world and what visitors can do." /><small className="world-publish-character-count">{description.length} / 5,000</small></label>
-            <label>Kind of world <span>(optional)</span><select value={category} onChange={(event) => { setCategory(event.target.value); changed(); }}>{Object.entries(kinds).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+            <label>Title (required)<input required maxLength={100} value={title} onChange={(event) => { setTitle(event.target.value); changed(); }} placeholder="A title for your creation" /><small className="world-publish-character-count">{title.length} / 100</small></label>
+            <label>Description <span>(optional)</span><textarea rows={4} maxLength={5000} value={description} onChange={(event) => { setDescription(event.target.value); changed(); }} placeholder="Describe your creation and what visitors can do." /><small className="world-publish-character-count">{description.length} / 5,000</small></label>
+            <label>Kind of creation <span>(optional)</span><select value={category} onChange={(event) => { setCategory(event.target.value); changed(); }}>{Object.entries(kinds).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
             <div className="world-publish-cover-field"><span>Cover <small>(optional)</small></span><div><div className="world-publish-cover-small">{art}</div><div><button type="button" className="world-button" onClick={() => coverInput.current?.click()}><Icon name="image" />{coverBusy ? "Reading image…" : "Choose image"}</button><p>You can add one later.</p>{cover && <button type="button" className="world-text-button" onClick={() => { coverSelection.current++; setCover(null); changed(); }}>Remove cover</button>}</div></div></div>
           </> : <>
-            <div className="world-publish-visibility-heading"><h2>Choose who can access your world</h2><p>You can change this later in Workspace.</p></div>
+            <div className="world-publish-visibility-heading"><h2>Choose who can access your creation</h2><p>You can change this later in Workspace.</p></div>
             <fieldset className="world-publish-visibility"><legend className="sr-only">Who can open it?</legend>{([["unlisted", "Anyone with the link", "Appears on your profile · Hidden from Feed and Explore"], ["public", "Public", "Appears on your profile, in Feed and Explore"]] as const).map(([value, label, hint]) => <label key={value} className={visibility === value ? "is-selected" : ""}><input type="radio" name="visibility" value={value} checked={visibility === value} onChange={() => { setVisibility(value); changed(); }} /><span className="world-publish-visibility-icon"><Icon name={value === "public" ? "globe" : "link"} /></span><span><strong>{label}</strong><small>{hint}</small></span></label>)}</fieldset>
           </>}
         </fieldset>
-        <div className="world-publish-actions"><button type="button" className="world-button" disabled={busy} onClick={() => setStep(step === 2 ? 1 : 2)}>Back</button><button type="submit" className="world-button primary-world" disabled={busy || checking || coverBusy || !title.trim() || title.length > 100 || description.length > 5000}>{step === 2 ? "Next: Visibility" : busy ? "Publishing…" : editingId ? "Publish update" : "Publish world"}</button></div>
+        <div className="world-publish-actions"><button type="button" className="world-button" disabled={busy} onClick={() => setStep(step === 2 ? 1 : 2)}>Back</button><button type="submit" className="world-button primary-world" disabled={busy || checking || coverBusy || !title.trim() || title.length > 100 || description.length > 5000}>{step === 2 ? "Next: Visibility" : busy ? "Publishing…" : editingId ? "Publish update" : "Publish creation"}</button></div>
       </form>}
       {progress && <p className="world-publish-progress" role="status">{progress}</p>}
       {error && <div className="world-publish-error" role="alert"><p>{error}</p>{attempt.current.gameId && <Link to={`/workspace/worlds/${encodeURIComponent(attempt.current.gameId)}`}>Check in Workspace<Icon name="arrow" /></Link>}</div>}
       {error && error.includes("copy") && step !== 1 && <textarea readOnly className="world-publish-manual" aria-label="Publish instructions" rows={9} value={instructions} />}
     </section>
-    {step !== 1 && <aside className="world-publish-preview"><section><h2>How it will appear</h2><div className="world-publish-preview-art">{art}</div><h3>{title.trim() || "Your world"}</h3><p>{description.trim() || "Your world description will appear here."}</p><footer><span className="world-publish-preview-person"><span className="world-avatar">{avatar ? <img src={avatar} alt="" /> : session?.user.name.slice(0, 1) ?? <Icon name="users" />}</span>{profile?.displayName ?? session?.user.name ?? "You"}</span><span><Icon name={visibility === "public" ? "globe" : "link"} />{visibility === "public" ? "Public" : "Anyone with the link"}</span></footer></section><p><Icon name="info" />Your world gets one link. Updates keep that same link.</p></aside>}</div>}
+    {step !== 1 && <aside className="world-publish-preview"><section><h2>How it will appear</h2><div className="world-publish-preview-art">{art}</div><h3>{title.trim() || "Your creation"}</h3><p>{description.trim() || "Your creation description will appear here."}</p><footer><span className="world-publish-preview-person"><span className="world-avatar">{avatar ? <img src={avatar} alt="" /> : session?.user.name.slice(0, 1) ?? <Icon name="users" />}</span>{profile?.displayName ?? session?.user.name ?? "You"}</span><span><Icon name={visibility === "public" ? "globe" : "link"} />{visibility === "public" ? "Public" : "Anyone with the link"}</span></footer></section><p><Icon name="info" />Your creation gets one link. Updates keep that same link.</p></aside>}</div>}
   </div>;
 }

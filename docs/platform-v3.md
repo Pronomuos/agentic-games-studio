@@ -9,7 +9,7 @@ Flumen gives personal interactive worlds a home and a stable link to share with 
 - `/explore`: YouTube-inspired three-column discovery grid with type filters and creator bylines.
 - `/@demo-player`: the mock owner's profile, with a banner, editable name/bio, world collection, and curated collections.
 - `/saved`: browser-local bookmarks, persisted across reloads. Private worlds are shown only for their owner.
-- `/worlds/:gameId/:slug?`: direct world entry, with a wide landscape viewport, description and comments below it, and an About panel after launch.
+- `/worlds/:gameId/:slug?`: direct creation entry, with a landscape 16:9 viewport, an icon-only fullscreen control, and description and comments below it. Fullscreen fills the display by resizing the same iframe, preserving the running game document; games adapt their canvas, camera and UI to the new viewport.
 - `/games/:gameId/:slug?`: compatible entry for existing links.
 - `/play`: legacy links redirect to the unified world page or Explore/Saved.
 

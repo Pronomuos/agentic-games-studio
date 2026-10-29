@@ -52,13 +52,13 @@ export function WorldCard({ world, showAuthor = false }: { world: Game; showAuth
     onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setExpanded(false); }}>
     <div className={`world-card-surface${active ? " world-preview" : ""}`} ref={surface}>
       <button type="button" ref={cover} className="world-cover-button" onClick={() => { measure(); setExpanded(!expanded); }} aria-label={`About ${world.title}`} aria-expanded={active} aria-controls={`world-story-${world.id}`}><div className="world-art"><WorldPreviewMedia world={world} active={active} /></div></button>
-      {active && <button type="button" className="world-preview-close" aria-label="Close world preview" onClick={() => { dismiss(); cover.current?.focus({ preventScroll: true }); }}><Icon name="close" /></button>}
+      {active && <button type="button" className="world-preview-close" aria-label="Close creation preview" onClick={() => { dismiss(); cover.current?.focus({ preventScroll: true }); }}><Icon name="close" /></button>}
       <div className="world-card-copy" id={`world-story-${world.id}`}>
         <Link className="world-card-title" to={path}>{world.title}</Link>
         {showAuthor ? <Link className="world-byline" to={`/@${world.creator.handle}`}><span className="world-avatar tiny">{world.creator.avatarUrl ? <img src={world.creator.avatarUrl} alt="" /> : world.creator.displayName.slice(0, 1)}</span>{world.creator.displayName}</Link> : <span className="world-audience"><Icon name={audience.icon} />{audience.label}</span>}
         <p>{worldSummary(world)}</p>
         <WorldReactions world={world} share={false} save={!active} />
-        {active && <div className="world-preview-actions"><Link className="world-button primary-world" to={path}>Open world<Icon name="arrow" /></Link><button type="button" className="world-icon-button" aria-label={`${saved ? "Unsave" : "Save"} ${world.title}`} aria-pressed={saved} onClick={() => library.toggle(world)}><Icon name="bookmark" /></button><button type="button" className="world-icon-button" aria-label={`Share ${world.title}`} disabled={world.visibility === "private"} onClick={() => void copyLink(path)}><Icon name="share" /></button></div>}
+        {active && <div className="world-preview-actions"><Link className="world-button primary-world" to={path}>Open<Icon name="arrow" /></Link><button type="button" className="world-icon-button" aria-label={`${saved ? "Unsave" : "Save"} ${world.title}`} aria-pressed={saved} onClick={() => library.toggle(world)}><Icon name="bookmark" /></button><button type="button" className="world-icon-button" aria-label={`Share ${world.title}`} disabled={world.visibility === "private"} onClick={() => void copyLink(path)}><Icon name="share" /></button></div>}
       </div>
     </div>
   </article>;
@@ -69,5 +69,5 @@ export function WorldGrid({ worlds, showAuthor = false }: { worlds: Game[]; show
 }
 
 export function WorldGridSkeleton() {
-  return <div className="world-grid" aria-label="Loading worlds" aria-busy="true">{Array.from({ length: 6 }, (_, i) => <div className="world-skeleton" key={i}><div /><span /><span /></div>)}</div>;
+  return <div className="world-grid" aria-label="Loading creations" aria-busy="true">{Array.from({ length: 6 }, (_, i) => <div className="world-skeleton" key={i}><div /><span /><span /></div>)}</div>;
 }

@@ -14,7 +14,7 @@ test("private draft assets cannot be requested through public paths or escape a 
   assert.equal(safeDraftPath("assets/main.js"), "assets/main.js");
   for (const path of ["../secret", "%2e%2e/secret", "%252e%252e/secret", "assets\\secret", "/index.html", "assets//x", "x\0.html"]) assert.equal(safeDraftPath(path), null, path);
 });
-test("new uploaded world stays private until approved publication, which needs no video", async () => {
+test("new uploaded world stays private until explicit publication, including without video", async () => {
   const path = "/api/studio/games/world-cli-garden-draft/draft";
   const d = await request<MockDraft>(path);
   assert.ok(d.previewUrl); assert.equal(d.published, false);
@@ -22,10 +22,9 @@ test("new uploaded world stays private until approved publication, which needs n
   assert.ok(!feed.items.some(g => g.id === d.gameId));
   assert.equal(d.video, null);
   await request(path + "/publish", "POST", { version: d.version });
-  const published = await request<MockDraft>(path);
-  assert.equal(published.published, true); assert.equal(published.video, null);
-  const live = await request<{ visibility: string; previewVideoUrl?: string }>(`/api/games/${d.gameId}`);
-  assert.equal(live.visibility, d.visibility); assert.equal(live.previewVideoUrl, undefined);
+  const live = await request<{ previewVideoUrl: string | null; visibility: string }>(`/api/games/${d.gameId}`);
+  assert.equal(live.previewVideoUrl, null);
+  assert.equal(live.visibility, "unlisted");
   await request("/api/auth/sign-out", "POST");
   await assert.rejects(request(path), /unauthorized/);
 });
@@ -63,7 +62,7 @@ test("a ready draft publishes with an empty description, but never with an empty
 test("draft metadata enforces the same title and description limits as uploads", async () => {
   const path = "/api/studio/games/world-ship-study/draft";
   const d = await request<MockDraft>(path);
-  for (const invalid of [{ title: "a".repeat(101) }, { description: "a".repeat(5001) }]) {
+  for (const invalid of [{ title: "a".repeat(101) }, { description: "a".repeat(5001) }, { visibility: "invalid" }]) {
     await assert.rejects(request(path, "PATCH", { version: d.version, ...invalid }), /invalid_input/);
   }
   const boundary = await request<MockDraft>(path, "PATCH", { version: d.version, title: "a".repeat(100), description: "a".repeat(5000) });

@@ -13,11 +13,11 @@ export function PublishWorldDialog({ world, onClose }: { world: WorkspaceWorld; 
   const instructions = publishInstructions({ gameId: world.id, title: world.title, description: world.description, category: world.category, visibility });
   async function copy() { try { await navigator.clipboard.writeText(instructions); setCopied(true); setError(false); } catch { setError(true); } }
   return <dialog ref={dialog} className="world-dialog workspace-publish-dialog" aria-labelledby="workspace-publish-title" onCancel={onClose} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-    <div className="world-dialog-heading"><h2 id="workspace-publish-title">{world.publishedAt ? "Publish an update" : "Publish this world"}</h2><button type="button" className="world-icon-button" onClick={onClose} aria-label="Close publish instructions"><Icon name="close" /></button></div>
-    <p>Send these instructions to the AI assistant working on <strong>{world.title}</strong>. It will upload your build to this same world.</p>
+    <div className="world-dialog-heading"><h2 id="workspace-publish-title">{world.publishedAt ? "Publish an update" : "Publish this creation"}</h2><button type="button" className="world-icon-button" onClick={onClose} aria-label="Close publish instructions"><Icon name="close" /></button></div>
+    <p>Send these instructions to the AI assistant working on <strong>{world.title}</strong>. It will upload your build to this same creation.</p>
     <label>Who can open the published build?<select value={visibility} onChange={(event) => { setVisibility(event.target.value); setCopied(false); }}><option value="public">Public — visible in Explore</option><option value="unlisted">Anyone with the link</option></select></label>
     {visibility === "unlisted" && <p>Visible on your profile and accessible by link. Hidden from Feed and Explore.</p>}
-    <div className="workspace-publish-explanation"><Icon name="info" /><span>Details are saved here. Publishing replaces the interactive build and keeps your world's link and comments.</span></div>
+    <div className="workspace-publish-explanation"><Icon name="info" /><span>Details are saved here. Publishing replaces the interactive build and keeps your creation's link and comments.</span></div>
     <details><summary>View instructions</summary><textarea readOnly rows={10} value={instructions} aria-label="Publish instructions" /></details>
     {error && <p className="workspace-error" role="alert">Couldn't copy. Open the instructions above and copy them manually.</p>}
     <div className="world-dialog-actions"><button type="button" className="world-button" onClick={onClose}>Close</button><button type="button" className="world-button primary-world" onClick={() => void copy()}>{copied ? <><Icon name="check" />Copied</> : "Copy instructions for AI"}</button></div>

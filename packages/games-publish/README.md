@@ -19,7 +19,7 @@ npx @flumen-publish/games@3 games update GAME_ID --version 4 --thumbnail ./cover
 npx @flumen-publish/games@3 games publish GAME_ID --version 5
 ```
 
-A non-empty `--title` (up to 100 characters) is required for every upload, including updates. Folder and archive names are never used as fallback titles. The description is optional, may be empty, and is limited to 5,000 characters. Agents must ask the author to confirm the title and whether to include a description, and wait for an explicit answer before uploading or changing either field.
+A non-empty `--title` (up to 100 characters) is required for every upload, including updates. Folder and archive names are never used as fallback titles. Publication requires a ready build, a title and visibility (`public` or `unlisted`). Description, cover and video preview are optional. The description may be empty and is limited to 5,000 characters. The editor combines details and visibility on one review page, following the completed upload step. Agents must ask the author to confirm the title and whether to include a description, and wait for an explicit answer before uploading or changing either field.
 
 ZIP uploads include an explicit `Content-Length` for object-storage compatibility. A single outer project folder, as found in GitHub ZIP downloads, is detected automatically; ambiguous multi-project roots are rejected. Draft/update help works without signing in. Account checks preserve the actual error, including network and keyring access problems.
 

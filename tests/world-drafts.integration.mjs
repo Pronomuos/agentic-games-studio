@@ -126,5 +126,9 @@ test('real PostgreSQL, upload routes, SDK, build worker and draft publication', 
     assert.equal(uploaded.status,'draft');const draft=await asOwner(()=>getGameDraft(uploaded.gameId));
     assert.match(await (await fetch(draft.previewUrl)).text(),/Source draft ready/);
     await request(`/api/games/${uploaded.gameId}`,{cookie:null,status:404});
+    assert.equal(draft.video,null);assert.equal(draft.coverUrl,null);
+    await request(`/api/studio/games/${uploaded.gameId}/draft/publish`,{method:'POST',body:{version:draft.version}});
+    const live=await request(`/api/games/${uploaded.gameId}`,{cookie:null});
+    assert.equal(live.previewVideoUrl,null);assert.equal(live.thumbnailUrl,null);
   });
 });

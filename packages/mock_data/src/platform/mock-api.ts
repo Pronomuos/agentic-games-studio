@@ -222,10 +222,10 @@ async function mockDraftAction(match: RegExpMatchArray, method: string, init?: R
   if (d.version !== version) throw new Error("draft_conflict");
   if (action === "publish" && method === "POST") {
     if (!d.published) {
-      if (!d.title.trim() || !d.previewUrl) throw new Error("draft_incomplete");
-      if (d.title.length > 100 || d.description.length > 5000) throw new Error("invalid_input");
+      if (!d.title.trim() || !d.previewUrl || d.buildStatus !== "ready") throw new Error("draft_incomplete");
+      if (d.title.length > 100 || d.description.length > 5000 || !["public", "unlisted"].includes(d.visibility)) throw new Error("invalid_input");
       Object.assign(world, { title: d.title.trim(), description: d.description.trim(), summary: undefined, slug: slugify(d.title),
-        thumbnailUrl: d.coverUrl, previewVideoUrl: d.video?.url, visibility: d.visibility, publishedAt: world.publishedAt ?? new Date().toISOString(),
+        thumbnailUrl: d.coverUrl, previewVideoUrl: d.video?.url ?? null, visibility: d.visibility, publishedAt: world.publishedAt ?? new Date().toISOString(),
         artifactUrl: d.previewUrl, updatedAt: new Date().toISOString() });
       d.published = true;
       await persistDrafts();
@@ -234,7 +234,7 @@ async function mockDraftAction(match: RegExpMatchArray, method: string, init?: R
   }
   if (d.published) throw new Error("draft_already_published");
   if (!action && method === "PATCH" && b) {
-    if (b.title !== undefined && (typeof b.title !== "string" || b.title.length > 100) || b.description !== undefined && (typeof b.description !== "string" || b.description.length > 5000)) throw new Error("invalid_input");
+    if (b.title !== undefined && (typeof b.title !== "string" || b.title.length > 100) || b.description !== undefined && (typeof b.description !== "string" || b.description.length > 5000) || b.visibility !== undefined && !["public", "unlisted"].includes(b.visibility)) throw new Error("invalid_input");
     if (b.title !== undefined) d.title = b.title;
     if (b.description !== undefined) d.description = b.description;
     if (b.visibility) d.visibility = b.visibility;
@@ -618,7 +618,7 @@ export function mockPlatformApi<T>(path: string, init?: RequestInit): T | undefi
       world = { id, title: body.title.trim().slice(0,100), slug: slugify(body.title), description: "", summary: "", category: "other", tags: [], engine: "html5", visibility: "private", thumbnailUrl: null, playCount: 0, likeCount: 0, commentCount: 0, publishedAt: null, updatedAt: new Date().toISOString(), creator: creatorRef(mockSession.user.id), artifactUrl: null, publish: { status: "uploading", errorCode: null, errorMessage: null, buildLog: null } };
       studioGames.unshift(world);
     }
-    Object.assign(world, { title: body.title.trim().slice(0,100), slug: slugify(body.title), description: body.description ?? "", summary: body.description?.split(/(?<=[.!?])\s/)[0] ?? "", category: body.category ?? "other", experienceType: ({nature: "Garden & nature", places:"Place to explore", objects:"Object or model", science:"Learn something", experiment:"Small experiment", arcade:"Game"} as Record<string,string>)[body.category ?? ""] ?? "Interactive world", thumbnailUrl: body.thumbnailBase64 ?? world.thumbnailUrl, updatedAt: new Date().toISOString() });
+    Object.assign(world, { title: body.title.trim().slice(0,100), slug: slugify(body.title), description: body.description ?? "", summary: body.description?.split(/(?<=[.!?])\s/)[0] ?? "", category: body.category ?? "other", experienceType: ({nature: "Garden & nature", places:"Place to explore", objects:"Object or model", science:"Learn something", experiment:"Small experiment", arcade:"Game"} as Record<string,string>)[body.category ?? ""] ?? "Creation", thumbnailUrl: body.thumbnailBase64 ?? world.thumbnailUrl, updatedAt: new Date().toISOString() });
     world.publish.status = linked ? "ready" : "uploading";
     if (linked) { world.visibility = body.visibility as "unlisted" | "public"; world.publishedAt ??= new Date().toISOString(); world.artifactUrl = sourceUrl!.href; }
     const record: BrowserPublication = { gameId: world.id, status: linked ? "ready" : "uploading", requestKey: body.requestKey!, generation: (browserPublications.get(world.id)?.generation ?? 0) + 1, publicUrl: linked ? `/worlds/${world.id}/${world.slug}` : null, visibility: body.visibility as "unlisted" | "public" };

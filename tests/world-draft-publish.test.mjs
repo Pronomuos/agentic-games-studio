@@ -116,6 +116,17 @@ test('CLI and browser publish ready new and updated worlds without video, includ
   }
 });
 
+test('CLI and browser publish a ready reviewed world without video, cover or description', async t => {
+  for (const [url, authHeaders] of [[cliPath, headers], [browserPath, { cookie: 'owner-session', origin: 'https://example.test' }]]) {
+    const f = fixture(); f.row().draftRevision.video = null; t.after(() => f.app.close());
+    const result = await f.app.inject({ method: 'POST', url, headers: authHeaders, payload: { version: 4 } });
+    assert.equal(result.statusCode, 200, result.body);
+    assert.equal(f.row().draftRevision.published, true);
+    assert.equal(f.row().previewVideoUrl, null);
+    assert.equal(f.row().description, '');
+  }
+});
+
 test('browser publication keeps its session/origin protection and requires a reviewed version', async t => {
   const f = fixture(); t.after(() => f.app.close());
   for (const [authHeaders, payload, status] of [
