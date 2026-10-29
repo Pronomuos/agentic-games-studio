@@ -10,7 +10,7 @@ The source package is `plugins/flumen-games/`. It contains three focused skills:
 | flumen-deploy | Agree upload parameters → upload the game directly → return its ready preview; publish separately when the author approves publication |
 | flumen-test | Authenticated HTTP checks, browser controls, multiplayer, build/server/browser diagnosis and honest coverage |
 
-Tool schemas and authorization stay on the server. Skills guide tool selection and sequence, file transfer, recovery and reporting. They support MCP and the existing official CLI without requiring a CLI installation for ordinary MCP use. The plugin's 0.1.0 version is independent of the npm CLI's version/name.
+Tool schemas and authorization stay on the server. Skills guide tool selection and sequence, file transfer, recovery and reporting. They support MCP and the existing official CLI without requiring a CLI installation for ordinary MCP use. The plugin's 0.1.1 version is independent of the npm CLI's version/name.
 
 Each skill is self-contained: its SKILL.md includes the commands, parameters, limits, authorization rules, checks and recovery needed for its own task. No supporting Markdown or another skill must be loaded to follow the workflow. The agents/openai.yaml files supply discovery/dependency metadata, not missing workflow instructions. Submission packaging and reviewer logistics stay in maintainer documentation outside the skills.
 
@@ -51,11 +51,11 @@ python3 -m unittest discover -s tests -p plugin_package_test.py -v
 python3 scripts/package-chatgpt-plugin.py
 ```
 
-The ZIP is `dist/plugins/flumen-games-0.1.0.zip`, with plugin.json at its root. The packager checks package boundaries, references, the endpoint-only MCP configuration, expected review tools against real server registrations, and review-case counts. It excludes the rest of the repository, rejects symlinks/unexpected paths and refuses reviewer credentials in manifest metadata. It is not a general-purpose secret scanner, full external schema validator, behavioral test, or review approval. Review newly added assets/instructions before packaging.
+The ZIP is `dist/plugins/flumen-games-0.1.1.zip`, with plugin.json at its root. The packager checks package boundaries, references, the endpoint-only MCP configuration, expected review tools against real server registrations, and review-case counts. It excludes the rest of the repository, rejects symlinks/unexpected paths and refuses reviewer credentials in manifest metadata. It is not a general-purpose secret scanner, full external schema validator, behavioral test, or review approval. Review newly added assets/instructions before packaging.
 
 The archive is reproducible; the command prints its SHA-256. `--output /absolute/path/package.zip` changes the destination. ZIPs remain outside the source package and are ignored under dist/. Instructions alone don't require a backend deployment; the accompanying contract changes below do.
 
-This checkout also removes mandatory video in the API/editor and renames the CLI/SDK/MCP surface from world to game. Deploy the updated API/web and distribute the updated CLI before using this package against production; refresh MCP metadata afterward. There are 12 advertised MCP tools with no legacy-name or publish-as-upload aliases. SDK names are uploadGame/getGameDraft/updateGame/publishGameDraft; CLI commands remain games upload/draft/update/publish. These changes need no database migration. No deployment or npm publication has been performed by preparing the package.
+The game-named contract has 12 MCP tools with no legacy-name or publish-as-upload aliases. SDK names are uploadGame/getGameDraft/updateGame/publishGameDraft; CLI commands remain games upload/draft/update/publish. CLI 3.1.1 is the prepared release; publishing it to npm is a separate owner-run step. Video is optional in the API/editor. These changes need no database migration. Refresh MCP metadata and the installed plugin after deployment; see the release status below for actual rollout and verification status.
 
 ## Installed-plugin evaluation and submission
 
@@ -68,3 +68,23 @@ Before submission, run these cases with a dedicated review account and sample ga
 Upload the ZIP through **With MCP** for `https://games.flumen.tech/mcp`, configure OAuth/DCR and inspect imported tools, skills, listing and cases. Preserve any existing plugin identity rather than creating a duplicate listing. Use the owner-confirmed Personal submission context and individual publisher identity from `plugin-publishing-profile.md`. Category availability and imported metadata must be checked in the actual portal. Nothing in this change uploads, submits, or publishes the listing.
 
 Information pages, regional processing disclosures and their rollout are being handled separately by the owner's colleague; this task does not change or re-audit them.
+
+## Local test release — 29 October 2026
+
+Production API and web were updated after merging main dbfcdbc, retaining the creation review/fullscreen changes. The public MCP smoke check passed with exactly 12 game-named tools, PKCE/DCR discovery and anonymous execution blocked. CLI OAuth production checks and the prepared CLI 3.1.1 saved-login check passed. No migration, environment replacement or worker update was required.
+
+Targeted CLI/MCP/publication/build/recovery checks passed (97 tests across the initial run and targeted rerun); the database-backed MCP OAuth integration case was skipped without its dedicated database. Nine plugin package tests, API typecheck, local web build, production Docker builds and CLI package dry-run passed. Full installed-ChatGPT interaction and real game upload were not run for this release.
+
+The personal plugin flumen-games@flumen-local is installed and enabled at 0.1.1; its nine cached files match the package. ZIP SHA-256: 9d5d58d12c50525a65d7c6472babe20d16b60f654fec95fe637ea3172841a95d. Restart the host and use a new conversation to reload it.
+
+Existing VM-only email-code authentication fixes were preserved: only the 35 release-related runtime files changed since a578724 were synchronized, without deletion or environment files. Hash checks verified these files and unchanged auth.ts, auth-forward.ts, mail.ts and routes/auth-legacy.ts. Production builds include these existing VM-only fixes as well as this branch.
+
+Rollback source backup: /home/yauser/flumen-release-backups/game-contract-3.1.1-20261029T063041Z/source.tar.gz. Previous images have tags flumen-rollback-platform-api:game-contract-3.1.1 and flumen-rollback-platform-web:game-contract-3.1.1. Keep the current environment and storage when rolling back images.
+
+The owner still needs to publish the prepared CLI; no npm or public-directory publication was performed:
+
+```bash
+pnpm publish:games
+npm install -g @flumen-publish/games@3.1.1
+flumen-publish --version
+```

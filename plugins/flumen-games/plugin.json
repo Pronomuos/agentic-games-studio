@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "flumen-games",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Host and deploy browser games, Three.js projects, Unity WebGL and Godot Web games, browser-based projects, interactive web experiences, and 3D visualizations. Share instantly with a playable browser link.",
   "author": {
     "name": "ROMAN RESHETNIKOV",
