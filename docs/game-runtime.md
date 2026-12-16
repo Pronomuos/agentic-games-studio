@@ -7,10 +7,12 @@ Flumen publishes a browser client and a Node.js 24 server as one version. Hostin
 Copy `templates/multiplayer`, then publish:
 
 ```sh
-flumen-publish games publish --source ./my-game --title "Together"
+studio-publish games upload --source ./my-game --title "Together"
 ```
 
-`flumen.json` declares `version: 1`, `client` and `server`. Each directory is a self-contained package; cross-directory pnpm workspaces are not supported in v1. Client settings: `rootDirectory`, optional `installCommand`, `buildCommand` (default `npm run build`), `outputDirectory` (default `dist`). Server settings: `rootDirectory`, optional `installCommand` and `buildCommand`, `startCommand` (default `npm start`), `healthPath` (default `/health`). Commit package lockfiles for reproducible installs. Supplied `projectSettings` continue to apply to legacy projects; a manifest controls both parts for full-stack projects.
+`studio.json` declares `version: 1`, `client` and `server`. Each directory is a self-contained package; cross-directory pnpm workspaces are not supported in v1. Client settings: `rootDirectory`, optional `installCommand`, `buildCommand` (default `npm run build`), `outputDirectory` (default `dist`). Server settings: `rootDirectory`, optional `installCommand` and `buildCommand`, `startCommand` (default `npm start`), `healthPath` (default `/health`). Commit package lockfiles for reproducible installs. Supplied `projectSettings` continue to apply to legacy projects; a manifest controls both parts for full-stack projects.
+
+Existing projects can keep `flumen.json`. If both files are present, `studio.json` takes precedence.
 
 The server must listen on `0.0.0.0:$PORT` and return HTTP 200 at its health path. Flumen installs and builds in E2B, prunes development dependencies, then packages the server. Build and runtime environments are Linux amd64, Node.js 24, Debian Bookworm. The server bundle is private and limited to 512 MiB compressed / 1 GiB expanded. Dockerfiles and custom images from authors are not accepted. Uploaded source secrets are rejected; set runtime secrets in Studio instead.
 

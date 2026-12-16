@@ -1,22 +1,24 @@
-# @flumen-publish/games
+# @agentic-games-studio/publish
 
-CLI and SDK for uploading interactive creations to Flumen. Version 3 uploads a **private draft**, builds and validates it, then opens its playable preview. Use `--open-editor` to open the editor instead. Agents can pass title, description, category, tags, engine, cover and intended visibility directly with the upload. The author reviews these fields and the video preview, tests the creation, then either clicks **Publish creation** or explicitly asks the agent to publish that reviewed revision. Updating an existing creation also creates a draft: its live build, text and public link remain available until publication.
+CLI and SDK for uploading interactive creations to Agentic Games Studio. Version 3 uploads a **private draft**, builds and validates it, then opens its playable preview. Use `--open-editor` to open the editor instead. Agents can pass title, description, category, tags, engine, cover and intended visibility directly with the upload. The author reviews these fields and the video preview, tests the creation, then either clicks **Publish creation** or explicitly asks the agent to publish that reviewed revision. Updating an existing creation also creates a draft: its live build, text and public link remain available until publication.
+
+The examples use the installed `studio-publish` command. For a local checkout, see the [build instructions](../../README.md#cli) and run the compiled CLI with Node.js.
 
 ```bash
-npx @flumen-publish/games@3 --version
-npx @flumen-publish/games@3 login
-npx @flumen-publish/games@3 games inspect .
-npx @flumen-publish/games@3 games check WORLD_ID
-npx @flumen-publish/games@3 games upload . --title "My source project"
-npx @flumen-publish/games@3 games upload --dir ./dist --title "My little creation"
-npx @flumen-publish/games@3 games upload --source . --title "A garden" --description "Walk through my garden." --category nature --tags "garden,relaxing" --thumbnail ./cover.png --visibility unlisted
-npx @flumen-publish/games@3 games upload --game WORLD_ID --dir ./dist --title "My creation" --no-open
-npx @flumen-publish/games@3 games draft WORLD_ID
-npx @flumen-publish/games@3 games update WORLD_ID --version 2 --description "What I made and wanted to share."
-npx @flumen-publish/games@3 games update WORLD_ID --version 3 --video ./walkthrough.mp4
-npx @flumen-publish/games@3 games update WORLD_ID --version 4 --thumbnail ./cover.png
+studio-publish --version
+studio-publish login
+studio-publish games inspect .
+studio-publish games check WORLD_ID
+studio-publish games upload . --title "My source project"
+studio-publish games upload --dir ./dist --title "My little creation"
+studio-publish games upload --source . --title "A garden" --description "Walk through my garden." --category nature --tags "garden,relaxing" --thumbnail ./cover.png --visibility unlisted
+studio-publish games upload --game WORLD_ID --dir ./dist --title "My creation" --no-open
+studio-publish games draft WORLD_ID
+studio-publish games update WORLD_ID --version 2 --description "What I made and wanted to share."
+studio-publish games update WORLD_ID --version 3 --video ./walkthrough.mp4
+studio-publish games update WORLD_ID --version 4 --thumbnail ./cover.png
 # Only after the author approves the latest reviewed revision:
-npx @flumen-publish/games@3 games publish WORLD_ID --version 5
+studio-publish games publish WORLD_ID --version 5
 ```
 
 A non-empty `--title` (up to 100 characters) is required for every upload, including updates. Folder and archive names are never used as fallback titles. Publication requires a ready build, a title and visibility (`public` or `unlisted`). Description, cover and video preview are optional. The description may be empty and is limited to 5,000 characters. The editor combines details and visibility on one review page, following the completed upload step. Agents must ask the author to confirm the title and whether to include a description, and wait for an explicit answer before uploading or changing either field.
@@ -25,7 +27,7 @@ ZIP uploads include an explicit `Content-Length` for object-storage compatibilit
 
 Imported projects may contain `.htaccess`. It is accepted in directory/source uploads and ZIPs, but Flumen does not apply Apache rules: the worker omits this file from browser artifacts and reports a warning to review any required redirects or headers. Sensitive files such as `.htpasswd` and `.env` remain forbidden. Game pages support HTTPS analytics, scripts, styles, fonts and import maps without requiring those dependencies to be bundled or removed. HTTP dependencies may still be blocked by the browser as mixed content.
 
-For a prebuilt ZIP that also contains `package.json`, use `games upload --archive game.zip --kind static --title "My creation"` to skip source compilation. Use `--kind source` to request a source build explicitly. Without this flag, ZIPs keep their existing automatic detection. Directory uploads keep `--dir` for ready files and `--source` for compilation. With `games upload [folder]`, the CLI detects a finished export or source project; omitted folder means the current directory. `games inspect [folder]` shows the same decision and package-manager/build plan without login or upload. Source builds support npm, pnpm, Bun and Yarn; explicit flumen.json settings override inference.
+For a prebuilt ZIP that also contains `package.json`, use `games upload --archive game.zip --kind static --title "My creation"` to skip source compilation. Use `--kind source` to request a source build explicitly. Without this flag, ZIPs keep their existing automatic detection. Directory uploads keep `--dir` for ready files and `--source` for compilation. With `games upload [folder]`, the CLI detects a finished export or source project; omitted folder means the current directory. `games inspect [folder]` shows the same decision and package-manager/build plan without login or upload. Source builds support npm, pnpm, Bun and Yarn; explicit studio.json settings override inference.
 
 When the API advertises a direct-upload completion path, the CLI confirms the exact upload generation immediately after the object-storage PUT. Builds start without waiting for the background upload scan. Older APIs continue to work through polling. Default Vite source builds use a relative asset base so their output works under a versioned preview URL; an explicit project build command is preserved.
 
@@ -50,20 +52,20 @@ SDK exports `uploadWorld`, `getWorldDraft`, `updateGame` and `publishWorldDraft(
 | `FLUMEN_TOKEN_STORAGE` | `auto`, `file`, or `keyring` |
 | `FLUMEN_CLI_ALLOW_DCR=1` | Dev only: dynamic client registration |
 
-Credentials live in `~/.config/flumen/auth.json` or the OS keyring (`com.flumen.flumen-publish`). Neither credentials nor bearer tokens are placed in editor URLs or copied instructions.
+Credentials live in `~/.config/flumen/auth.json` or the OS keyring (`com.flumen.games`). Neither credentials nor bearer tokens are placed in editor URLs or copied instructions.
 
 ## Release
 
 Deploy API, worker and web with migration `0012_world_drafts.sql` before distributing version 3. Version 3.1 also requires API/worker migration `0013_publish_progress.sql` for phase metrics. The platform API image now includes ffprobe (ffmpeg package). Publishing the npm package is a separate release step:
 
 ```bash
-pnpm --filter @flumen-publish/games publish --access public
+pnpm --filter @agentic-games-studio/publish publish --access public
 ```
 
 ## Multiplayer servers
 
 
-Publish the browser client and a Node.js 24 HTTP/WebSocket server together with `--source`. Add `flumen.json` at the project root; each directory contains its own `package.json`:
+Publish the browser client and a Node.js 24 HTTP/WebSocket server together with `--source`. Add `studio.json` at the project root; each directory contains its own `package.json`:
 
 ```json
 {
@@ -74,7 +76,7 @@ Publish the browser client and a Node.js 24 HTTP/WebSocket server together with 
 ```
 
 ```bash
-flumen-publish games upload --source ./my-game --title "Together"
+studio-publish games upload --source ./my-game --title "Together"
 ```
 
 The server listens on `0.0.0.0:$PORT` and returns HTTP 200 at its health path. The browser obtains its server URL from `await window.Flumen.ready`; call `window.Flumen.reconnect()` after a disconnect. Set database credentials and other secrets in Studio, rather than uploading `.env` files. Hosting must be enabled on the target Flumen instance. An example is available in the Flumen repository under `templates/multiplayer`.
@@ -85,4 +87,4 @@ ZIP up to 1 GiB, 15,000 files, and 2 GiB unpacked by default. The CLI streams ZI
 
 `games check <id>` checks a ready private preview using fresh authorization and automatic cookie/redirect handling. It checks HTML and up to 12 directly referenced same-origin resources; repeat `--path /assets/main.js` to select paths. JSON includes per-resource HTTP results and `browserGameplay: "not_run"`; no scripts are executed and no private URLs/cookies are printed. A failed check exits nonzero. The API must include the preview-check endpoint.
 
-Automatic project inspection uses the same package metadata rules for folders and ZIPs. Known framework presets infer build commands and output directories; explicit flumen.json settings win. Next.js/SvelteKit projects need static export configuration for browser hosting. A ready HTML export is not rebuilt merely because it includes package.json.
+Automatic project inspection uses the same package metadata rules for folders and ZIPs. Known framework presets infer build commands and output directories; explicit studio.json settings win. Next.js/SvelteKit projects need static export configuration for browser hosting. A ready HTML export is not rebuilt merely because it includes package.json.

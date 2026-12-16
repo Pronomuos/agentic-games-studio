@@ -1,191 +1,93 @@
-# Flumen Games
+# Agentic Games Studio
 
-Telegram-first platform: describe a game in chat, an AI agent builds it in a sandbox, you play the draft in the Mini App, then **Publish** with a title and share.
+Agentic Games Studio is a platform for building, previewing, and sharing interactive 3D projects and browser games with AI agents.
 
-Repository: [github.com/Pronomuos/flumen-games](https://github.com/Pronomuos/flumen-games)
+## Agent architecture
 
-## How it works
+```mermaid
+flowchart TD
+    Chat["Chat Agent"] -->|Brief via BullMQ| Builder["Builder Agent"]
+    Builder -->|Progress and result| Chat
+    Builder -->|Runs OpenCode| Sandbox["E2B sandbox"]
+    Source["Git revision or workspace archive"] -->|Restore files| Sandbox
+    Session["Saved OpenCode session"] -->|Resume| Sandbox
+```
 
-1. User sends a prompt to the Telegram bot. One private conversation can contain many games; each request identifies its game explicitly.
-2. The persistent **Chat Agent** stores the message in a durable inbox, answers simple questions directly, creates a game when asked, or delegates a change to that game's Builder queue. It runs OpenCode as a service on a persistent volume and does not create an E2B sandbox.
-3. **Builder Worker** clones the game's `main` revision from internal Forgejo, creates a fresh E2B VM, sends only the working tree, and imports that game's previous Builder OpenCode session.
-4. **OpenCode** edits sources in the sandbox; LLM calls go directly to your provider (Fireworks / OpenRouter). Progress and questions are returned to the Chat Agent asynchronously.
-5. After a successful build, the worker validates the returned tree, creates a fast-forward Git commit, uploads **`dist`**, exports the OpenCode session, and updates the compact project context.
-6. Inbox, activation, event mirror, usage, Git run trailers and Telegram outbox records make restarts and retries durable. New game creation is keyed to the source Telegram message, so retrying an agent turn returns the same game.
-7. **Publish** in Telegram asks for a **game title**, then promotes draft → live (catalog / share links).
+- The **Chat Agent** turns a request into an implementation brief. For an existing project it reads the project context and can inspect repository files before delegating. [Chat Agent](apps/chat-agent)
+- The **Builder Agent** implements changes in a fresh E2B sandbox and feeds build errors back to OpenCode for bounded repair attempts. It can delegate Three.js visual work to a **Visual Designer** with edits scoped to `src/visual/`. [Builder Agent](apps/worker/src/agent)
+- The builder restores the project files and the saved OpenCode session independently. If the session is unavailable, it reconstructs context from the project summary and recent agent events in PostgreSQL. Forgejo stores versioned source when configured. [Context recovery](apps/worker/src/agent/runtime.ts)
+- PostgreSQL records runs and events, and BullMQ dispatches work and completion notifications. Pending work can be requeued after a restart. LangSmith tracing is configurable for both agents. [Queue recovery](apps/chat-agent/src/background.ts)
 
-## Stack
+## Platform architecture
 
-| Layer | Tech |
+| Decision | Implementation |
 | --- | --- |
-| Monorepo | pnpm, Turborepo, TypeScript |
-| API | Fastify, Telegram webhook / polling |
-| Data | PostgreSQL, Redis, BullMQ, private Forgejo 15 LTS repositories |
-| Agent | Persistent Chat OpenCode service; E2B Builder sandbox; Three.js template |
-| Artifacts | Cloudflare R2 or local `data/releases` (`RELEASE_STORAGE`) |
-| Client | Telegram Mini App, Colyseus multiplayer (optional) |
-| Prod | Docker Compose on GCP VM, Caddy TLS |
+| Share publishing and project detection | Fastify exposes REST and MCP. The TypeScript CLI and API share build detection rules for static exports and source projects. `studio.json` supplies explicit build settings. |
+| Isolate builds and preview versions | A BullMQ worker validates uploads, builds source in E2B in production, and stores versioned artifacts in object storage. Signed previews let creators test drafts while the existing release remains live. |
+| Stream large uploads directly | CLI and MCP can send ZIPs to object storage using signed upload URLs. Build progress, logs, and preview checks are available through both interfaces. |
+| Support multiplayer servers | `studio.json` can describe a browser client and an isolated Node.js HTTP/WebSocket server. [Game server hosting](docs/game-runtime.md) |
 
-## Quick start (local)
+The web app uses React and TypeScript. Better Auth handles sign-in, and publication state is stored in PostgreSQL. See [build diagnostics](docs/publish-preview-build.md) and [CDN delivery](docs/gcp-game-cdn.md).
+
+## Usage
+
+### Web Studio
+
+Open **Publish a creation** in Studio. Upload a browser-ready ZIP with `index.html` at its root, add the HTTPS link to a project you already host, or choose **Copy instructions for AI** to publish with your coding assistant. The catalog and feed let you explore other creators’ work.
+
+### CLI and SDK
+
+The `@agentic-games-studio/publish` package provides the `studio-publish` command and a TypeScript SDK. To use the CLI from a local checkout, run these commands from the repository root.
 
 ```bash
-cp .env.example .env   # fill TELEGRAM_*, E2B_*, LLM_PROVIDER_* as needed
-pnpm install
-pnpm run setup:local   # postgres + redis + migrate
-pnpm bootstrap:forgejo infra/docker-compose.yml # once; prints service tokens
-pnpm build
-pnpm dev               # api, chat-agent, worker, miniapp, multiplayer
+pnpm install --frozen-lockfile
+pnpm --filter @agentic-games-studio/publish build
+STUDIO_CLI=packages/games-publish/dist/cli.js
+node "$STUDIO_CLI" games inspect ./my-project
+node "$STUDIO_CLI" login
+node "$STUDIO_CLI" games upload ./my-project --title "My creation"
 ```
 
-To develop the Mini App against an isolated showcase catalog (without the API,
-database or Telegram), run `pnpm dev:miniapp:mock`. The mock catalog and its
-artwork live in `packages/mock_data` and are loaded only when
-`VITE_USE_MOCK_DATA=true`; the regular build continues to use `VITE_API_URL`.
+The CLI detects source projects and browser exports. Use `--dir ./dist` for a ready export, `--source ./my-project` to request a build, or `--archive ./project.zip` to send an existing ZIP. Upload returns the draft’s preview and editor URLs. Use `games status GAME_ID` and `games check GAME_ID` to check the build and preview. Publish in Studio or use `games publish GAME_ID --version REVIEWED_VERSION` after reviewing the draft.
 
-**Dev agent run without Telegram:**
+For programmatic access, the SDK exports `uploadWorld`, `getWorldDraft`, `updateGame`, and `publishWorldDraft`. See the [CLI and SDK guide](packages/games-publish/README.md).
 
-```bash
-curl -X POST http://localhost:3000/dev/agent-run \
-  -H 'Content-Type: application/json' \
-  -d '{"prompt":"Сделай простую 2D игру на three.js"}'
+### MCP
 
-# when the worker finishes:
-curl http://localhost:3000/dev/games/<gameId>
-# Mini App: http://localhost:5174/?startapp=game_<id>
-```
+In ChatGPT or another MCP client, add [the Studio endpoint](https://games.flumen.tech/mcp) with **Streamable HTTP** and **OAuth**. Sign in and approve access to your projects. An agent can then inspect a build plan, upload files, check the preview, and publish a reviewed revision.
 
-### LLM (OpenCode in sandbox)
+| Task | MCP tools |
+| --- | --- |
+| Inspect a project | `get_build_plan` |
+| Upload a draft | `upload_game` for attachments or inline files, or `prepare_game_upload` and `complete_game_upload` for direct ZIP transfer |
+| Follow a build | `get_publish_status`, `get_game_logs` |
+| Check a preview | `get_game_draft`, `check_game_preview` |
+| Publish a reviewed revision | `publish_game_draft` |
 
-The persistent Chat Agent and the sandboxed Builder use separate providers:
+See the [HTTP MCP guide](docs/http-mcp.md) for tool inputs and upload limits.
 
-```bash
-# Primary Builder: Fireworks + DeepSeek V4.1 Flash
-LLM_PROVIDER_API_KEY=fw_...
-LLM_PROVIDER_BASE_URL=https://api.fireworks.ai/inference/v1
-LLM_DEFAULT_MODEL=deepseek-v4p1-flash
+## Local development
 
-# Chat Agent: OpenRouter + GLM 5.3 Flash
-OPENROUTER_API_KEY=sk-or-...
-CHAT_AGENT_MODEL=z-ai/glm-5.3-flash
-
-# Optional visual subagent: OpenRouter + GPT-6.1 Sol. Disabled by default.
-VISUAL_AGENT_ENABLED=false
-VISUAL_AGENT_MODEL=openai/gpt-6.1-sol
-VISUAL_AGENT_REASONING_EFFORT=medium
-```
-
-When enabled, the primary Builder decides whether a task needs the visual
-subagent. The subagent can read the project but can only edit
-`src/visual/**`; DeepSeek owns gameplay, integration, and the final build.
-
-For direct Fireworks usage, Flumen injects the official Standard serverless
-price of supported models into OpenCode. OpenCode combines that price with the
-token usage returned by Fireworks and writes the resulting USD cost into each
-assistant message; `usage_events` and Agent Credit charging continue to use
-that native OpenCode cost. Production startup fails for an unpriced Fireworks
-model instead of silently recording zero cost.
-
-Set `FLUMEN_SKIP_OPENCODE=1` only if you want build-only tests without the agent.
-
-E2B sandboxes must reach your LLM provider over the public internet (no in-repo LLM gateway).
-
-Optional tracing: LangSmith via the official `@langchain/langsmith-opencode` plugin for both Chat and Builder agents (`TRACE_TO_LANGSMITH`, `LANGSMITH_API_KEY`). Both write to `LANGSMITH_PROJECT` by default. Root traces are named `Flumen · Chat Agent` and `Flumen · Builder Agent`, tagged by agent and environment, and carry product correlation fields such as `run_id`, `agent_instance_id`, `conversation_id`, `game_id`, activation reason/attempt and OpenCode session ID. Optional `LANGSMITH_CHAT_PROJECT` and `LANGSMITH_BUILDER_PROJECT` overrides can split them into separate projects.
-
-### Telegram (local)
-
-1. [@BotFather](https://t.me/BotFather) → `/newbot` → put `TELEGRAM_BOT_TOKEN` and `TELEGRAM_BOT_USERNAME` in `.env`.
-2. `TELEGRAM_POLLING=1`, restart `pnpm dev`, message the bot (e.g. «Сделай Snake»).
-3. For **Play** / Mini App buttons you need HTTPS:
+Use Node.js 20 or later and pnpm 9. To run Studio with mock data, install dependencies and run `pnpm dev:platform:mock`. For the full publishing stack, use Docker Compose and run these commands.
 
 ```bash
-pnpm tunnel:miniapp   # MINIAPP_PUBLIC_URL in .env
-pnpm tunnel           # API_PUBLIC_URL for E2B callbacks if needed
-```
-
-Configure BotFather **Menu Button** → Mini App URL = your `MINIAPP_PUBLIC_URL`.
-
-Production uses webhook (`TELEGRAM_POLLING=0`, `pnpm telegram:webhook` or deploy script).
-
-## Flumen Platform (web catalog + clip feed)
-
-Separate from the Telegram stack — see [docs/flumen-platform.md](docs/flumen-platform.md).
-
-```bash
-cp .env.platform.local.example .env.platform.local   # GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET
-pnpm install
+cp .env.platform.local.example .env.platform.local
+pnpm install --frozen-lockfile
 pnpm setup:platform:local
-pnpm dev:platform          # docker + platform-db build + web :5175, api :3200, worker
-# or mock API only:
-pnpm dev:platform:mock
+pnpm dev:platform
 ```
 
-**Local game files:** `PLATFORM_RELEASE_STORAGE=local` → `data/platform-uploads` and `data/platform-releases`. **Production platform** (`pnpm deploy:platform:vm`) requires **R2 only** — no Docker volumes for game artifacts; see [infra/env.platform-prod.example](infra/env.platform-prod.example).
-
-**Auth:** Google OAuth via Better Auth (`/api/auth/*`). Email+code registration is **disabled** for now (legacy routes commented out in `platform-api`).
-
-## Production deploy
-
-Copy [infra/env.server.example](infra/env.server.example) → `.env` (secrets never committed).
-
-| Command | Purpose |
-| --- | --- |
-| `pnpm run deploy` | Rsync + Docker build on GCP games VM |
-| `pnpm run setup:vm` | First-time VM bootstrap |
-| `pnpm run preflight:server` | Validate production `.env` |
-| `pnpm e2b:template` | Rebuild E2B template (`flumen-game-sandbox`) |
-| `pnpm e2b:template:creator` | Rebuild platform creator build template (`flumen-creator-build`) |
-
-Yandex/GCP details: [infra/yandex/docs/STACK.md](infra/yandex/docs/STACK.md), [infra/gcp/](infra/gcp/).
-
-**Release storage:** `RELEASE_STORAGE=r2` (default in server example) or `local` (artifacts under Docker volume / `data/releases`; workspace archives under `data/sources`).
-
-### Repository rollout
-
-Forgejo is internal-only in production. Run `pnpm bootstrap:forgejo` once after filling the temporary `FORGEJO_WRITE_PASSWORD` and `FORGEJO_READ_PASSWORD`; store the printed tokens as `FORGEJO_WRITE_TOKEN` and `FORGEJO_READ_TOKEN`, then remove the passwords. Start with `REPOSITORY_BACKEND=dual` so successful runs write Git and retain the legacy archive fallback. After verifying migrated games and backups, switch to `REPOSITORY_BACKEND=forgejo`. Backups include both the Forgejo database and `/data` volume.
-
-### Publish a game built by an external agent
-
-In the Telegram Mini App, **Create → Publish from your agent** creates a game draft and displays a one-time connection code. The user must approve the requesting device in the Mini App. A connected device can list that user's external games and upload a ready browser build, but it cannot make a game public. Only the user can preview and press **Publish**. Revoking the device in the Mini App disables further uploads.
-
-Flumen Platform game uploads use `@flumen-publish/games` CLI **`flumen-publish`** (`login`, `whoami`, `games publish`, `games list`, `games status`, `logout`). Credentials: `~/.config/flumen/auth.json` or OS keyring; CI: `FLUMEN_TOKEN`.
-
-Pass either a finished Web export directory with `index.html` at its root, or a source project with `package.json`. HTML/Three.js, Unity WebGL and Godot Web exports are supported. Source projects are built in the isolated build environment. The CLI rejects links, secrets and oversized trees; the Worker verifies SHA-256, safely extracts the archive, checks its entrypoint and referenced static assets, and atomically switches the game to the new files. A failed publication reports an actionable error and build log while the previous working version stays online.
-
-Production setup additionally requires a public artifact bucket, a private upload bucket, and a cookie-free play origin. The R2 credentials must be able to put/get/delete objects in both buckets; the custom domain must serve the `games/` key prefix. The Mini App/API domains must never serve uploaded game HTML with application cookies.
-
-## Monorepo layout
-
-```
-apps/api          Telegram webhook, REST, static releases
-apps/chat-agent   Persistent conversational OpenCode service; src stays compact, assets/tools holds OpenCode tools
-apps/worker       Builder orchestration in agent/, persistence in storage/, E2B adapters in sandbox/
-apps/miniapp      Telegram WebApp player + catalog
-apps/multiplayer  Colyseus server
-apps/web          Platform web UI (feed, studio)
-apps/platform-api Platform REST + Better Auth (Google, email OTP) + OAuth Games Upload
-apps/platform-worker Platform email queue, game publish, artifact cleanup, trending
-packages/platform-db Platform Postgres schema (Better Auth + social)
-packages/db       Drizzle schema + repos; Chat/Builder control plane is grouped in repos/agents/
-packages/queue    Server-only BullMQ queue names, policies and producers
-packages/repository Forgejo API and safe simple-git operations
-packages/games-publish (`@flumen-publish/games`, CLI `flumen-publish`) for external game uploads
-packages/shared   IDs, jobs, R2 keys, LLM env helpers
-packages/telegram Messages + inline keyboards
-templates/threejs Default game template copied into sandbox
-infra/            Docker Compose, Caddy, E2B Dockerfile, Terraform
-```
+Studio runs at [localhost:5175](http://localhost:5175) and the API at [localhost:3200](http://localhost:3200). Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env.platform.local` to enable Google sign-in. See [local setup and deployment](docs/platform.md) for environment options.
 
 ## Tests
 
 ```bash
-pnpm test
-pnpm run test:agent-pipeline   # template build smoke (no LLM)
+pnpm test:agent-pipeline
+pnpm test:games-upload
+pnpm test:http-mcp
+pnpm test:publish-resilience
 ```
 
 ## License
 
-Private / all rights reserved unless otherwise noted in the repository.
-
-### Multiplayer game servers
-
-Source projects can include `flumen.json` to publish a browser client and an isolated Node.js 24 HTTP/WebSocket server together. Servers start on player demand and sleep after 15 idle minutes. See [game server hosting](docs/game-runtime.md) for the author contract, the Colyseus example, runtime VM setup, limits and validation. Hosting is disabled until the dedicated runtime is configured and checked.
+This project is licensed under the [MIT License](LICENSE).

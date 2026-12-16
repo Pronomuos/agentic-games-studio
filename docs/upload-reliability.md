@@ -1,6 +1,6 @@
 # Reliable game uploads
 
-A normal supported project should need no edits specific to Flumen. Custom build steps belong in flumen.json. Files must form a self-contained browser export (or a supported source project); arbitrary external services and obsolete game dependencies are outside the platform's control.
+A normal supported project should need no edits specific to Flumen. Custom build steps belong in studio.json. Files must form a self-contained browser export (or a supported source project); arbitrary external services and obsolete game dependencies are outside the platform's control.
 
 ## Shared contract
 

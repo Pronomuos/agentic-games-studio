@@ -31,7 +31,7 @@ test("GitHub ZIP wrapper is detected and removed for static and source projects"
   try {
     for (const source of [false, true]) {
       const files = { "repo-commit/index.html": '<script src="main.js"></script>', "repo-commit/main.js": "console.log('ready')",
-        ...(source ? { "repo-commit/package.json": '{"scripts":{"build":"vite build"}}', "repo-commit/flumen.json": '{"client":{"rootDirectory":"."}}' } : {}) };
+        ...(source ? { "repo-commit/package.json": '{"scripts":{"build":"vite build"}}', "repo-commit/studio.json": '{"client":{"rootDirectory":"."}}' } : {}) };
       const archive = join(root, `${source}.zip`), unpacked = join(root, String(source));
       await mkdir(unpacked);
       await fixtureZip(archive, files);
@@ -41,7 +41,7 @@ test("GitHub ZIP wrapper is detected and removed for static and source projects"
       await extractArchive(archive, unpacked, { requireIndex: !source });
       await validateWebBuild(unpacked, "html5");
       assert.equal(await readFile(join(unpacked, "main.js"), "utf8"), "console.log('ready')");
-      if (source) assert.ok(await readFile(join(unpacked, "flumen.json"), "utf8"));
+      if (source) assert.ok(await readFile(join(unpacked, "studio.json"), "utf8"));
     }
   } finally { await rm(root, { recursive: true, force: true }); }
 });

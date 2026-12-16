@@ -182,11 +182,12 @@ test("inline paths, duplicate names, encoding and decoded size are checked befor
   assert.throws(() => validateVirtualFiles([{ path: "x", content: "x".repeat(10 * 1024 ** 2 + 1) }]), /inline_files_too_large/);
 });
 
-test("ZIP detection supports static, source and flumen.json; invalid archives fail", async () => {
+test("ZIP detection supports static, source and studio.json; invalid archives fail", async () => {
   for (const [name, files, expected] of [
     ["static", [{ path: "index.html", content: "ok" }], "static"],
     ["source", [{ path: "package.json", content: '{"scripts":{"build":"vite build"}}' }, { path: "index.html", content: "ok" }], "source"],
-    ["server", [{ path: "flumen.json", content: '{"version":1}' }], "source"],
+    ["server", [{ path: "studio.json", content: '{"version":1}' }], "source"],
+    ["legacy-server", [{ path: "project/flumen.json", content: '{"version":1}' }], "source"],
   ]) {
     const file = join(temp, `${name}.zip`); await writeVirtualArchive(files, file);
     assert.equal((await inspectPublishArchive(file)).kind, expected);
@@ -417,9 +418,9 @@ test("OAuth, MCP publishing, recovery, ownership, revocation and CLI compatibili
       await processMcpIngest(db, job.id, async () => {}); await processPublish(db, id, 1);
       const status = await mcpCall("get_publish_status", { gameId: id }); assert.equal(status.structuredContent.status, "ready", JSON.stringify(status));
     });
-    await t.test("flumen.json client/server input reaches the existing source-build queue", async () => {
+    await t.test("studio.json client/server input reaches the existing source-build queue", async () => {
       const publication = await mcpCall("publish_game", { title: `Server ${identifier}`, visibility: "unlisted", files: [
-        { path: "flumen.json", content: JSON.stringify({ version: 1, client: { rootDirectory: "client" }, server: { rootDirectory: "server" } }) },
+        { path: "studio.json", content: JSON.stringify({ version: 1, client: { rootDirectory: "client" }, server: { rootDirectory: "server" } }) },
         { path: "client/package.json", content: "{}" }, { path: "server/package.json", content: "{}" },
       ] });
       const id = publication.structuredContent.gameId;

@@ -8,7 +8,7 @@ import { join, relative, resolve, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
 import yazl from "yazl";
 import { assertArchiveSize, MAX_GAME_FILES, MAX_EXTRACTED_BYTES } from "./limits.js";
-import { creatorArchivePrefix, detectDeployKind } from "./deploy-kind.js";
+import { creatorArchivePrefix, detectDeployKind, findProjectManifest } from "./deploy-kind.js";
 import { readZipPackageJson } from "./zip-project.js";
 import { inspectProject } from "./inspect.js";
 export { detectDeployKind } from "./deploy-kind.js";
@@ -76,7 +76,8 @@ export async function packageSourceDir(sourceDir: string) {
   const stat = await lstat(root);
   if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error(`Cannot build "${root}": --source must point to a regular directory.`);
   const files = await collectBuildFiles(root, { requireIndex: false, source: true });
-  if (!files.some((file) => file.name === "package.json" || file.name === "flumen.json")) throw new Error("No package.json or flumen.json was found at the project root. Use --dir for a built static game, or add package.json (client only) or flumen.json (client and server).");
+  const names = files.map(file => file.name);
+  if (!names.includes("package.json") && !findProjectManifest(names)) throw new Error("No package.json or studio.json was found at the project root. Use --dir for a built static game, or add package.json (client only) or studio.json (client and server).");
   return { ...(await zipFiles(files, "source")), kind: "source" as const };
 }
 

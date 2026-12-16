@@ -30,8 +30,14 @@ test('build plans respect lockfiles, declared versions, custom commands and fram
 test('folder inspection distinguishes an already built export with package.json from buildable source',async t=>{
  const root=await mkdtemp(join(tmpdir(),'flumen-inspect-'));t.after(()=>rm(root,{recursive:true,force:true}));await writeFile(join(root,'index.html'),'original');await writeFile(join(root,'package.json'),'{}');
  assert.equal((await inspectProject(root)).kind,'static');await writeFile(join(root,'package.json'),JSON.stringify({scripts:{build:'vite build'},devDependencies:{vite:'7'}}));assert.equal((await inspectProject(root)).kind,'source');
- await mkdir(join(root,'client'));await writeFile(join(root,'client/package.json'),'{}');await writeFile(join(root,'flumen.json'),JSON.stringify({client:{rootDirectory:'client',installCommand:'true',buildCommand:'node build.js',outputDirectory:'dist'}}));assert.equal((await inspectProject(root)).buildPlan.rootDirectory,'client');
- await writeFile(join(root,'flumen.json'),JSON.stringify({client:{rootDirectory:'../outside'}}));await assert.rejects(inspectProject(root),/inside the project/);
+ await mkdir(join(root,'client'));await writeFile(join(root,'client/package.json'),'{}');
+ await writeFile(join(root,'flumen.json'),JSON.stringify({client:{rootDirectory:'client',installCommand:'true',buildCommand:'node legacy.js',outputDirectory:'dist'}}));
+ assert.equal((await inspectProject(root)).buildPlan.buildCommand,'node legacy.js');
+ await writeFile(join(root,'studio.json'),JSON.stringify({client:{rootDirectory:'client',installCommand:'true',buildCommand:'node build.js',outputDirectory:'dist'}}));
+ const {buildPlan}=await inspectProject(root);
+ assert.equal(buildPlan.rootDirectory,'client');
+ assert.equal(buildPlan.buildCommand,'node build.js');
+ await writeFile(join(root,'studio.json'),JSON.stringify({client:{rootDirectory:'../outside'}}));await assert.rejects(inspectProject(root),/inside the project/);
 });
 test('CLI library returns the preview from the completed upload without a second authenticated lookup',async()=>{
  const original=globalThis.fetch;let calls=0;const expires=new Date(Date.now()+100000).toISOString();

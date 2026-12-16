@@ -90,7 +90,7 @@ with tarfile.open(p,'w:gz') as t:
 test('CLI packages a full-stack manifest without a root package.json',async()=>{
  const {packageSourceDir}=await import('../packages/games-publish/src/archive.ts');
  const root=await mkdtemp(join(tmpdir(),'runtime-source-test-'));let packed;
- try{await writeFile(join(root,'flumen.json'),JSON.stringify(manifest));await mkdir(join(root,'server'));await writeFile(join(root,'server','package.json'),'{}');packed=await packageSourceDir(root);assert.equal(packed.kind,'source');assert.ok(packed.sha256)}finally{await rm(root,{recursive:true,force:true});if(packed)await rm(packed.temp,{recursive:true,force:true})}
+ try{await writeFile(join(root,'studio.json'),JSON.stringify(manifest));await mkdir(join(root,'server'));await writeFile(join(root,'server','package.json'),'{}');packed=await packageSourceDir(root);assert.equal(packed.kind,'source');assert.ok(packed.sha256)}finally{await rm(root,{recursive:true,force:true});if(packed)await rm(packed.temp,{recursive:true,force:true})}
 });
 test('a production worker never executes source commands without E2B',async()=>{
  const {packageSourceDir}=await import('../packages/games-publish/src/archive.ts');

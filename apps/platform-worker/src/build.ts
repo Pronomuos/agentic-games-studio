@@ -9,7 +9,7 @@ import { UNPACK_SOURCE, PACK_RESULT, BUILD_COMMAND } from "./build-archives.js";
 import { pipeline } from "node:stream/promises";
 import yazl from "yazl";
 import type { GamesUploadProjectSettings } from "@flumen/platform-db";
-import { parseGameManifest, projectPath, createBuildPlan, type GameProjectManifest } from "@flumen/shared";
+import { parseGameManifest, projectPath, createBuildPlan, findProjectManifest, type GameProjectManifest } from "@flumen/shared";
 import type { ServerBundle } from "./runtime.js";
 import { extractZipArchive } from "./deploy.js";
 import { env } from "./env.js";
@@ -201,8 +201,9 @@ export async function buildSourceArchive(
   let serverBundle: ServerBundle | undefined;
   try {
     let manifest: GameProjectManifest | undefined;
-    if (existsSync(join(workspace, "flumen.json"))) {
-      manifest = parseGameManifest(JSON.parse(await readFile(join(workspace, "flumen.json"), "utf8")));
+    const manifestName = findProjectManifest(await readdir(workspace));
+    if (manifestName) {
+      manifest = parseGameManifest(JSON.parse(await readFile(join(workspace, manifestName), "utf8")));
       if (!env.runtimeEnabled) throw new Error("runtime_disabled");
       settings = manifest.client;
     }

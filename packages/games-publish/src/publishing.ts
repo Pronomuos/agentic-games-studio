@@ -106,7 +106,7 @@ async function waitForPublish(gameId: string, requestKey: string, onProgress?: (
     if (result.status === "ready" || result.status === "failed") return result;
     await new Promise((resolveDelay) => setTimeout(resolveDelay, 2_000));
   }
-  throw new Error(`Processing continues on the server; do not upload again. Resume with: flumen-publish games status ${gameId}. The latest status includes the current stage and build log.`);
+  throw new Error(`Processing continues on the server; do not upload again. Resume with: studio-publish games status ${gameId}. The latest status includes the current stage and build log.`);
 }
 
 async function publishThumbnailPayload(input: PublishGameInput) {

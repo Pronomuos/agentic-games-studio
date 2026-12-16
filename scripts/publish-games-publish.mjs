@@ -18,8 +18,8 @@ try {
 }
 
 rmSync(join(pkgDir, "dist"), { recursive: true, force: true });
-run("pnpm --filter @flumen-publish/games build");
+run("pnpm --filter @agentic-games-studio/publish build");
 const otp = process.env.NPM_OTP?.trim();
 const otpFlag = otp ? ` --otp=${otp}` : "";
 run(`npm publish --access public --no-git-checks${otpFlag}`, pkgDir);
-console.log("\nPublished @flumen-publish/games — verify: npm view @flumen-publish/games\n");
+console.log("\nPublished @agentic-games-studio/publish — verify: npm view @agentic-games-studio/publish\n");

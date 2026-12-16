@@ -1,4 +1,4 @@
-# Flumen Platform
+# Agentic Games Studio
 
 Web-first продукт изолирован от legacy Telegram/harness stack. В v3 главная — социальная лента миров, Explore — сетка с фильтрами, а профиль — личное пространство автора. Мир может быть моделью, садом, атмосферной сценой, экспериментом или игрой. Описание доступно в карточке и перед входом в мир. Предыдущая вертикальная playable clip-лента сохранена на `/play`.
 
@@ -8,7 +8,7 @@ Web-first продукт изолирован от legacy Telegram/harness stack
 - `apps/platform-api` — Better Auth (Google), discovery, social, Studio и scoped Creator API;
 - `apps/platform-worker` — сборка исходников, проверка архивов, атомарное переключение текущей версии, reconciliation и trending;
 - `packages/platform-db` — схема отдельной БД `flumen_platform`;
-- `packages/games-publish` — npm `@flumen-publish/games`, CLI (`flumen-publish`) и SDK; единственный канал загрузки (`/api/games-upload/*`).
+- `packages/games-publish` — npm `@agentic-games-studio/publish`, CLI (`studio-publish`) и SDK; единственный канал загрузки (`/api/games-upload/*`).
 
 ## Реальные игры в mock-ленте (dev)
 
@@ -60,10 +60,10 @@ window.addEventListener("message", (event) => {
 CLI/SDK version 3 uploads a private draft and returns `{ gameId, editorUrl, status: "draft" }`. The editor opens at `/workspace/worlds/:gameId/draft`; `--no-open` or global `--json` suppresses browser opening. The compatibility names `games publish` and `publishGame` also upload drafts. Old clients cannot bypass this server-side rule; use version 3 for the editor URL and versioned updates.
 
 ```bash
-npx @flumen-publish/games@3 login
-npx @flumen-publish/games@3 games upload --dir ./dist --title "My little creation"
-npx @flumen-publish/games@3 games draft WORLD_ID
-npx @flumen-publish/games@3 games update WORLD_ID --version VERSION --video ./preview.mp4
+studio-publish login
+studio-publish games upload --dir ./dist --title "My little creation"
+studio-publish games draft WORLD_ID
+studio-publish games update WORLD_ID --version VERSION --video ./preview.mp4
 ```
 
 The upload transport remains `POST /api/games-upload/publish`, local `PUT .../games/:gameId/publish/archive` or a signed R2 upload, and `GET .../games/:gameId/publish`. Its `ready` status means the build is ready, not published. Source projects still build through the worker. Draft metadata is saved independently of published title, story, build and video.
@@ -91,7 +91,7 @@ The integration check exercises real PostgreSQL, HTTP, JWT verification, private
 
 ## Creator Studio: удаление игры
 
-`DELETE /api/studio/games/:gameId` **безвозвратно** удаляет строку игры (каскадом — лайки, комментарии, метрики). Артефакты, превью и upload-zip ставятся в очередь на очистку storage. Повторный `flumen-publish games publish` с тем же title создаёт **новую** игру с новым `gameId`. Publish во время удаления допустим: worker не переключит live-версию, если строки игры уже нет.
+`DELETE /api/studio/games/:gameId` **безвозвратно** удаляет строку игры (каскадом — лайки, комментарии, метрики). Артефакты, превью и upload-zip ставятся в очередь на очистку storage. Повторный `studio-publish games publish` с тем же title создаёт **новую** игру с новым `gameId`. Publish во время удаления допустим: worker не переключит live-версию, если строки игры уже нет.
 
 ## Production
 

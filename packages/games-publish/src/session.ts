@@ -43,7 +43,7 @@ export async function refreshSessionIfNeeded(stored: StoredCredentials): Promise
   if (sessionTokenOverride()) return stored;
   const expiresAt = stored.expiresAt ?? jwtExpiresAt(stored.accessToken);
   if (expiresAt !== null && expiresAt > Date.now() + 60_000) return stored;
-  if (!stored.refreshToken) throw new Error("Flumen login expired. Run flumen-publish login again.");
+  if (!stored.refreshToken) throw new Error("Flumen login expired. Run studio-publish login again.");
   const metadata = await fetchAuthorizationServerMetadata(apiUrl);
   const tokens = await refreshAccessToken(metadata, stored.clientId, stored.refreshToken, stored.resource);
   const refreshed: StoredCredentials = {
@@ -60,7 +60,7 @@ export async function refreshSessionIfNeeded(stored: StoredCredentials): Promise
 
 export async function requireAccessToken(): Promise<string> {
   const session = await getStoredSession();
-  if (!session) throw new Error("No saved Flumen login is accessible. In an agent sandbox, retry with permission to access the OS keyring. Otherwise run flumen-publish login.");
+  if (!session) throw new Error("No saved Flumen login is accessible. In an agent sandbox, retry with permission to access the OS keyring. Otherwise run studio-publish login.");
   const active = await refreshSessionIfNeeded(session);
   return active.accessToken;
 }

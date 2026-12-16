@@ -13,7 +13,7 @@ assert.match(game??'',/^game_[a-f0-9]+$/);
 const exec=promisify(execFile),privateRoot=await mkdtemp(join(tmpdir(),'flumen-cdn-live-'));await chmod(privateRoot,0o700);
 const checks=[];
 try{
- const {stdout}=await exec('flumen-publish',['--json','games','status',game],{maxBuffer:2*1024*1024});
+ const {stdout}=await exec('studio-publish',['--json','games','status',game],{maxBuffer:2*1024*1024});
  const publish=JSON.parse(stdout);assert.equal(publish.status,'ready');assert.ok(publish.previewUrl);
  const start=new URL(publish.previewUrl),host=start.hostname,base=start.origin,jar=join(privateRoot,'cookies');let serial=0;
  async function get(label,url,{cookie=true,follow=true,headers=[],method='GET',useAddress=true}={}){

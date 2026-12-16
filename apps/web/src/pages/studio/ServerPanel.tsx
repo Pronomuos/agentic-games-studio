@@ -25,7 +25,7 @@ export function ServerPanel({ gameId }: { gameId: string }) {
   return <section className="studio-panel" aria-labelledby="game-server-heading">
     <h2 id="game-server-heading">Game server</h2>
     {!server.available && <p>Server hosting has not been enabled yet.</p>}
-    <p>{server.enabled ? server.mode === "stopped" ? "Stopped by you" : stateNames[server.state] ?? server.state : "This game has no server. Publish a project with flumen.json to add one."}</p>
+    <p>{server.enabled ? server.mode === "stopped" ? "Stopped by you" : stateNames[server.state] ?? server.state : "This game has no server. Publish a project with studio.json to add one."}</p>
     {server.enabled && <>
       <p>The server starts when players arrive and sleeps after 15 minutes without activity. Updating or restarting ends current matches.</p>
       <p>{server.metrics.connections ?? 0} connections · {Math.round(server.metrics.memoryMiB ?? 0)} MB memory · {(server.metrics.cpuPercent ?? 0).toFixed(1)}% CPU</p>

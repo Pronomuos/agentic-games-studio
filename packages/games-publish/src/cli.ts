@@ -9,9 +9,9 @@ import { whoami } from "./whoami.js";
 import { parseCliArgv } from "./cli-args.js";
 import { setSessionTokenOverride } from "./session.js";
 
-const CLI = "flumen-publish";
+const CLI = "studio-publish";
 
-const GENERAL_HELP = `Flumen Publish — npm package @flumen-publish/games; command flumen-publish
+const GENERAL_HELP = `Studio Publish — npm package @agentic-games-studio/publish; command studio-publish
 
 Commands:
   ${CLI} login                         Sign in through the browser
@@ -58,7 +58,7 @@ Options:
 Pass title, description and other metadata directly with upload.
 Omit --visibility on updates to preserve the current audience.
 The world stays a draft until you publish in the editor or run games publish <id> --version <n> after the author approves.
-For a multiplayer world, include flumen.json with client and server settings.
+For a multiplayer world, include studio.json with client and server settings.
 Servers run on Node.js 24 and start when players arrive.
 Upload limits: ZIP up to 1 GiB, 15,000 files, 2 GiB unpacked.
 
@@ -103,12 +103,12 @@ async function main() {
       return;
     }
     if (subcommand === "logs") {
-      if (gameArgs.includes("--help") || gameArgs.includes("-h")) { console.log("flumen-publish games logs <id> [--type build|runtime] [--lines 200]"); return; }
-      if (!gameArgs[0] || gameArgs[0].startsWith("--")) throw new Error("Usage: flumen-publish games logs <id> [--type build|runtime] [--lines 200]");
+      if (gameArgs.includes("--help") || gameArgs.includes("-h")) { console.log("studio-publish games logs <id> [--type build|runtime] [--lines 200]"); return; }
+      if (!gameArgs[0] || gameArgs[0].startsWith("--")) throw new Error("Usage: studio-publish games logs <id> [--type build|runtime] [--lines 200]");
       const logs = await gameLogs(gameArgs[0], (option(gameArgs, "--type") ?? "build") as "build" | "runtime", Number(option(gameArgs, "--lines") ?? 200));
       console.log(json ? JSON.stringify(logs, null, 2) : logs.text);
     } else if (subcommand === "inspect") {
-      if (gameArgs.includes("--help") || gameArgs.includes("-h")) { console.log("flumen-publish games inspect [folder] — detect the project and show its build plan without uploading"); return; }
+      if (gameArgs.includes("--help") || gameArgs.includes("-h")) { console.log("studio-publish games inspect [folder] — detect the project and show its build plan without uploading"); return; }
       console.log(JSON.stringify(await inspectProject(gameArgs[0] ?? "."), null, 2));
     } else if (subcommand === "list") {
       console.log(JSON.stringify(await listGames(option(gameArgs, "--query")), null, 2));

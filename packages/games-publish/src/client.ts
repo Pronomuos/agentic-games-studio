@@ -17,15 +17,15 @@ export type CreatorGame = GameMetadata & {
 };
 
 const API_ERROR_MESSAGES: Record<string, string> = {
-  use_versioned_draft_endpoint: "Upgrade to @flumen-publish/games@3 and edit the draft with games update <id>.",
+  use_versioned_draft_endpoint: "Upgrade to @agentic-games-studio/publish@3 and edit the draft with games update <id>.",
   upload_draft_first: "Upload a new draft with games upload --game <id> before editing.",
   draft_conflict: "The draft changed. Read it again with games draft <id>, then retry with the current --version.",
   invalid_video: "Video must be MP4 (H.264) or WebM, up to 60 seconds and 100 MB.",
   draft_already_published: "Upload a new draft before editing this world.",
-  unauthorized: "Your Flumen login is missing or expired. Run `flumen-publish login`, then try again.",
-  missing_scope: "Your login does not allow publishing games. Run `flumen-publish logout`, then `flumen-publish login` to grant the required permissions.",
-  not_found: "The requested game no longer exists, or belongs to another account. Run `flumen-publish games list` and retry with a valid ID.",
-  game_not_found: "This game no longer exists or was archived. Publish again without `--game` to create or reuse a game via idempotency, or pass an ID from `flumen-publish games list` with `--game`.",
+  unauthorized: "Your Flumen login is missing or expired. Run `studio-publish login`, then try again.",
+  missing_scope: "Your login does not allow publishing games. Run `studio-publish logout`, then `studio-publish login` to grant the required permissions.",
+  not_found: "The requested game no longer exists, or belongs to another account. Run `studio-publish games list` and retry with a valid ID.",
+  game_not_found: "This game no longer exists or was archived. Publish again without `--game` to create or reuse a game via idempotency, or pass an ID from `studio-publish games list` with `--game`.",
   invalid_input: "Flumen rejected the request because a required value is missing or invalid. Check the command arguments and try again.",
   publish_superseded: "A newer publication for this game has started. Wait for it or run the publish command again with the files you want to keep.",
   artifact_too_large: "The uploaded archive is larger than the server limit. Remove unused files and try again.",
@@ -85,7 +85,7 @@ export async function getCredentials() {
   const token = await requireAccessToken();
   const { getStoredSession } = await import("./session.js");
   const session = await getStoredSession();
-  if (!session) throw new Error("Flumen is not connected. Run flumen-publish login.");
+  if (!session) throw new Error("Flumen is not connected. Run studio-publish login.");
   return {
     token,
     deviceId: session.clientId,
